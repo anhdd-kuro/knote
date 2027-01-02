@@ -69,7 +69,7 @@ function streamOf(socket: TLSSocket, count: (bytes: number) => boolean): ByteStr
 
 // Signs in, runs `work` and signs out; every failure is a MailFetchError,
 // except those `work` throws of its own (not of the connection).
-export async function withMailbox<T>(userId: string, policy: MailClientPolicy, signIn: MailSignIn, deadline: number, work: (client: ImapClient) => Promise<T>): Promise<T> {
+export async function withMailbox<T>(userId: string, policy: MailClientPolicy, signIn: MailSignIn, deadline: number, work: (client: ImapClient, budget: MailServerConnection["budget"]) => Promise<T>): Promise<T> {
   const link = await openMailServer(userId, policy, signIn.host, IMAP_PORT);
   if ("error" in link) {
     const { error } = link;
@@ -88,7 +88,7 @@ export async function withMailbox<T>(userId: string, policy: MailClientPolicy, s
     const client = await ImapClient.connect(streamOf(socket, count), { commandTimeoutMs: COMMAND });
     try {
       await client.login(signIn.user, signIn.password);
-      return await work(client);
+      return await work(client, link.budget);
     } finally {
       await Promise.race([client.logout(), new Promise((done) => setTimeout(done, 2000).unref())]);
     }

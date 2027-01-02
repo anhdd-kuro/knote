@@ -577,7 +577,14 @@ class Relay {
 // also connected to exactly the address that was checked. `count` takes the
 // bytes that pass (false: the daily limit is used up), `release` ends it.
 // `ca`: the tests' certificate authority, never set in production.
-export type MailServerConnection = { socket: Socket; host: string; ca?: string; count: (bytes: number) => boolean; release: () => void };
+export type MailServerConnection = {
+  socket: Socket;
+  host: string;
+  ca?: string;
+  budget: () => { daily: number; remaining: number; transferred: number };
+  count: (bytes: number) => boolean;
+  release: () => void;
+};
 export async function openMailServer(userId: string, policy: MailClientPolicy, rawHost: string, port: number): Promise<MailServerConnection | { error: RelayErrorCode }> {
   if (!isMailRelayPort(port)) return { error: "port_not_allowed" };
   const host = normalHost(rawHost);
@@ -612,13 +619,16 @@ export async function openMailServer(userId: string, policy: MailClientPolicy, r
   if (!verdict.ok) return refused(verdict.code);
   const socket = await connectFirst(verdict.addresses, fake ?? testOptions.ports?.[0] ?? port, timeout("connect"));
   if (!(socket instanceof Socket)) return refused(socket);
+  const daily = policy.dailyBytes || Infinity;
+  let transferred = 0;
   return {
     socket,
     host,
     ca: testOptions.ca,
+    budget: () => ({ daily, remaining: daily - usedToday(userId), transferred }),
     count: (bytes) => {
-      const used = addUsage(userId, bytes);
-      return !policy.dailyBytes || used <= policy.dailyBytes;
+      transferred += bytes;
+      return addUsage(userId, bytes) <= daily;
     },
     release: () => {
       socket.destroy();

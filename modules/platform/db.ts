@@ -2337,7 +2337,7 @@ function migrate(d: DatabaseSync) {
   // The week numbers in the small calendars (#1904, modules/shared/week-numbers-pref.ts):
   // users.week_numbers, NULL = the default (off), 0 = off, 1 = on. An older
   // version ignores the column and shows none, so no new number.
-  if (!(d.prepare("PRAGMA table_info(users)").all() as { name: string }[]).some((c) => c.name === "week_numbers"))
+  if (!pragmaColumnNames(d, "PRAGMA table_info(users)").includes("week_numbers"))
     d.exec("ALTER TABLE users ADD COLUMN week_numbers INTEGER");
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
@@ -2898,6 +2898,10 @@ export function migrateMailIcons(d: DatabaseSync) {
 export function migrateMailFetch(d: DatabaseSync) {
   d.exec(`CREATE TABLE IF NOT EXISTS mail_fetch(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,account_id TEXT NOT NULL,signin TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'ok',failures INTEGER NOT NULL DEFAULT 0,unread INTEGER NOT NULL DEFAULT 0,checked_at INTEGER,next_at INTEGER NOT NULL,attachments INTEGER NOT NULL DEFAULT 0,workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,folder_id TEXT REFERENCES pages(id) ON DELETE SET NULL,uid_validity INTEGER,last_uid INTEGER,note TEXT,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,account_id));
     CREATE INDEX IF NOT EXISTS mail_fetch_due ON mail_fetch(next_at);`);
+  const columns = pragmaColumnNames(d, "PRAGMA table_info(mail_fetch)");
+  if (!columns.includes("pending_uid")) d.exec("ALTER TABLE mail_fetch ADD COLUMN pending_uid INTEGER");
+  if (!columns.includes("uid_failures")) d.exec("ALTER TABLE mail_fetch ADD COLUMN uid_failures INTEGER NOT NULL DEFAULT 0");
+  if (!columns.includes("saved_section")) d.exec("ALTER TABLE mail_fetch ADD COLUMN saved_section TEXT");
 }
 // record_entries: kind 'call' | 'meeting' | 'note' | 'mail'; `at` the
 // time it happened (ms), `mail` the attached mail card's attributes as JSON

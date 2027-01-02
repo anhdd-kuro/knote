@@ -93536,7 +93536,7 @@
       "to": [
         "tests/helpers/fake-mail-server.ts"
       ],
-      "note": "Strict lint: recursive Token type, named HeadAndBody, instanceof Buffer, literal-marker RegExp; signals untilSent(count) and untilIdling(). Strict lint: the listening port comes through tcpAddress and APPEND's flags are parsed with zod. Return a protocol failure when the controlled APPEND operation rejects. Expose a password change method for testing rejected credentials while keeping reads public."
+      "note": "Let the local IMAP server disconnect or refuse a body download independently of BODYSTRUCTURE."
     },
     {
       "from": "tests/mail-ai.test.ts",
@@ -121880,7 +121880,7 @@
       "to": [
         "tests/mail-fetch.test.ts"
       ],
-      "note": "Use the relay test option contract and type the mock request payload fields. Validate mail accounts at the API boundary, type fetched rows and change test credentials through the server."
+      "note": "Reproduce failures after unrelated outages and refused downloads, oversized encoded attachments with smaller siblings, multipart downloads across daily limits, and a removed partial message followed by a new one."
     },
     {
       "from": "tests/mail-moved.test.ts",
@@ -124742,6 +124742,41 @@
         "modules/import-export/archive.ts"
       ],
       "note": "Use the translated blocked-account error when the fork rechecks access before streaming an archive."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrateMailFetch"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Add pending_uid, uid_failures and saved_section to mail_fetch for per-message retries and resuming a multipart download after the daily limit resets."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "Row",
+        "handOver",
+        "saveNew",
+        "switchAttachments",
+        "check"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Track failed downloads by mailbox UID separately from account back-off. Skip only transfers too large for a fresh day, wait on shared quota exhaustion and resume after a saved MIME section. Clear pending progress on mailbox changes, removed messages and completed downloads."
+    },
+    {
+      "from": "modules/mail/mail-relay.ts",
+      "names": [
+        "MailServerConnection",
+        "openMailServer"
+      ],
+      "to": [
+        "modules/mail/mail-relay.ts"
+      ],
+      "note": "Expose the full daily allowance, shared remaining bytes and bytes used by this connection so a temporary quota pause is distinct from an oversized transfer."
     }
   ]
 }

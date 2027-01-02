@@ -3,7 +3,7 @@ import { z } from "zod";
 // against a local IMAP server over real TLS (tests/helpers/fake-mail-server.ts):
 // who may switch it on, that the sign-in never comes out, when it goes, the
 // checks with their pauses, and the attachments saved as files. No network.
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
@@ -17,7 +17,7 @@ process.env.APP_URL = "https://flowplan.example.test";
 const ORIGIN = "https://flowplan.example.test";
 const { all, foreignKeyColumns, id, one, run } = await import("../modules/platform/db");
 const { saveInstanceSettings } = await import("../modules/instance/instance-settings");
-const { setMailRelayTestOptions } = await import("../modules/mail/mail-relay");
+const { resetMailRelayState, setMailRelayTestOptions } = await import("../modules/mail/mail-relay");
 const fetcher = await import("../modules/mail/mail-fetch");
 const { mailClientBoot } = await import("../modules/mail/mail-client-config");
 const { deleteMailVault } = await import("../modules/mail/mail-vault-server");
@@ -58,7 +58,7 @@ async function post(who: Person | null, body: Record<string, string | number | b
   return { status: response.status, body: result };
 }
 const signIn = { accountId: "acc1", host: HOST, user: "anna@example.org", password: "imap-secret-1" };
-const row = async (who: Person) => await one<{ unread: number; next_at: number; state: string; failures: number; note: string | null; folder_id: string | null }>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
+const row = async (who: Person) => await one<{ last_uid: number; unread: number; next_at: number; state: string; failures: number; note: string | null; folder_id: string | null }>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
 let clock = Date.now();
 // The next check, `minutes` later than the last.
 const later = (minutes = 6) => fetcher.mailFetchRound((clock += minutes * 60_000));
@@ -218,6 +218,96 @@ test("attachments: from then on, once, into a private folder, without the pictur
   server.deliver("INBOX", mail("off", ["off.txt", "off"]));
   await later();
   assert.equal((await files(anna)).length, 3);
+});
+
+async function savingAttachments(t: TestContext, dailyMb?: number) {
+  const anna = await person("Anna");
+  assert.equal((await post(anna, { action: "on", ...signIn })).status, 200);
+  assert.equal((await post(anna, { action: "attachments", accountId: "acc1", on: true, workspaceId: anna.workspace })).status, 200);
+  t.after(async () => {
+    reach();
+    server.failBody = null;
+    await post(anna, { action: "off", accountId: "acc1" });
+    if (dailyMb !== undefined) await saveInstanceSettings({ mailRelayDailyMb: 2048 });
+  });
+  if (dailyMb !== undefined) await saveInstanceSettings({ mailRelayDailyMb: dailyMb });
+  clock = Date.now();
+  return anna;
+}
+
+test("attachments: two outages do not use up a new mail's retries", { skip }, async (t) => {
+  const anna = await savingAttachments(t);
+  reach({ lookup: async () => Promise.reject(new Error("ENOTFOUND")) });
+  await later();
+  await later(11);
+  reach();
+  const message = server.deliver("INBOX", mail("contract", ["contract.txt", "contract"]));
+  server.failBody = "disconnect";
+  await later(21);
+  assert.equal((await row(anna))!.failures, 3, "the account still backs off");
+  assert.equal(Number((await row(anna))!.last_uid), message.uid - 1);
+  server.failBody = null;
+  await later(41);
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["contract.txt"]);
+  assert.equal((await row(anna))!.note, null);
+});
+
+test("attachments: repeated download refusals leave out only the failing mail", { skip }, async (t) => {
+  const anna = await savingAttachments(t);
+  const broken = server.deliver("INBOX", mail("broken", ["broken.txt", "broken"]));
+  server.deliver("INBOX", mail("next", ["next.txt", "next"]));
+  server.failBody = "refuse";
+  await later();
+  await later(11);
+  assert.equal(Number((await row(anna))!.last_uid), broken.uid - 1);
+  await later(21);
+  assert.equal(Number((await row(anna))!.last_uid), broken.uid);
+  assert.equal((await row(anna))!.note, "failed");
+  await later(41);
+  server.failBody = null;
+  await later(81);
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["next.txt"]);
+});
+
+test("attachments: an oversized transfer leaves room for a sibling and later mail", { skip }, async (t) => {
+  const anna = await savingAttachments(t, 1);
+  server.deliver("INBOX", mail("large", ["large.bin", randomBytes(800_000)], ["small.txt", "small"]));
+  server.deliver("INBOX", mail("later", ["later.txt", "later"]));
+  await later();
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["later.txt", "small.txt"]);
+  assert.equal((await row(anna))!.note, "size");
+});
+
+test("attachments: the rest of a multipart mail waits for a fresh daily allowance", { skip }, async (t) => {
+  const anna = await savingAttachments(t, 1);
+  const message = server.deliver("INBOX", mail("pair", ["a.bin", randomBytes(450_000)], ["b.bin", randomBytes(450_000)]));
+  server.deliver("INBOX", mail("later", ["later.txt", "later"]));
+  await later();
+  await later();
+  await later();
+  await later();
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["a.bin"]);
+  assert.equal(Number((await row(anna))!.last_uid), message.uid - 1);
+  assert.equal((await row(anna))!.failures, 0);
+  assert.equal((await row(anna))!.note, null);
+  resetMailRelayState();
+  await later(24 * 60);
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["a.bin", "b.bin", "later.txt"]);
+  assert.equal((await row(anna))!.note, null);
+});
+
+test("attachments: a removed mail's saved section never skips part of the next mail", { skip }, async (t) => {
+  const anna = await savingAttachments(t, 1);
+  const original = server.deliver("INBOX", mail("pair", ["first.bin", randomBytes(450_000)], ["second.bin", randomBytes(450_000)]));
+  await later();
+  const box = server.mailboxes.get("INBOX")!;
+  box.messages.splice(box.messages.indexOf(original), 1);
+  server.deliver("INBOX", mail("new", ["new.txt", "new"]));
+  server.failBody = "refuse";
+  await later();
+  server.failBody = null;
+  await later(11);
+  assert.deepEqual((await files(anna)).map((f) => f.name), ["first.bin", "new.txt"]);
 });
 
 test("attachments: limits of uploads hold; a full storage waits and goes on; a shared folder gets nothing more", { skip }, async () => {

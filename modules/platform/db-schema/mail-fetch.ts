@@ -18,4 +18,7 @@ export const mailFetchTable = pgTable("mail_fetch", {
   last_uid: bigint({ mode: "number" }),
   note: text(),
   created_at: bigint({ mode: "number" }).notNull(),
+  pending_uid: bigint({ mode: "number" }),
+  uid_failures: bigint({ mode: "number" }).notNull().default(sql`0`),
+  saved_section: text(),
 }, (t) => [primaryKey({ columns: [t.user_id, t.account_id] })]);

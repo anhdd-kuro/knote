@@ -27,6 +27,7 @@ import { workersPaused } from "@/modules/instance/instance-read-only";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { mailClientPolicy, mailFetchForcedOff, type MailClientPolicy } from "./mail-client-config";
 import { MailFetchError, withMailbox, type MailFetchFailure, type MailSignIn } from "./mail-fetch-imap";
+import type { MailServerConnection } from "./mail-relay";
 import { savedParts, type SavedPart } from "./mail-fetch-parts";
 import type { ImapClient } from "./imap";
 import { decodeTransfer } from "./partial";
@@ -76,6 +77,9 @@ type Row = {
   folder_id: string | null;
   uid_validity: number | null;
   last_uid: number | null;
+  pending_uid: number | null;
+  uid_failures: number;
+  saved_section: string | null;
   note: MailFetchNote | null;
 };
 // What the mail settings show; never the sign-in.
@@ -185,13 +189,13 @@ async function handOver(user: Identity, policy: MailClientPolicy, input: Extract
       input.accountId,
     );
     // Another mailbox under the same account: its mails are counted anew.
-    if (!old || old.host !== next.host || old.user !== next.user) await run("UPDATE mail_fetch SET uid_validity=NULL,last_uid=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId);
+    if (!old || old.host !== next.host || old.user !== next.user) await run("UPDATE mail_fetch SET uid_validity=NULL,last_uid=NULL,pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId);
   }
 }
 
 async function switchAttachments(user: Identity, policy: MailClientPolicy, input: Extract<MailFetchInput, { action: "attachments" }>) {
   if (!input.on) {
-    await run("UPDATE mail_fetch SET attachments=0,note=NULL,uid_validity=NULL,last_uid=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId);
+    await run("UPDATE mail_fetch SET attachments=0,note=NULL,uid_validity=NULL,last_uid=NULL,pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId);
     return;
   }
   const row = await rowOf(user.id, input.accountId);
@@ -209,7 +213,7 @@ async function switchAttachments(user: Identity, policy: MailClientPolicy, input
   }
   const folder = await attachmentFolder(user, workspaceId, null);
   await run(
-    "UPDATE mail_fetch SET attachments=1,note=NULL,workspace_id=?,folder_id=?,uid_validity=?,last_uid=? WHERE user_id=? AND account_id=?",
+    "UPDATE mail_fetch SET attachments=1,note=NULL,workspace_id=?,folder_id=?,uid_validity=?,last_uid=?,pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE user_id=? AND account_id=?",
     workspaceId,
     folder,
     from.uidNext === null ? null : from.uidValidity,
@@ -298,9 +302,10 @@ async function saveAttachment(user: Identity, folder: string, part: SavedPart, c
 }
 
 type Progress = { uid: number | null };
+const CURRENT_FETCH = "user_id=? AND account_id=? AND signin=? AND uid_validity=? AND attachments=1";
 // The attachments of the mails since the last check. Answers what to tell
 // the person; throws only when the connection or the server fails.
-async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: number, progress: Progress): Promise<MailFetchNote | null> {
+async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: number, progress: Progress, budget: MailServerConnection["budget"]): Promise<MailFetchNote | null> {
   const last = Number(row.last_uid);
   if (uidNext - 1 <= last) return row.note;
   let folder: string;
@@ -310,22 +315,34 @@ async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: nu
     if (error instanceof HttpError) return "target";
     throw error;
   }
-  const still = () => one<{ attachments: number }>("SELECT attachments FROM mail_fetch WHERE user_id=? AND account_id=? AND signin=? AND attachments=1", row.user_id, row.account_id, row.signin);
+  let note: MailFetchNote | null = row.note === "size" || row.note === "failed" ? row.note : null;
+  const own = [row.user_id, row.account_id, row.signin, row.uid_validity] as const;
+  const still = () => one(`SELECT 1 FROM mail_fetch WHERE ${CURRENT_FETCH}`, ...own);
   const done = async (uid: number) => {
-    progress.uid = null;
-    await run("UPDATE mail_fetch SET last_uid=?,folder_id=? WHERE user_id=? AND account_id=? AND signin=? AND attachments=1", uid, folder, row.user_id, row.account_id, row.signin);
+    await run(`UPDATE mail_fetch SET last_uid=?,folder_id=?,note=?,pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE ${CURRENT_FETCH}`, uid, folder, note, ...own);
   };
   const limit = Math.min(PART_MAX, (await maxUploadMbFor(user)) * 1024 * 1024);
   await client.examine("INBOX");
   const uids = (await client.search({ uid: `${last + 1}:${uidNext - 1}` })).filter((uid) => uid > last && uid < uidNext).sort((a, b) => a - b);
-  let note: MailFetchNote | null = row.note === "size" || row.note === "failed" ? row.note : null;
+  let skipped = row.note === "size" && row.saved_section !== null && Number(row.pending_uid) === uids[0];
+  if (row.pending_uid !== null && uids.length && Number(row.pending_uid) !== uids[0]) await done(uids[0] - 1);
   for (const uid of uids.slice(0, MAILS_PER_CHECK)) {
     progress.uid = uid;
-    const [mail] = await client.fetch(String(uid), ["BODYSTRUCTURE"]);
-    const parts = mail?.bodyStructure ? savedParts(mail.bodyStructure) : [];
-    const fitting = parts.filter((p) => p.size <= limit && p.transfer <= PART_MAX);
-    if (fitting.length < parts.length) note = "size";
+    const mail = (await client.fetch(String(uid), ["BODYSTRUCTURE"])).find((item) => item.uid === uid && item.bodyStructure);
+    if (!mail?.bodyStructure) throw new MailFetchError("network");
+    progress.uid = null;
+    const parts = savedParts(mail.bodyStructure);
+    const resume = Number(row.pending_uid) === uid ? parts.findIndex((part) => part.section === row.saved_section) + 1 : 0;
+    const { daily, transferred } = budget();
+    const transferLimit = uid === uids[0] ? daily - transferred : daily;
+    const fitting = parts.slice(resume).filter((p) => p.size <= limit && p.transfer <= PART_MAX && p.transfer < transferLimit);
+    if (fitting.length < parts.length - resume) skipped = true;
+    if (skipped) note = "size";
+    else if (fitting.length) note = null;
     if (fitting.length) {
+      const checkpoint = (part: SavedPart) =>
+        run(`UPDATE mail_fetch SET pending_uid=?,saved_section=?,folder_id=?,note=? WHERE ${CURRENT_FETCH}`, uid, part.section, folder, note, ...own);
+      let downloading: SavedPart | null = null;
       try {
         // Room for all of them before any is fetched: a full storage waits
         // here, at the same mail, until there is space again.
@@ -334,15 +351,25 @@ async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: nu
         await enforceUserStorage(user, total);
         for (const part of fitting) {
           if (!(await still())) return note;
+          if (part.transfer > budget().remaining) throw new MailFetchError("busy");
+          downloading = part;
+          progress.uid = uid;
           const bytes = await client.fetchBody(uid, { section: part.section });
-          if (bytes) await saveAttachment(user, folder, part, contentOf(bytes, part.encoding));
+          if (!bytes || (!bytes.length && part.transfer)) throw new MailFetchError("network");
+          progress.uid = null;
+          downloading = null;
+          await saveAttachment(user, folder, part, contentOf(bytes, part.encoding));
+          if (part !== fitting.at(-1)) await checkpoint(part);
         }
       } catch (error) {
+        if (uid === uids[0] && downloading === fitting[0] && budget().transferred > daily) {
+          note = "size";
+          await checkpoint(downloading);
+        }
         if (!(error instanceof HttpError)) throw error;
         progress.uid = null;
         return error.status === 413 ? "storage" : "target";
       }
-      if (fitting.length === parts.length) note = null;
     }
     await done(uid);
   }
@@ -374,16 +401,16 @@ async function check(row: Row, policy: MailClientPolicy, now: number) {
   }
   const progress: Progress = { uid: null };
   try {
-    await withMailbox(row.user_id, policy, signIn, DEADLINE, async (client) => {
+    await withMailbox(row.user_id, policy, signIn, DEADLINE, async (client, budget) => {
       const inbox = await client.status("INBOX");
       await run("UPDATE mail_fetch SET state='ok',unread=?,checked_at=? WHERE user_id=? AND account_id=? AND signin=?", inbox.unseen ?? 0, now, ...own);
       if (!row.attachments || inbox.uidNext === null) return;
       if (row.last_uid === null || row.uid_validity === null || Number(row.uid_validity) !== inbox.uidValidity) {
         // The first look, or the provider numbered the mailbox anew: from here on.
-        await run("UPDATE mail_fetch SET uid_validity=?,last_uid=? WHERE user_id=? AND account_id=? AND signin=?", inbox.uidValidity, inbox.uidNext - 1, ...own);
+        await run("UPDATE mail_fetch SET uid_validity=?,last_uid=?,pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE user_id=? AND account_id=? AND signin=?", inbox.uidValidity, inbox.uidNext - 1, ...own);
         return;
       }
-      const note = await withContentLocale(await userLocale(user.id), () => saveNew(client, user, row, inbox.uidNext!, progress));
+      const note = await withContentLocale(await userLocale(user.id), () => saveNew(client, user, row, inbox.uidNext!, progress, budget));
       await run("UPDATE mail_fetch SET note=? WHERE user_id=? AND account_id=? AND signin=? AND attachments=1", note, ...own);
     });
     await run("UPDATE mail_fetch SET failures=0,next_at=? WHERE user_id=? AND account_id=? AND signin=?", now + CHECK_EVERY, ...own);
@@ -398,8 +425,13 @@ async function check(row: Row, policy: MailClientPolicy, now: number) {
     const failures = Number(row.failures) + 1;
     const wait = Math.min(SLOWEST, CHECK_EVERY * 2 ** Math.min(failures, 10));
     await run("UPDATE mail_fetch SET state=?,failures=?,next_at=? WHERE user_id=? AND account_id=? AND signin=?", state, failures, now + wait, ...own);
-    if (progress.uid !== null && failures >= GIVE_UP)
-      await run("UPDATE mail_fetch SET last_uid=?,note='failed' WHERE user_id=? AND account_id=? AND signin=? AND attachments=1", progress.uid, ...own);
+    if (progress.uid !== null) {
+      const attempts = Number(row.pending_uid) === progress.uid ? Number(row.uid_failures) + 1 : 1;
+      if (attempts >= GIVE_UP)
+        await run(`UPDATE mail_fetch SET last_uid=?,note='failed',pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE ${CURRENT_FETCH}`, progress.uid, ...own, row.uid_validity);
+      else
+        await run(`UPDATE mail_fetch SET pending_uid=?,uid_failures=? WHERE ${CURRENT_FETCH}`, progress.uid, attempts, ...own, row.uid_validity);
+    }
   }
 }
 
