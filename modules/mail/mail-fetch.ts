@@ -301,7 +301,7 @@ async function saveAttachment(user: Identity, folder: string, part: SavedPart, c
   }
 }
 
-type Progress = { uid: number | null };
+type Progress = { uid: number | null; uidFailures: number };
 const CURRENT_FETCH = "user_id=? AND account_id=? AND signin=? AND uid_validity=? AND attachments=1";
 // The attachments of the mails since the last check. Answers what to tell
 // the person; throws only when the connection or the server fails.
@@ -328,6 +328,7 @@ async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: nu
   if (row.pending_uid !== null && uids.length && Number(row.pending_uid) !== uids[0]) await done(uids[0] - 1);
   for (const uid of uids.slice(0, MAILS_PER_CHECK)) {
     progress.uid = uid;
+    progress.uidFailures = Number(row.pending_uid) === uid ? Number(row.uid_failures) : 0;
     const mail = (await client.fetch(String(uid), ["BODYSTRUCTURE"])).find((item) => item.uid === uid && item.bodyStructure);
     if (!mail?.bodyStructure) throw new MailFetchError("network");
     progress.uid = null;
@@ -340,8 +341,11 @@ async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: nu
     if (skipped) note = "size";
     else if (fitting.length) note = null;
     if (fitting.length) {
-      const checkpoint = (part: SavedPart) =>
-        run(`UPDATE mail_fetch SET pending_uid=?,saved_section=?,folder_id=?,note=? WHERE ${CURRENT_FETCH}`, uid, part.section, folder, note, ...own);
+      const checkpoint = async (part: SavedPart) => {
+        await run(`UPDATE mail_fetch SET pending_uid=?,saved_section=?,uid_failures=0,folder_id=?,note=? WHERE ${CURRENT_FETCH}`, uid, part.section, folder, note, ...own);
+        // A later part failing in this same check gets its own retries.
+        progress.uidFailures = 0;
+      };
       let downloading: SavedPart | null = null;
       try {
         // Room for all of them before any is fetched: a full storage waits
@@ -358,7 +362,13 @@ async function saveNew(client: ImapClient, user: Identity, row: Row, uidNext: nu
           if (!bytes || (!bytes.length && part.transfer)) throw new MailFetchError("network");
           progress.uid = null;
           downloading = null;
-          await saveAttachment(user, folder, part, contentOf(bytes, part.encoding));
+          // BODYSTRUCTURE only estimates the decoded size. Base64 without
+          // line breaks can carry more bytes than that estimate.
+          const content = contentOf(bytes, part.encoding);
+          if (content.length > limit) {
+            skipped = true;
+            note = "size";
+          } else await saveAttachment(user, folder, part, content);
           if (part !== fitting.at(-1)) await checkpoint(part);
         }
       } catch (error) {
@@ -399,7 +409,7 @@ async function check(row: Row, policy: MailClientPolicy, now: number) {
     await run("UPDATE mail_fetch SET state='auth' WHERE user_id=? AND account_id=? AND signin=?", ...own);
     return;
   }
-  const progress: Progress = { uid: null };
+  const progress: Progress = { uid: null, uidFailures: 0 };
   try {
     await withMailbox(row.user_id, policy, signIn, DEADLINE, async (client, budget) => {
       const inbox = await client.status("INBOX");
@@ -426,7 +436,7 @@ async function check(row: Row, policy: MailClientPolicy, now: number) {
     const wait = Math.min(SLOWEST, CHECK_EVERY * 2 ** Math.min(failures, 10));
     await run("UPDATE mail_fetch SET state=?,failures=?,next_at=? WHERE user_id=? AND account_id=? AND signin=?", state, failures, now + wait, ...own);
     if (progress.uid !== null) {
-      const attempts = Number(row.pending_uid) === progress.uid ? Number(row.uid_failures) + 1 : 1;
+      const attempts = progress.uidFailures + 1;
       if (attempts >= GIVE_UP)
         await run(`UPDATE mail_fetch SET last_uid=?,note='failed',pending_uid=NULL,uid_failures=0,saved_section=NULL WHERE ${CURRENT_FETCH}`, progress.uid, ...own, row.uid_validity);
       else

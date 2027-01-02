@@ -58,7 +58,7 @@ async function post(who: Person | null, body: Record<string, string | number | b
   return { status: response.status, body: result };
 }
 const signIn = { accountId: "acc1", host: HOST, user: "anna@example.org", password: "imap-secret-1" };
-const row = async (who: Person) => await one<{ last_uid: number; unread: number; next_at: number; state: string; failures: number; note: string | null; folder_id: string | null }>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
+const row = async (who: Person) => await one<{ last_uid: number; uid_failures: number; unread: number; next_at: number; state: string; failures: number; note: string | null; folder_id: string | null }>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
 let clock = Date.now();
 // The next check, `minutes` later than the last.
 const later = (minutes = 6) => fetcher.mailFetchRound((clock += minutes * 60_000));
@@ -252,6 +252,27 @@ test("attachments: two outages do not use up a new mail's retries", { skip }, as
   assert.equal((await row(anna))!.note, null);
 });
 
+test("attachments: a connection lost after each saved part never skips the remaining parts", { skip }, async (t) => {
+  const anna = await savingAttachments(t);
+  const names = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"];
+  const message = server.deliver("INBOX", mail("five parts", ...names.map((name): [string, string] => [name, name])));
+  for (const [index, delay] of [6, 11, 21, 41].entries()) {
+    let downloads = 0;
+    server.failBody = () => ++downloads === 2 ? "disconnect" : null;
+    await later(delay);
+    const state = (await row(anna))!;
+    assert.equal(Number(state.last_uid), message.uid - 1);
+    assert.equal(Number(state.uid_failures), 1);
+    assert.equal(Number(state.failures), index + 1, "the account still backs off");
+    assert.deepEqual((await files(anna)).map((file) => file.name), names.slice(0, index + 1));
+  }
+  server.failBody = null;
+  await later(81);
+  assert.equal(Number((await row(anna))!.last_uid), message.uid);
+  assert.equal((await row(anna))!.note, null);
+  assert.deepEqual((await files(anna)).map((file) => file.name), names);
+});
+
 test("attachments: repeated download refusals leave out only the failing mail", { skip }, async (t) => {
   const anna = await savingAttachments(t);
   const broken = server.deliver("INBOX", mail("broken", ["broken.txt", "broken"]));
@@ -269,6 +290,20 @@ test("attachments: repeated download refusals leave out only the failing mail", 
   assert.deepEqual((await files(anna)).map((f) => f.name), ["next.txt"]);
 });
 
+test("attachments: unwrapped base64 one byte over the upload limit leaves room for siblings and later mail", { skip }, async (t) => {
+  const anna = await savingAttachments(t);
+  await run("UPDATE users SET limits=? WHERE id=?", JSON.stringify({ uploadMb: 1 }), anna.id);
+  // Zero bytes encode as A. Remove the line breaks so BODYSTRUCTURE underestimates the decoded size.
+  const raw = mail("unwrapped", ["large.bin", Buffer.alloc(1024 * 1024 + 1)], ["small.txt", "small"]);
+  server.deliver("INBOX", raw.replace(/^A{76}\r\n/gm, "A".repeat(76)));
+  const next = server.deliver("INBOX", mail("next", ["later.txt", "later"]));
+  await later();
+  const state = (await row(anna))!;
+  assert.equal(state.note, "size");
+  assert.equal(Number(state.last_uid), next.uid);
+  assert.deepEqual((await files(anna)).map((file) => file.name), ["later.txt", "small.txt"]);
+});
+
 test("attachments: an oversized transfer leaves room for a sibling and later mail", { skip }, async (t) => {
   const anna = await savingAttachments(t, 1);
   server.deliver("INBOX", mail("large", ["large.bin", randomBytes(800_000)], ["small.txt", "small"]));
@@ -281,6 +316,9 @@ test("attachments: an oversized transfer leaves room for a sibling and later mai
 test("attachments: the rest of a multipart mail waits for a fresh daily allowance", { skip }, async (t) => {
   const anna = await savingAttachments(t, 1);
   const message = server.deliver("INBOX", mail("pair", ["a.bin", randomBytes(450_000)], ["b.bin", randomBytes(450_000)]));
+  // Two earlier failures on this mail. Saving its first part before the
+  // allowance runs out must clear them for the next day's check.
+  await run("UPDATE mail_fetch SET pending_uid=?,uid_failures=2 WHERE user_id=?", message.uid, anna.id);
   server.deliver("INBOX", mail("later", ["later.txt", "later"]));
   await later();
   await later();
@@ -289,6 +327,7 @@ test("attachments: the rest of a multipart mail waits for a fresh daily allowanc
   assert.deepEqual((await files(anna)).map((f) => f.name), ["a.bin"]);
   assert.equal(Number((await row(anna))!.last_uid), message.uid - 1);
   assert.equal((await row(anna))!.failures, 0);
+  assert.equal(Number((await row(anna))!.uid_failures), 0);
   assert.equal((await row(anna))!.note, null);
   resetMailRelayState();
   await later(24 * 60);

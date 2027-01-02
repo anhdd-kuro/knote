@@ -93536,7 +93536,7 @@
       "to": [
         "tests/helpers/fake-mail-server.ts"
       ],
-      "note": "Let the local IMAP server disconnect or refuse a body download independently of BODYSTRUCTURE."
+      "note": "Allow an IMAP test to interrupt a specific body fetch after a prior part succeeded."
     },
     {
       "from": "tests/mail-ai.test.ts",
@@ -121880,7 +121880,7 @@
       "to": [
         "tests/mail-fetch.test.ts"
       ],
-      "note": "Reproduce failures after unrelated outages and refused downloads, oversized encoded attachments with smaller siblings, multipart downloads across daily limits, and a removed partial message followed by a new one."
+      "note": "Verify that a disconnect after each part and daily allowance pauses preserve progress, and that unwrapped base64 one byte over the upload limit cannot hold up other attachments."
     },
     {
       "from": "tests/mail-moved.test.ts",
@@ -124787,6 +124787,18 @@
         "public/sw.js"
       ],
       "note": "Include the current document format during periodic refresh so the server can serve pages with newer blocks."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "Progress",
+        "saveNew",
+        "check"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Reset per-message retries at each MIME checkpoint in the database and the running check. Skip an attachment over the decoded upload limit and continue with the remaining parts."
     }
   ]
 }

@@ -8013,7 +8013,7 @@
     },
     "tests/helpers/fake-mail-server.ts": {
       "upstream": "956aca74b48a213f8db57c88b62334f0a3aa434e",
-      "fork": "2401bcb2a9d6b10ba05a837d1cb14ccfefc7eeca"
+      "fork": "0630644fd79f0f3da169e2518851da63797b1437"
     },
     "tests/helpers/fake-redis.ts": {
       "upstream": "d8755393b77d3a6936557420a5438d3c6f3a4b9c",
@@ -8749,7 +8749,7 @@
     },
     "tests/mail-fetch.test.ts": {
       "upstream": "bcd91614dc3e85f03b193bc8b1efa9d89f5aa5c3",
-      "fork": "a66d425c166a32e969a60d4ecd375ca95d659837"
+      "fork": "3723616984f23dc4176789e02aff52d2e398f260"
     },
     "tests/mail-icons.test.ts": {
       "upstream": "a5eaefa4bd2221facf978b22c695dcb9ff3effee",

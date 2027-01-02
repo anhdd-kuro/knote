@@ -16,6 +16,7 @@ import { z } from "zod";
 
 const appendFlags = z.array(z.string());
 
+type BodyFailure = "disconnect" | "refuse" | null;
 export type FakeMessage = { uid: number; flags: string[]; raw: Buffer; internalDate: Date };
 export type FakeMailbox = { path: string; specialUse: string | null; uidValidity: number; uidNext: number; messages: FakeMessage[] };
 export type SentMail = { from: string; to: string[]; data: string };
@@ -220,7 +221,7 @@ export class FakeMailServer {
   smtpPort = 0;
   // LIST is refused: the client does not learn the account's folders.
   refusesList = false;
-  failBody: "disconnect" | "refuse" | null = null;
+  failBody: BodyFailure | (() => BodyFailure) = null;
   private servers: Server[] = [];
   private sockets = new Set<Socket>();
   // What the client sent (commands without their literals), for a failing test to show.
@@ -552,8 +553,9 @@ export class FakeMailServer {
             else if (upper.startsWith("BODY")) {
               const match = /^BODY(?:\.PEEK)?\[([^\]]*)\](?:<(\d+)\.(\d+)>)?$/i.exec(item);
               if (!match) continue;
-              if (this.failBody === "disconnect") return s.end();
-              if (this.failBody === "refuse") return no("[UNAVAILABLE] try again later");
+              const failure = typeof this.failBody === "function" ? this.failBody() : this.failBody;
+              if (failure === "disconnect") return s.end();
+              if (failure === "refuse") return no("[UNAVAILABLE] try again later");
               let bytes = section(message, match[1]);
               if (match[2]) bytes = bytes.subarray(Number(match[2]), Number(match[2]) + Number(match[3]));
               parts.push(Buffer.concat([Buffer.from(`BODY[${match[1]}]${match[2] ? `<${match[2]}>` : ""} {${bytes.length}}\r\n`), bytes]));
