@@ -92,9 +92,17 @@ test("states and names: navigation, top bar and split view", async ({ page }) =>
   await expect(bar.locator(".read-mode-toggle")).not.toHaveAttribute("aria-pressed");
   await bar.locator(".read-mode-toggle").click();
 
+  // Desktop Inbox opens beside the current document. The bell announces
+  // the panel state while the favorite remains the current page.
   await page.goto("/#inbox");
-  await expect(page.locator('.sidebar [aria-current="page"]')).toHaveCount(1);
-  await expect(page.locator('.sidebar [aria-current="page"]')).toHaveAccessibleName(/Posteingang/);
+  const inbox = page.locator(".sidebar").getByRole("button", { name: /^Posteingang/ });
+  const current = page.locator('.sidebar [aria-current="page"]');
+  await expect(inbox).toHaveAttribute("aria-expanded", "true");
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveAccessibleName("Links");
+  await page.getByRole("button", { name: "Posteingang schließen" }).click();
+  await expect(inbox).toHaveAttribute("aria-expanded", "false");
+  await expect(current).toHaveAccessibleName("Links");
 });
 
 test("the type filter menu moves with the arrow keys and announces the chosen type", async ({ page }) => {

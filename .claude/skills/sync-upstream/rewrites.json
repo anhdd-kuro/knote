@@ -126797,6 +126797,27 @@
         "modules/app-shell/ui/frames/use-shell-frames.ts"
       ],
       "note": "Use the subscribed map for frame titles so memoization follows shortcut changes."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .page-nav:not(:has(> .page-select)) > button.tree-toggle::after"
+      ],
+      "to": [
+        "app/globals.css",
+        "app/mobile-ux.css"
+      ],
+      "note": "Show icons alongside touch fold arrows. Extend the hit area through the icon and half the fork’s gap, excluding childless pages and selection mode."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        ".page-nav:not(:has(> .page-select)) > button.tree-toggle"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "The shared tree toggle is already positioned in the sidebar. Extend its touch area only over a non-empty branch icon."
     }
   ]
 }

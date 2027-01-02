@@ -19,7 +19,7 @@ export function SidebarToolbar({
   setMobile: ReturnType<typeof useWorkspaceLayout>["setMobile"];
   chooseCollapsed: ReturnType<typeof useWorkspaceLayout>["chooseCollapsed"];
   // The inbox button's props and the unread count; none: not shown.
-  inbox?: { props: Record<string, unknown> & { onClick: (e: React.MouseEvent) => void }; unread: number; selected: boolean };
+  inbox?: { props: { "aria-expanded": boolean; onClick: (e: React.MouseEvent) => void }; unread: number; selected: boolean };
 }) {
   return (
     <div className="sidebar-toolbar flex items-center justify-between flex-none gap-(--action-gap)">
@@ -42,7 +42,7 @@ export function SidebarToolbar({
             className={`icon-button sidebar-inbox${inbox.selected ? " selected" : ""}`}
             aria-label={inbox.unread > 0 ? t(`Posteingang, ${inbox.unread} ungelesen`, `Inbox, ${inbox.unread} unread`) : t("Posteingang", "Inbox")}
             title={t("Posteingang", "Inbox")}
-            aria-current={inbox.selected ? "page" : undefined}
+            aria-current={inbox.selected && !inbox.props["aria-expanded"] ? "page" : undefined}
             data-shortcut="inbox"
             {...inbox.props}
           >

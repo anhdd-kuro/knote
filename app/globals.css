@@ -29557,9 +29557,6 @@ td.ai-filled {
     margin: 0;
     opacity: 1;
   }
-  .sidebar .page-nav > button.tree-toggle ~ .page-nav-title > :first-child {
-    display: none;
-  }
   .sidebar .page-nav > span.tree-toggle ~ .page-nav-title {
     padding-inline-start: 12px;
   }

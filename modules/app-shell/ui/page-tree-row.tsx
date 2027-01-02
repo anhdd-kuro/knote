@@ -248,6 +248,7 @@ export const PageTreeRow = memo(function PageTreeRow({
       {(children || empty) && !root ? (
         <button
           className="tree-toggle"
+          data-empty={empty ? "" : undefined}
           tabIndex={-1}
           aria-expanded={expanded}
           aria-label={!expanded ? t("Unterseiten öffnen", "Expand sub-pages") : t("Unterseiten schließen", "Collapse sub-pages")}

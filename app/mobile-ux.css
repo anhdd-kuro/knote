@@ -2068,19 +2068,14 @@ label.hit-check {
     max-width: min(322px, calc(100vw - 16px));
   }
 }
-/* A page's fold arrow under a finger (#2095). Its box lies left of the glyph,
-   and on the first level half of it is off the screen: about 24 px were left,
-   with the title's area right beside them. So the page's icon belongs to the
-   arrow there: a tap on either folds, a tap on the title opens the page. Not
-   while pages are selected, where the checkbox stands between the two. */
+/* On touch the fold target includes the icon and half the gap before the
+   title (#2095). With no children, or during selection, the icon still
+   belongs to the title. The arrow itself keeps its full 44px target. */
 @media (pointer: coarse) {
-  .page-nav:not(:has(> .page-select)) > button.tree-toggle {
-    position: relative;
-  }
-  .page-nav:not(:has(> .page-select)) > button.tree-toggle::after {
+  .page-nav:not(:has(> .page-select)) > button.tree-toggle:not([data-empty])::after {
     content: "";
     position: absolute;
-    /* 17 px icon and half of the 6 px before the title. */
-    inset: 0 -20px 0 -7px;
+    inset-block: 0;
+    inset-inline: 0 calc(-1 * (var(--sidebar-action-gap) + var(--sidebar-list-icon-size) + var(--sidebar-list-gap) / 2));
   }
 }
