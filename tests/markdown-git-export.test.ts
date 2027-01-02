@@ -123,6 +123,18 @@ test("exports are pushed to Git, and changes made there come back", { skip: !has
   } finally {
     process.env.EXPORT_GIT_TOKEN = "secret-token";
   }
+  // One page fails to export while another succeeds. A partial run cannot
+  // move the snapshot time of the folder left behind.
+  const missing = createdResult(await act({ action: "page.create", spaceId: space, title: "Partial", kind: "document" })).id;
+  await setMarkdownExport(admin, [house, missing]);
+  await act({ action: "page.delete", pageId: missing });
+  const partial = await runMarkdownExports(Date.UTC(2026, 9, 4, 6));
+  assert.equal(partial[0].error, null);
+  assert.ok(partial[1].error);
+  const partialGit = (await markdownExportStatus()).git.last!;
+  assert.equal(partialGit.error, null);
+  assert.equal(partialGit.exportedAt, status.last.exportedAt);
+  await setMarkdownExport(admin, [house]);
   // A person edits the copy in Git: the record and the page.
   const clone = mkdtempSync(join(tmpdir(), "flowplan-git-clone-"));
   const auth = `http://flowplan:secret-token@127.0.0.1:${port}/notes.git`;

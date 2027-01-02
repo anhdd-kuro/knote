@@ -126,6 +126,12 @@ export async function runMarkdownExports(now = Date.now(), busy: { attempts?: nu
   } catch (error) {
     await store("gitExportRun", { at: now, commit: null, pushed: false, imported: 0, error: errorText(error) } satisfies GitRun);
   }
-  if (config_ && user && done.length) await store("gitExportRun", await syncGit(user, done, await state<GitRun>("gitExportRun"), now));
+  if (config_ && user && done.length) {
+    const last = await state<GitRun>("gitExportRun");
+    // A partial export leaves older folders in the repository. Keep their
+    // comparison time until every selected page has been exported.
+    const exportedAt = done.length === config.pageIds.length ? now : last?.exportedAt ?? 0;
+    await store("gitExportRun", await syncGit(user, done, last, exportedAt));
+  }
   return runs;
 }

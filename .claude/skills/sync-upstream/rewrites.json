@@ -1635,7 +1635,7 @@
       "to": [
         "tests/markdown-git-export.test.ts"
       ],
-      "note": "Verify a failed Git run retains the previous successful snapshot time and commit before retrying an import."
+      "note": "Verify a failed Git run retains the previous commit and that failed and partial runs preserve its comparison time."
     },
     {
       "from": "tests/markdown-source.test.ts",

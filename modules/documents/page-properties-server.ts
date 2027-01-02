@@ -1257,7 +1257,7 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
   const shown = await pageLinks(user, page.workspace_id, active.filter((d) => !isEmptyValue(values[d.id])), [{ id: page.id, values }]);
   if (base) {
     const visible = active.flatMap((def) => linkedIds(values[def.id]).filter((id) => shown?.title(def, id) !== undefined));
-    const changed = new Set(exportedAt && visible.length > 1
+    const changed = new Set(exportedAt !== undefined && visible.length > 1
       ? (await orm.select({ id: rowsTable.id }).from(rowsTable).where(and(inArray(rowsTable.id, visible), gte(rowsTable.updated_at, nowText(exportedAt))))).map((row) => row.id)
       : []);
     for (const def of active) {

@@ -250,7 +250,9 @@ export async function syncGit(
 ): Promise<GitRun> {
   const at = Date.now();
   // The previous commit keeps its own snapshot time across failed attempts.
-  const previousExport = last?.exportedAt ?? last?.at;
+  // Legacy runs did not record it. Treat ambiguous titles as changed
+  // until the first complete export establishes a reliable time.
+  const previousExport = last?.exportedAt ?? 0;
   const config = gitConfig();
   if (!config) return { at, commit: null, pushed: false, imported: 0, error: null };
   try {
@@ -258,7 +260,7 @@ export async function syncGit(
     const { options, remote } = await prepare(config);
     let imported = 0;
     if (config.importChanges && remote && last?.commit && last.commit !== remote)
-      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, previousExport ?? last.at);
+      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, previousExport);
     for (const item of exports) {
       const target = resolve(dir(), item.folder);
       // The previous copy of this page, also under an older title.
