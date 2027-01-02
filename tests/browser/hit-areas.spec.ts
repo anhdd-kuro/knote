@@ -529,7 +529,7 @@ test("a whiteboard's stamps reach 44 × 44 px on a phone, the shape library cuts
   expect(found, found.join("\n")).toEqual([]);
   await board.getByRole("button", { name: "Form", exact: true }).tap();
   await board.getByRole("menuitem", { name: "Weitere Formen …" }).tap();
-  const names = page.locator(".wb-library button[data-shape] > span");
+  const names = page.getByRole("dialog", { name: "Formenbibliothek" }).locator("button[data-shape] > span");
   await expect(names.first()).toBeVisible();
   expect(await names.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent))).toEqual([]);
 });

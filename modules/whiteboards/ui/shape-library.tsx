@@ -145,7 +145,7 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
     >
       {id === "timeline" ? <ChartBarHorizontal size={30} /> : <LibraryPreview id={id} w={w} h={h} />}
       {/* A long name breaks after its slash, not within a word. */}
-      <span className="text-xs text-center text-secondary-text line-clamp-2 leading-[1.2]">{t(...name).replaceAll("/", "/\u200b")}</span>
+      <span className="text-xs text-center text-secondary-text max-w-full wrap-anywhere leading-[1.2]">{t(...name).replaceAll("/", "/\u200b")}</span>
     </button>
   );
   const libraryGrid = `display-grid gap-1 ${board.dock ? "grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))]"}`;

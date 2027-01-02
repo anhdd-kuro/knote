@@ -237,11 +237,11 @@ export function timelineDraft(t: (de: string, en: string) => string) {
 
 // Its labels (a field under its name), fields and the grid of them.
 const EDITOR_LABEL = "flex flex-col gap-1 text-sm text-secondary-text";
-const EDITOR_INPUT = "py-1.5 px-2 rounded-control border border-border bg-surface text-foreground font-wb-field min-w-0";
+const EDITOR_INPUT = "py-1.5 px-2 rounded-control border border-border bg-surface text-foreground font-wb-field min-w-0 pointer-coarse:min-h-(--control-touch)";
 const EDITOR_GRID = "display-grid grid-cols-[repeat(auto-fill,minmax(9.375rem,1fr))] gap-2.5 [align-items:end]";
 // A lane's or bar's icon buttons; a bar's colours, smaller than the style bar's.
-const ROW_BUTTON = "inline-flex p-1.5 rounded-control text-muted-foreground hover-any:not-disabled:bg-hover hover-any:not-disabled:text-foreground";
-const SWATCH = "inline-flex size-4 text-muted-foreground hover-any:not-disabled:text-foreground";
+const ROW_BUTTON = "inline-flex items-center justify-center pointer-coarse:min-h-(--control-touch) pointer-coarse:min-w-(--control-touch) p-1.5 rounded-control text-muted-foreground hover-any:not-disabled:bg-hover hover-any:not-disabled:text-foreground";
+const SWATCH = "inline-flex size-4 wb-narrow:relative wb-narrow:size-7 wb-narrow:after:absolute wb-narrow:after:-inset-y-2 wb-narrow:after:-inset-x-1 wb-narrow:after:content-[''] text-muted-foreground hover-any:not-disabled:text-foreground";
 const ADD_BUTTON = "self-start inline-flex items-center gap-1";
 
 export function TimelineEditor({ id, onClose }: { id: string; onClose: () => void }) {
@@ -424,8 +424,8 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
               </button>
               <div className="flex flex-col gap-1.5" role="list" aria-label={t("Balken", "Bars")}>
                 {data.bars.map((bar) => (
-                  <div key={bar.id} role="listitem" className="display-grid grid-cols-[minmax(6.875rem,1fr)_minmax(5.625rem,0.7fr)_8.125rem_8.125rem_auto_auto] items-center gap-1.5 wb-narrow:grid-cols-[1fr_1fr] wb-narrow:pb-2 wb-narrow:border-b wb-narrow:border-b-border">
-                    <DraftInput className={`${EDITOR_INPUT} flex-1 wb-narrow:col-span-full`} aria-label={t("Titel des Balkens", "Bar title")} value={bar.title} onValue={(title) => setBar(bar, { title: title.slice(0, 200) })} />
+                  <div key={bar.id} role="listitem" className="display-grid grid-cols-[minmax(6.875rem,1fr)_minmax(5.625rem,0.7fr)_8.125rem_8.125rem_auto_auto] items-center gap-1.5 wb-narrow:flex wb-narrow:flex-wrap wb-narrow:[&>.fp-select]:basis-full pointer-coarse:[&>.fp-select]:min-h-(--control-touch) wb-narrow:pb-2 wb-narrow:border-b wb-narrow:border-b-border">
+                    <DraftInput className={`${EDITOR_INPUT} flex-1 wb-narrow:order-[-2] wb-narrow:basis-[calc(100%-var(--control-touch)-0.375rem)]`} aria-label={t("Titel des Balkens", "Bar title")} value={bar.title} onValue={(title) => setBar(bar, { title: title.slice(0, 200) })} />
                     <Select aria-label={t("Spur", "Lane")} value={bar.lane} onChange={(e) => setBar(bar, { lane: e.target.value })}>
                       {data.lanes.map((l) => (
                         <option key={l.id} value={l.id}>
@@ -433,9 +433,9 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                         </option>
                       ))}
                     </Select>
-                    <DatePart className={EDITOR_INPUT} type="date" aria-label={t("Beginn", "Start||date")} value={bar.start} onChange={(e) => e.target.value && setBar(bar, { start: e.target.value })} />
-                    <DatePart className={EDITOR_INPUT} type="date" aria-label={t("Ende", "End||date")} value={bar.end} min={bar.start} onChange={(e) => e.target.value && setBar(bar, { end: e.target.value })} />
-                    <span className="inline-flex gap-0.5" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={focusKeys}>
+                    <DatePart className={`${EDITOR_INPUT} wb-narrow:flex-1`} type="date" aria-label={t("Beginn", "Start||date")} value={bar.start} onChange={(e) => e.target.value && setBar(bar, { start: e.target.value })} />
+                    <DatePart className={`${EDITOR_INPUT} wb-narrow:flex-1`} type="date" aria-label={t("Ende", "End||date")} value={bar.end} min={bar.start} onChange={(e) => e.target.value && setBar(bar, { end: e.target.value })} />
+                    <span className="inline-flex gap-0.5 wb-narrow:basis-full wb-narrow:justify-between wb-narrow:py-2" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={focusKeys}>
                       {barColors.map((c, i) => (
                         <button
                           key={c}
@@ -450,7 +450,7 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                         />
                       ))}
                     </span>
-                    <button type="button" className={ROW_BUTTON} aria-label={t("Balken löschen", "Delete bar")} onClick={() => update((now) => ({ bars: now.bars.filter((b) => b.id !== bar.id) }))}>
+                    <button type="button" className={`${ROW_BUTTON} wb-narrow:-order-1 wb-narrow:w-(--control-touch)`} aria-label={t("Balken löschen", "Delete bar")} onClick={() => update((now) => ({ bars: now.bars.filter((b) => b.id !== bar.id) }))}>
                       <Trash size={14} />
                     </button>
                   </div>

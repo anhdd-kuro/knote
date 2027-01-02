@@ -21905,7 +21905,7 @@
       "to": [
         "tests/browser/hit-areas.spec.ts"
       ],
-      "note": "Measure K-Note's separate touch and pointer sidebar sizes and the new chip removal targets, using validated rows and animation completion."
+      "note": "Measure the fork’s shared controls and comment, gallery and whiteboard targets. Check untruncated labels inside the shape library sheet."
     },
     {
       "from": "tests/browser/instance-settings.spec.ts",
@@ -126818,6 +126818,19 @@
         "app/globals.css"
       ],
       "note": "The shared tree toggle is already positioned in the sidebar. Extend its touch area only over a non-empty branch icon."
+    },
+    {
+      "from": "modules/whiteboards/ui/timeline-item.tsx",
+      "names": [
+        "EDITOR_INPUT",
+        "SWATCH",
+        "ROW_BUTTON",
+        "TimelineEditor"
+      ],
+      "to": [
+        "modules/whiteboards/ui/timeline-item.tsx"
+      ],
+      "note": "Fit bar titles and deletion controls on a single line in narrow editors, group dates and enlarge touch targets."
     }
   ]
 }

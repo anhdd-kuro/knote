@@ -4345,7 +4345,7 @@
     },
     "tests/browser/hit-areas.spec.ts": {
       "upstream": "ed52228cc9e7f563da269c0fd7f124b1cdc609d1",
-      "fork": "5abeb0785676c6f7222120614c36d065ba4a3f0e"
+      "fork": "ef4c06b3ae47547d03f2d5c40570cb5b992d05a7"
     },
     "tests/browser/home-activity.spec.ts": {
       "upstream": "e938473d5d2c37ba9385766f67c09e3c53064808",
