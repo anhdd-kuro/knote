@@ -208,7 +208,7 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
 // (modules/auth/step-up.ts), in the step-up dialog of the sign-in methods: password,
 // code from the app, passkey or a fresh sign-in. Cancelling rejects with
 // an empty message (nothing to show).
-function useIdentityChange(): [IdentityChange, ReactNode] {
+function useIdentityChange(onSending?: () => void): [IdentityChange, ReactNode] {
   const t = useT();
   const [asking, setAsking] = useState<{ pending: Pending; methods: StepUpMethods; cancel: () => void } | null>(null);
   const change: IdentityChange = async (fields, reset) => {
@@ -225,6 +225,7 @@ function useIdentityChange(): [IdentityChange, ReactNode] {
           danger: !!reset,
           button: reset ? t("Endgültig zurücksetzen", "Reset for good") : t("Bestätigen", "Confirm"),
           run: async (confirm) => {
+            onSending?.();
             await post(reset ? "e2ee-identity-reset" : "e2ee-identity-update", { ...fields, confirm });
             resolve();
             return t("Bestätigt.", "Confirmed.");
@@ -526,7 +527,8 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
     [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareRecoveryKey>> | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [change, changeDialog] = useIdentityChange();
+  const sent = useRef(false);
+  const [change, changeDialog] = useIdentityChange(() => { sent.current = true; });
   const load = useCallback(() => loadIdentity(userId), [userId]);
   useAbortableTask(load, { onError: (cause) => onError(accountMessage(cause)) });
   const close = () => {
@@ -538,7 +540,10 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
   };
   // Closed after the new key was shown: whoever wrote it down has to know.
   const closeRecovery = () => {
-    if (prepared) setMessage(t("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.", "Nothing changed: the previous recovery key still works."));
+    if (busy) return;
+    if (prepared) setMessage(sent.current
+      ? t("Die Änderung konnte nicht bestätigt werden. Bewahre beide Wiederherstellungsschlüssel auf.", "The change could not be confirmed. Keep both recovery keys.")
+      : t("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.", "Nothing changed: the previous recovery key still works."));
     close();
   };
   const act = async (task: () => Promise<void>) => {
@@ -602,7 +607,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             </button>
           </SettingRow>
           <SettingRow label={t("Wiederherstellungsschlüssel", "Recovery key")} description={t("Ein neuer ersetzt den bisherigen.", "A new one replaces the previous one.")}>
-            <button className="button" onClick={() => setDialog("recovery")}>
+            <button className="button" onClick={() => { sent.current = false; setMessage(""); setDialog("recovery"); }}>
               {t("Neuen erzeugen", "Create a new one")}
             </button>
           </SettingRow>

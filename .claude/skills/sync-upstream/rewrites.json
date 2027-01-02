@@ -86911,7 +86911,7 @@
       "to": [
         "tests/browser/e2ee.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A space's \"+\" makes an untitled page at once; Alt+click opens the dialog with the kind, which this spec needs. Sync f8bbb720: upstream's folder test is in, database rows and answers read with zod instead of casts, without its setTimeout. Check blob releases against the typed tracker and restore the test clock through a browser handle. Use the shared Playwright timeout and keep the scenario assertions. Validate stored key and file rows, type tracked object URL arrays without assertions."
+      "note": "Verify cancellation, successful replacement without a second read, and lost acknowledgements in the K-Note recovery dialog."
     },
     {
       "from": "tests/browser/email-change.spec.ts",

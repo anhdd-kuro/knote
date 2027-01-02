@@ -277,8 +277,9 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   await expect(page.getByText("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.")).toBeVisible();
   expect(keys()).toEqual(before);
 
-  // Kept and ticked: replaced after the confirmation.
+  // A failed identity read after a confirmed write must not undo success.
   await show();
+  await page.route("**/api/e2ee/identity", (route) => route.fulfill({ status: 503, json: { error: "offline" } }));
   await renew.getByRole("checkbox", { name: /sicher aufbewahrt/ }).check();
   await renew.getByRole("button", { name: "Schlüssel ersetzen" }).click();
   await page.getByRole("dialog", { name: "Schlüssel ändern" }).getByRole("button", { name: "Bestätigen" }).click();
@@ -286,6 +287,27 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   await expect(page.getByText("Der Wiederherstellungsschlüssel wurde ersetzt.")).toBeVisible();
   expect(keys().recovery).not.toBe(before.recovery);
   expect(keys().passphrase).toBe(before.passphrase);
+  await page.unroute("**/api/e2ee/identity");
+
+  // A lost acknowledgement is different from cancelling before submission.
+  const replaced = keys().recovery;
+  await show();
+  await page.route("**/api/auth/e2ee-identity-update", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  });
+  await renew.getByRole("checkbox", { name: /sicher aufbewahrt/ }).check();
+  await renew.getByRole("button", { name: "Schlüssel ersetzen" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Schlüssel ändern" });
+  await confirmation.getByRole("button", { name: "Bestätigen" }).click();
+  await expect(confirmation.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(renew).toHaveCount(0);
+  await expect(page.getByText(/Bewahre beide Wiederherstellungsschlüssel auf/)).toBeVisible();
+  expect(keys().recovery).not.toBe(replaced);
   await dora.context.close();
   db.close();
 });

@@ -205,11 +205,11 @@ export async function changePassphrase(current: string, next: string, change: Id
 // A new recovery key; the old one works until commit() replaces it, once
 // the new one is safe.
 export async function prepareRecoveryKey(passphrase: string) {
-  const identity = await knownIdentity();
-  if (!identity) throw new Error(t("Die Verschlüsselung ist noch nicht eingerichtet.", "Encryption is not set up yet."));
+  const original = await knownIdentity();
+  if (!original) throw new Error(t("Die Verschlüsselung ist noch nicht eingerichtet.", "Encryption is not set up yet."));
   let pkcs8: Uint8Array;
   try {
-    pkcs8 = await e2ee.unwrapWithPassphrase(identity.wrappedPrivate, passphrase);
+    pkcs8 = await e2ee.unwrapWithPassphrase(original.wrappedPrivate, passphrase);
   } catch {
     throw new AuthNotice(t("Die Passphrase stimmt nicht.", "The passphrase is wrong."));
   }
@@ -218,8 +218,13 @@ export async function prepareRecoveryKey(passphrase: string) {
   return {
     recoveryKey: e2ee.formatRecoveryKey(recovery),
     async commit(change: IdentityChange) {
-      await change({ version: identity.version, recoveryWrapped });
-      await loadIdentity(userId, true);
+      await change({ version: original.version, recoveryWrapped });
+      // The confirmed write advances the version once. A failed follow-up
+      // read must never make the UI claim that the previous key still works.
+      if (identity === original) {
+        identity = { ...original, version: original.version + 1, recoveryWrapped };
+        changed();
+      }
     },
   };
 }
