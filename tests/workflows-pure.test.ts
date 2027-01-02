@@ -230,7 +230,7 @@ test("database rules become graphs and back, unchanged", () => {
 
 test("an hourly schedule (#2119): 1 to 24 hours, never turned into a database rule", () => {
   const rule = automationSchema.parse(RULES[3]);
-  const back = (config: Record<string, unknown>) => {
+  const back = (config: { interval?: number; minute?: number; freq?: string }) => {
     const g = automationToGraph(rule, DB);
     Object.assign(g.nodes[0].config, config);
     return { errors: checkGraph(g).filter((i) => i.level === "error"), rule: graphToAutomation(g, { id: rule.id, name: rule.name, enabled: true }) };
@@ -240,7 +240,7 @@ test("an hourly schedule (#2119): 1 to 24 hours, never turned into a database ru
   assert.equal(back({ freq: "hourly", interval: 25 }).errors[0]?.params?.wrong, "interval");
   assert.equal(back({ freq: "hourly", minute: 60 }).errors[0]?.params?.wrong, "minute");
   assert.deepEqual(back({ interval: 365 }).errors, []);
-  const properties = (catalogJson().find((n) => n.type === "trigger.schedule")!.config as { properties: Record<string, { enum?: string[] }> }).properties;
+  const properties = z.object({ properties: z.object({ freq: z.object({ enum: z.array(z.string()) }) }) }).parse(catalogJson().find((n) => n.type === "trigger.schedule")!.config).properties;
   assert.deepEqual(properties.freq.enum, ["hourly", "daily", "weekly", "monthly"]);
 });
 

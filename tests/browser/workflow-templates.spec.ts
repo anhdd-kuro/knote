@@ -172,7 +172,7 @@ for (const [id, name, fill] of templates)
       await expect(page.getByRole("heading", { name: "Wie soll der Workflow beginnen?" })).toBeVisible({ timeout: 20_000 });
       if (id === "subpages-overview") await shot(page, "templates-gallery");
       // A template is a button, not only an entry of a list (#2024).
-      if (id === "subpages-overview") await expect(page.locator(".wf-templates").getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
+      if (id === "subpages-overview") await expect(page.locator(".template-grid").getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
       await page.locator(`[data-template="${id}"]`).click();
       const dialog = page.getByRole("dialog", { name });
       await expect(dialog).toBeVisible();

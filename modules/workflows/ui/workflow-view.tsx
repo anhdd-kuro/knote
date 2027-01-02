@@ -656,7 +656,7 @@ function Editor(props: EditorProps) {
           </button>
         </div>
       )}
-      <div ref={workspace} className={cn("relative display-grid h-[max(30rem,calc(100dvh-25rem))] grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-[0.75rem] border border-border bg-background", selectedNode && "grid-cols-[auto_minmax(0,1fr)_minmax(18.75rem,22.5rem)] wf-tablet:grid-cols-[auto_minmax(0,1fr)]")}>
+      <div ref={workspace} data-wf-workspace="" className={cn("relative display-grid h-[max(30rem,calc(100dvh-25rem))] grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-[0.75rem] border border-border bg-background", selectedNode && "grid-cols-[auto_minmax(0,1fr)_minmax(18.75rem,22.5rem)] wf-tablet:grid-cols-[auto_minmax(0,1fr)]")}>
         {props.editable && (
           <div className={cn("wf-side relative flex min-h-0 flex-col border-e border-e-border bg-surface", palette && "w-58 wf-tablet:w-50")}>
             <button type="button" className="icon-button m-1.5 self-end" aria-expanded={palette} aria-label={palette ? t("Knotenliste ausblenden", "Hide the node list") : t("Knotenliste zeigen", "Show the node list")} onClick={() => setPalette(!palette)}>

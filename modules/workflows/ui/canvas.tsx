@@ -278,7 +278,7 @@ function Flow(props: CanvasProps) {
   useLayoutSync(() => {
     if (!selected) shown.current = null;
     if (!selected || shown.current === selected || !ready || dragging) return;
-    const panel = wrapper.current?.closest(".wf-workspace")?.querySelector(".wf-panel")?.getBoundingClientRect();
+    const panel = wrapper.current?.closest("[data-wf-workspace]")?.querySelector(".wf-panel")?.getBoundingClientRect();
     const box = (id: string | undefined) => {
       const n = nodes.find((x) => x.id === id);
       return n?.measured?.width && n.measured.height ? { ...n.position, width: n.measured.width, height: n.measured.height } : null;

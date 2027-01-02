@@ -11,7 +11,7 @@ const GAP = 16;
 // most, the names stay readable.
 const SMALLEST = 0.8;
 
-function along(step: [number, number], next: [number, number], room: number) {
+function along(step: readonly [number, number], next: readonly [number, number], room: number) {
   const start = Math.min(step[0], next[0]),
     end = Math.max(step[1], next[1]);
   if (start >= 0 && end <= room) return 0;
@@ -25,7 +25,7 @@ function along(step: [number, number], next: [number, number], room: number) {
 export function viewBesidePanel(view: View, canvas: { width: number; height: number }, panel: { left: number; width: number }, step: Box, next: Box | null): View {
   const other = next || step;
   const spans = (v: View) =>
-    [step, other].map((b) => ({ x: [v.x + b.x * v.zoom, v.x + (b.x + b.width) * v.zoom] as [number, number], y: [v.y + b.y * v.zoom, v.y + (b.y + b.height) * v.zoom] as [number, number] }));
+    [step, other].map((b) => ({ x: [v.x + b.x * v.zoom, v.x + (b.x + b.width) * v.zoom], y: [v.y + b.y * v.zoom, v.y + (b.y + b.height) * v.zoom] } as const));
   const hidden = spans(view).some(({ x, y }) => x[0] < panel.left + panel.width && x[1] > panel.left && y[0] < canvas.height && y[1] > 0);
   if (!hidden) return view;
   const room = { x: Math.min(canvas.width, panel.left), y: canvas.height };

@@ -6548,8 +6548,8 @@
       "fork": "0fb4a61b1363df1e308de9e61ee06d5ceba3551a"
     },
     "tests/browser/workflow-templates.spec.ts": {
-      "upstream": "d806a1e93d3e57d15b336baf70c1c8b7d801702b",
-      "fork": "3a56995b350bc6b0bd1d7c769122d797f3c0519f"
+      "upstream": "6c461ac887af25ee52b94ebca0e4b73e7d1a2900",
+      "fork": "c4e01c4bd52e85bf098c28672db5a75fa07c32c0"
     },
     "tests/browser/workflows.spec.ts": {
       "upstream": "ae515e5ebc227a896a598083961577721b767dec",
@@ -11804,8 +11804,8 @@
       "fork": "d3bb2b5ea29eb72e6053ab1a7d0f03a722ee77e9"
     },
     "tests/workflows-pure.test.ts": {
-      "upstream": "01dd6344c0a1cae4b02b820c9286ab46487c5957",
-      "fork": "e401b831c2c846b81639c95cfd300f0983d34ec3"
+      "upstream": "8b80f5bfe999c299079128e034e771285c67a801",
+      "fork": "be25528d97d7432783606bc2ed3e4a69db58fe41"
     },
     "tests/workflows-push.test.ts": {
       "upstream": "524790acc34508011910b0f3b98013e3523d2b87",

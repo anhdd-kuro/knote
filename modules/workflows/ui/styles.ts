@@ -6,6 +6,7 @@ import { cn } from "@/modules/ui/cn";
 // A text field of the side panel and the dialogs: the inherited font at the
 // size of the scale, the frame of the builder (.wf-panel input…, .wf-dialog input…).
 export const PANEL_FIELDS = cn(
+  "pointer-fine:[&_.fp-select]:px-2.25 pointer-fine:[&_.fp-select]:py-1.5 pointer-fine:[&_.fp-select]:text-md",
   "[&_input[type=text]]:w-full [&_input[type=text]]:min-w-0 [&_input[type=text]]:px-2.25 [&_input[type=text]]:py-1.5 [&_input[type=text]]:border [&_input[type=text]]:border-border [&_input[type=text]]:rounded-control [&_input[type=text]]:bg-background [&_input[type=text]]:text-foreground [&_input[type=text]]:font-wf-field",
   "[&_input:not([type])]:w-full [&_input:not([type])]:min-w-0 [&_input:not([type])]:px-2.25 [&_input:not([type])]:py-1.5 [&_input:not([type])]:border [&_input:not([type])]:border-border [&_input:not([type])]:rounded-control [&_input:not([type])]:bg-background [&_input:not([type])]:text-foreground [&_input:not([type])]:font-wf-field",
   "[&_input[type=number]]:w-full [&_input[type=number]]:min-w-0 [&_input[type=number]]:px-2.25 [&_input[type=number]]:py-1.5 [&_input[type=number]]:border [&_input[type=number]]:border-border [&_input[type=number]]:rounded-control [&_input[type=number]]:bg-background [&_input[type=number]]:text-foreground [&_input[type=number]]:font-wf-field",
