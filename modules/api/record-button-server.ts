@@ -8,6 +8,9 @@
 // asks for edit rights on an unlocked page, here the record's own rights and
 // the property's permissions are checked as in row.update. A property hidden
 // from the person is answered like one that does not exist.
+import { z } from "zod";
+import { storedObject } from "@/modules/shared/stored-object";
+import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { all, one } from "@/modules/platform/db";
 import { HttpError } from "@/modules/platform/http-error";
 import { rowPressed } from "@/modules/workflows/automations";
@@ -34,6 +37,7 @@ export function cleanButtons(fields: Field[], before: readonly Field[]) {
 // The active workflows with a trigger on this button: those with an
 // immediate part are counted when they start, the others when their event
 // went into the outbox (modules/workflows/hooks.ts).
+const triggerConfig = z.object({ field: z.string().optional() });
 async function buttonWorkflows(page: Page, fieldId: string) {
   if (await moduleOff("workflows")) return { any: false, queued: 0 };
   const triggers = await all<{ config: string; inline: number }>(
@@ -42,7 +46,7 @@ async function buttonWorkflows(page: Page, fieldId: string) {
     page.workspace_id,
     page.id,
   );
-  const own = triggers.filter((t) => (JSON.parse(t.config || "{}") as { field?: unknown }).field === fieldId);
+  const own = triggers.filter((t) => triggerConfig.parse(JSON.parse(t.config || "{}")).field === fieldId);
   return { any: own.length > 0, queued: own.filter((t) => !Number(t.inline)).length };
 }
 
@@ -58,7 +62,7 @@ export async function buttonWorkflowNames(user: Identity, page: Page, fields: Fi
   );
   const out: Record<string, { id: string; title: string }[]> = {};
   for (const { config, ...workflow } of rows) {
-    const field = (JSON.parse(config || "{}") as { field?: string }).field;
+    const field = triggerConfig.parse(JSON.parse(config || "{}")).field;
     if (!field || !fields.some((f) => f.id === field && isButton(f)) || !(await pageRole(user, workflow))) continue;
     if (!out[field]?.some((w) => w.id === workflow.id)) (out[field] ??= []).push({ id: workflow.id, title: workflow.title });
   }
@@ -69,7 +73,7 @@ export async function pressButton(user: Identity, page: Page, rowId: string, fie
   const row = await one<Row & { cells: string }>("SELECT * FROM rows WHERE id=? AND page_id=?", rowId, page.id);
   if (!row) throw new HttpError(404, "Eintrag fehlt.");
   await assertRowAccess(user, page, row, true);
-  const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields) as Field[];
+  const fields = storedFieldsSchema.parse(JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields));
   const field = fields.find((f) => f.id === fieldId);
   const hidden = await hiddenFieldsFor(user, page, fields);
   if (!field || hidden.has(field.id)) throw new HttpError(404, "Diese Eigenschaft gibt es nicht.");
@@ -83,12 +87,12 @@ export async function pressButton(user: Identity, page: Page, rowId: string, fie
   // First in the record's activity, before what the press changes (changes
   // are noted by the second).
   await noteRowEvent(row.id, "pressed", user.id, Math.floor(Date.now() / 1000) * 1000, field.id);
-  const did = await rowPressed(user, page, row.id, JSON.parse(row.cells), fields, field.id);
+  const did = await rowPressed(user, page, row.id, storedObject.parse(JSON.parse(row.cells)), fields, field.id);
   const after = (await one<Row & { cells: string }>("SELECT * FROM rows WHERE id=? AND page_id=?", row.id, page.id))!;
   return {
     ran: did.ran,
     workflows: did.started + workflows.queued,
     used: true,
-    ...(after.version !== row.version && { record: { id: after.id, version: after.version, updated_at: after.updated_at, cells: stripCells(JSON.parse(after.cells) as Record<string, unknown>, hidden, fields) } }),
+    ...(after.version !== row.version && { record: { id: after.id, version: after.version, updated_at: after.updated_at, cells: stripCells(storedObject.parse(JSON.parse(after.cells)), hidden, fields) } }),
   };
 }

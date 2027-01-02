@@ -11764,8 +11764,8 @@
       "fork": "da1ec2edc247b873ec020f325ea8571f839e3183"
     },
     "tests/workflows-engine.test.ts": {
-      "upstream": "1caabaf02a12fc36eaf0e8b7615b8e84a5cb5dc0",
-      "fork": "1a24c92721739a83f7e67669d5f8400227de1b78"
+      "upstream": "51edba51584a2959352662dbf7d365932c0682ea",
+      "fork": "0bc8f80ccc96a7f1325f83d7f2b5c539c36f8de8"
     },
     "tests/workflows-external.test.ts": {
       "upstream": "7eda09bd5f28706e53ea241bdc11b63171a96dc2",
@@ -11934,6 +11934,14 @@
     "tests/browser/chat-muted-row.spec.ts": {
       "upstream": "75b4917ed0492949a6228cceb3dd6a360f263d63",
       "fork": "22870ff56a249eb3235e5b922ff0ad95adb1ba1e"
+    },
+    "tests/browser/record-button.spec.ts": {
+      "upstream": "6583558e0a98f901a33d48d098d2ef8d51b720f9",
+      "fork": "ca8470714c0a6c5ce7a44bc327f52a79dbb2d3ee"
+    },
+    "tests/record-button.test.ts": {
+      "upstream": "882716964e32f7b4fa3ced66b46a03aca43743b7",
+      "fork": "ac85364a126e7a8b222c9d681adcd204a8b89462"
     }
   }
 }

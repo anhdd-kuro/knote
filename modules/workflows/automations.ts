@@ -3,6 +3,7 @@
 // throws and so undoes the change; automations add their changes in one
 // pass (their own changes do not trigger further automations, so rules
 // cannot loop). Overdue rules are checked by a background tick.
+import { storedObject } from "@/modules/shared/stored-object";
 import { assertContactWritable } from "@/modules/record-access/contact-writable";
 import { assertDeviceCalendarWritable } from "@/modules/record-access/device-calendar-records";
 import { and, eq, isNull, like } from "drizzle-orm";
@@ -184,7 +185,7 @@ export async function rowPressed(user: Identity, page: Page, rowId: string, befo
   const ran = await runRuleAutomations({ page, rowId, actor: user, event: "button", field });
   for (const task of ran.tasks) await runTaskActions(task);
   const started = await runInlineWorkflows({ page, rowId, actor: user, event: "button", field });
-  const after = JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))?.cells || "{}") as Cells;
+  const after = storedObject.parse(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))?.cells || "{}"));
   if (JSON.stringify(after) !== JSON.stringify(before)) {
     await checkWipLimits(page, fields, before, after);
     await slaRowChanged(page, rowId, before);

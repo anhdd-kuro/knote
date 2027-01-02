@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import type { Field } from "../../modules/shared/types";
 import { test, expect, type Page } from "@playwright/test";
 
 // #2087 A button property starts an automation for one record: set up in the
@@ -6,7 +8,7 @@ import { test, expect, type Page } from "@playwright/test";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const record = (page: Page) => page.getByRole("dialog", { name: /^Eintrag „/ });
 
-async function fixture(page: Page, more: Record<string, unknown>[] = []) {
+async function fixture(page: Page, more: Field[] = []) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   await page.addInitScript(() => {
@@ -16,12 +18,12 @@ async function fixture(page: Page, more: Record<string, unknown>[] = []) {
     } catch {}
   });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Freigaben ${Date.now()}`, kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Freigaben ${Date.now()}`, kind: "database" })).id;
   const read = async () => (await page.request.get(`/api/pages/${db}`)).json();
   await command({
     action: "database.update",
@@ -54,8 +56,7 @@ test("desktop: create a button and its rule, press it with mouse and keyboard", 
   await page.getByRole("button", { name: "Eigenschaft hinzufügen", exact: true }).first().click();
   const add = page.getByRole("dialog", { name: "Eigenschaft hinzufügen", exact: true });
   await add.getByLabel("Eigenschaftsname").fill("Freigeben");
-  await add.getByLabel("Eigenschaftstyp").selectOption("button");
-  await add.getByRole("button", { name: "Speichern", exact: true }).click();
+  await add.getByRole("group", { name: "Eigenschaftstypen" }).getByRole("button", { name: "Knopf", exact: true }).click();
   await expect(add).toBeHidden();
 
   const button = (row: string) => page.locator(`tr[data-row-id="${row}"] .record-button`);
@@ -97,6 +98,7 @@ test("desktop: create a button and its rule, press it with mouse and keyboard", 
   // The property names its rule.
   await page.goto(`/#page=${db}&view=table`);
   await page.locator(".data-table th").getByRole("button", { name: "Freigeben" }).click();
+  await page.getByRole("menuitem", { name: "Eigenschaft bearbeiten", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Eigenschaft bearbeiten" }).locator(".button-field-uses li")).toHaveText("Freigeben");
   expect(errors).toEqual([]);
 });

@@ -44519,7 +44519,7 @@
       "to": [
         "tests/workflows-engine.test.ts"
       ],
-      "note": "Require a string action in workflows-engine act input while preserving fields for page.create, workflow.test, workflow.pause and other commands. Validate the string ID with createdResult before reading .id from successful page.create, row.create responses instead of casting the field. Validate the string id returned by successful page.duplicate commands with createdResult before reading it. Validate raw workflow reads and step outputs, type JSON inputs and require the guest grant setup to succeed before testing denial. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Use JSON values for published workflow inputs."
+      "note": "Require a string action in workflows-engine act input while preserving fields for page.create, workflow.test, workflow.pause and other commands. Validate the string ID with createdResult before reading .id from successful page.create, row.create responses instead of casting the field. Validate the string id returned by successful page.duplicate commands with createdResult before reading it. Validate raw workflow reads and step outputs, type JSON inputs and require the guest grant setup to succeed before testing denial. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Use JSON values for published workflow inputs. Use the node configuration type and parse the stored schedule date, time and slot key."
     },
     {
       "from": "tests/workflows-queue.test.ts",
@@ -124912,6 +124912,44 @@
         "modules/capture/link-check.ts"
       ],
       "note": "Keep K-Note’s link-check columns and broken-links view in the creator’s language while preserving the stored status values and filter."
+    },
+    {
+      "from": "tests/browser/record-button.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-button.spec.ts"
+      ],
+      "note": "Type additional button fields and check the created database ID. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/record-button.test.ts",
+      "names": [],
+      "to": [
+        "tests/record-button.test.ts"
+      ],
+      "note": "Assert that rejected writes provide errors while retaining the import and form checks. Check automation, press, page data and sharing replies at their boundaries. Keep extra fields for the rule-name leakage check and narrow the copied trigger to a button."
+    },
+    {
+      "from": "modules/api/record-button-server.ts",
+      "names": [
+        "buttonWorkflows",
+        "buttonWorkflowNames"
+      ],
+      "to": [
+        "modules/api/record-button-server.ts"
+      ],
+      "note": "Validate saved workflow trigger settings and button cells with the shared storage schemas."
+    },
+    {
+      "from": "modules/shared/record-button.ts",
+      "names": [
+        "withoutButtonCells",
+        "PressResult"
+      ],
+      "to": [
+        "modules/shared/record-button.ts"
+      ],
+      "note": "Preserve the typed cell collection in button commands and their replies."
     }
   ]
 }

@@ -433,14 +433,14 @@ test("every two weeks keeps its rhythm when republished or resumed; slots while 
 
 // Activates a workflow with an hourly schedule as if at `iso`; tick() tells
 // the slots that fired (date and time in the schedule's zone).
-async function hourly(title: string, config: Record<string, unknown>, iso: string) {
+async function hourly(title: string, config: Parameters<typeof node>[1], iso: string) {
   const trigger = node("trigger.schedule", { freq: "hourly", timeZone: "UTC", ...config });
   const graph = chain(trigger, node("logic.stop", {}));
   const { pageId } = await workflow(title, graph);
   const activated = async (at: string) => await run("UPDATE workflows SET activated_at=? WHERE page_id=?", Date.parse(at), pageId);
   await activated(iso);
   const slots = async () =>
-    (await all<{ payload: string }>("SELECT payload FROM workflow_events WHERE kind='schedule' AND payload LIKE ?", `%${pageId}%`)).map((e) => JSON.parse(e.payload).slot as { date: string; time: string; key: string });
+    (await all<{ payload: string }>("SELECT payload FROM workflow_events WHERE kind='schedule' AND payload LIKE ?", `%${pageId}%`)).map((e) => z.object({ slot: z.object({ date: z.string(), time: z.string(), key: z.string() }) }).parse(JSON.parse(e.payload)).slot);
   const seen = new Set<string>();
   return {
     pageId,

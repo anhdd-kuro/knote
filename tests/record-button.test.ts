@@ -2,6 +2,10 @@
 // the automations and workflows that have it as their trigger, for one
 // record, and only for whoever could change that property of that record. It
 // has no value anywhere and no reader without an account ever sees it.
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
+import { automationSchema } from "../modules/database-model/database-settings-schema";
+import { parsedJson, type JsonMembers } from "../modules/shared/json-value";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -42,14 +46,13 @@ const owner = await user("owner"),
 const wid = await createWorkspace(owner.id, "Library"),
   boot = await bootstrap(owner, wid);
 await createWorkspace(stranger.id, "Elsewhere");
-const space = boot.spaces[0].id as string;
+const space = boot.spaces[0].id;
 await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
 await run("INSERT INTO members VALUES(?,?,?)", wid, viewer.id, "viewer");
 await run("INSERT INTO members VALUES(?,?,?)", wid, guest.id, "viewer");
 await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES(?,?)", wid, guest.id);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const act = async (body: Record<string, unknown>, who = owner): Promise<any> => await command(who, body);
-const refused = async (body: Record<string, unknown>, status: number, who = owner, message?: RegExp) =>
+const act = <Input extends { action: string }>(body: Input, who = owner) => command(who, body);
+const refused = async <Input extends { action: string }>(body: Input, status: number, who = owner, message?: RegExp) =>
   await assert.rejects(
     async () => await act(body, who),
     (e: { status?: number; message?: string }) => {
@@ -67,20 +70,24 @@ const fields: Field[] = [
   { id: "idle", name: "Idle", type: "button" },
 ];
 const makeDatabase = async (title: string, list = fields) => {
-  const pid = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title })).id as string;
+  const pid = createdResult(await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title })).id;
   const d = await database(pid);
   await act({ action: "database.update", pageId: pid, version: d.version, fields: list, views: d.views });
   return pid;
 };
-const rule = (fieldId: string, more: Record<string, unknown> = {}) => ({
+const rule = (fieldId: string, more: JsonMembers = {}) => ({
   id: `r-${fieldId}`, name: `Rule ${fieldId}`, enabled: true, trigger: { type: "button", field: fieldId }, conditions: [], actions: [{ type: "set", field: "status", value: "Approved" }], ...more,
 });
 const db = await makeDatabase("Books");
 const rules = async (automations: unknown[], pageId = db) => await act({ action: "database.settings", pageId, settings: { automations } });
-const create = async (cells: Record<string, unknown>, pageId = db, who = owner) => (await act({ action: "row.create", pageId, cells }, who)).id as string;
-const cellsOf = async (rid: string) => JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rid))!.cells) as Record<string, unknown>;
+const create = async (cells: JsonMembers, pageId = db, who = owner) => createdResult(await act({ action: "row.create", pageId, cells }, who)).id;
+const cellsOf = async (rid: string) => z.record(z.string(), parsedJson).parse(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rid))!.cells));
 const versionOf = async (rid: string) => (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", rid))!.version;
-const press = (rowId: string, fieldId = "approve", who = owner, pageId = db): Promise<PressResult> => act({ action: "row.button", pageId, rowId, fieldId }, who);
+const pressReply = z.looseObject({
+  ran: z.number(), workflows: z.number(), used: z.boolean(), rowVersion: z.number().optional(),
+  record: z.looseObject({ id: z.string(), version: z.number(), updated_at: z.string(), cells: z.record(z.string(), parsedJson) }).optional(),
+});
+const press = async (rowId: string, fieldId = "approve", who = owner, pageId = db): Promise<PressResult> => pressReply.parse(await act({ action: "row.button", pageId, rowId, fieldId }, who));
 
 test("a press runs the button's rule for that record only", async () => {
   await rules([rule("approve"), rule("close", { actions: [{ type: "set", field: "title", value: "Closed" }] })]);
@@ -221,12 +228,12 @@ test("a locked column limit refuses a press that would exceed it, and nothing st
 });
 
 test("a rule opens in the canvas and the workflow runs on the press", async () => {
-  const graph = automationToGraph(rule("approve") as never, db);
+  const graph = automationToGraph(automationSchema.parse(rule("approve")), db);
   assert.equal(graph.nodes[0].type, "trigger.record.button");
   assert.deepEqual(graphToAutomation(graph, { id: "r", name: "", enabled: true })?.trigger, { type: "button", field: "approve" });
   await rules([rule("approve"), rule("idle", { actions: [{ type: "set", field: "title", value: "Idle" }] })]);
-  const made = await act({ action: "workflow.fromRule", pageId: db, automationId: "r-approve" });
-  const activated = await act({ action: "workflow.activate", pageId: made.id });
+  const made = createdResult(await act({ action: "workflow.fromRule", pageId: db, automationId: "r-approve" }));
+  const activated = z.object({ ok: z.boolean(), issues: z.array(parsedJson).optional() }).parse(await act({ action: "workflow.activate", pageId: made.id }));
   assert.equal(activated.ok, true, JSON.stringify(activated.issues));
   const rid = await create({ title: "Flow", status: "New" });
   const result = await press(rid, "approve", editor);
@@ -237,7 +244,7 @@ test("a rule opens in the canvas and the workflow runs on the press", async () =
   const other = await create({ title: "Other", status: "New" });
   assert.deepEqual([(await press(other, "idle")).ran, (await cellsOf(other)).status], [1, "New"]);
   // The property's settings name it, to those who may open the workflow.
-  const seen = (who: Identity) => pageData(who, db) as Promise<{ buttonWorkflows?: Record<string, { id: string }[]> }>;
+  const seen = async (who: Identity) => z.object({ buttonWorkflows: z.record(z.string(), z.array(z.object({ id: z.string() }))).optional() }).parse(await pageData(who, db));
   assert.deepEqual((await seen(editor)).buttonWorkflows?.approve?.map((w) => w.id), [made.id]);
   assert.equal((await seen(viewer)).buttonWorkflows, undefined);
   await act({ action: "workflow.pause", pageId: made.id });
@@ -247,7 +254,7 @@ test("a rule opens in the canvas and the workflow runs on the press", async () =
 test("share links and published pages never show a button, nor press one", async () => {
   await rules([rule("approve")]);
   const rid = await create({ title: "Shared", status: "New" });
-  const token = (await act({ action: "share.create", pageId: db, role: "editor", includeChildren: false, name: "Guests" })).token as string;
+  const token = z.object({ token: z.string() }).parse(await act({ action: "share.create", pageId: db, role: "editor", includeChildren: false, name: "Guests" })).token;
   const shared = JSON.stringify(await sharedContent(token, db, rid));
   assert.doesNotMatch(shared, /Approve\b(?!d)|Close it|"button"/);
   await assert.rejects(async () => await mutateSharedContent(token, { action: "cells", pageId: db, rowId: rid, version: await versionOf(rid), cells: { approve: 1 } }));
@@ -255,17 +262,18 @@ test("share links and published pages never show a button, nor press one", async
   await act({ action: "page.publish", pageId: db, enabled: true, allowCopy: true });
   const publicToken = (await one<{ public_token: string }>("SELECT public_token FROM pages WHERE id=?", db))!.public_token;
   assert.doesNotMatch(JSON.stringify(await publicPage(publicToken)), /Close it|"button"/);
-  const copy = (await act({ action: "publication.copy", token: publicToken, workspaceId: wid, spaceId: space })).id as string;
+  const copy = createdResult(await act({ action: "publication.copy", token: publicToken, workspaceId: wid, spaceId: space })).id;
   assert.deepEqual((await database(copy)).fields.map((f) => f.id), ["title", "status"]);
 });
 
 test("duplicates and backups keep the button and its rule together", async () => {
   // (r-approve went on as a workflow above.)
   await rules([rule("approve", { id: "kept" })]);
-  const copy = (await act({ action: "page.duplicate", pageId: db })).id as string;
+  const copy = createdResult(await act({ action: "page.duplicate", pageId: db })).id;
   const check = async (pageId: string) => {
     const d = await database(pageId);
-    const trigger = (await databaseSettings(pageId)).automations!.find((a) => a.trigger.type === "button")!.trigger as { field: string };
+    const trigger = (await databaseSettings(pageId)).automations!.find((a) => a.trigger.type === "button")!.trigger;
+    assert.equal(trigger.type, "button");
     assert.equal(d.fields.find((f) => f.id === trigger.field)?.type, "button");
     const rid = await create({ title: "Copy", status: "New" }, pageId);
     await press(rid, trigger.field, owner, pageId);
@@ -302,7 +310,7 @@ test("checked first, then approved: a checkbox as the rule's condition", async (
 });
 
 test("the button is a real one, disabled with its reason for who may not press it", () => {
-  const html = (more: Record<string, unknown>) =>
+  const html = (more: { allowed?: boolean; reason?: string }) =>
     renderToStaticMarkup(createElement(RecordButton, { rowId: "r", field: { id: "b", name: "Approve", type: "button" }, allowed: true, press: async () => null, ...more }));
   assert.match(html({}), /<button type="button" class="button record-button">/);
   assert.match(html({}), /title="Approve"/);

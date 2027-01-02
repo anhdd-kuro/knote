@@ -10,7 +10,7 @@
 // (modules/record-access/field-access.ts). Who may press it: whoever could change the property
 // of that record – the property's "Bearbeiten" permission.
 // Client-safe; tests/record-button.test.ts.
-import type { Field } from "./types";
+import type { Field, Row } from "./types";
 
 export const BUTTON_LABEL_MAX = 40;
 export const isButton = (field: Pick<Field, "type"> | undefined) => field?.type === "button";
@@ -18,7 +18,7 @@ export const isButton = (field: Pick<Field, "type"> | undefined) => field?.type 
 export const buttonLabel = (field: Pick<Field, "name" | "buttonLabel">) => field.buttonLabel?.trim() || field.name;
 export const withoutButtons = <F extends Pick<Field, "type">>(fields: readonly F[]): F[] => fields.filter((f) => f.type !== "button");
 // Cells without one of a button (the same object when there is none).
-export function withoutButtonCells<T extends Record<string, unknown>>(fields: readonly Pick<Field, "id" | "type">[], cells: T): T {
+export function withoutButtonCells<T extends Row["cells"]>(fields: readonly Pick<Field, "id" | "type">[], cells: T): T {
   const extra = fields.filter((f) => f.type === "button" && f.id in cells);
   if (!extra.length) return cells;
   const out = { ...cells };
@@ -34,7 +34,7 @@ export type PressResult = {
   // Whether an active automation or workflow has the button as its trigger.
   used: boolean;
   // The record after it, when it changed.
-  record?: { id: string; version: number; updated_at: string; cells: Record<string, unknown> };
+  record?: { id: string; version: number; updated_at: string; cells: Row["cells"] };
   rowVersion?: number;
 };
 export type PressOutcome = "done" | "conditions" | "unused";
