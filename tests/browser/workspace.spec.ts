@@ -53,9 +53,9 @@ fixedToolbarTest("workspace, documents, databases and mobile navigation", async 
   if (testInfo.project.name === "mobile") {
     await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
     await expect(page.locator("aside.sidebar:not([inert])")).toBeVisible();
-    // The current page can be hundreds of rows from the roadmap in the virtual tree.
-    await (await showPagesFilter(page)).fill("Produkt-Roadmap");
   }
+  // The current page can be hundreds of rows from the roadmap in the virtual tree.
+  await (await showPagesFilter(page)).fill("Produkt-Roadmap");
   await page.locator("aside.sidebar")
     .getByRole("button", { name: "Produkt-Roadmap", exact: true })
     .first()
@@ -868,7 +868,7 @@ test("saved page templates create complete independent databases from the galler
   await searchPageMenu(page, "Als Vorlage speichern");
   await menuLevel(page);
   await page
-    .getByRole("menuitem", { name: "Als Vorlage speichern …", exact: true })
+    .getByRole("menuitem", { name: "Als Vorlage speichern", exact: true })
     .click();
   const name = `Project template ${testInfo.project.name} ${Date.now()}`;
   const save = page.getByRole("dialog", {

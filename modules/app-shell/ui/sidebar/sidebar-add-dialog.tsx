@@ -1,15 +1,15 @@
 "use client";
 // "+ Add shortcut" and "+ Add section" of a sidebar tab (P2): a searchable
 // list of what can be added there. Shortcuts: the places that are there for
-// the person and not yet in this tab, and "Page…" – the page picker of
+// the person and not yet in this tab, and "Page …" – the page picker of
 // moving a page (modules/database-model/ui/move-target-picker.tsx) –
 // stored with its page and workspace. Sections, grouped like Notion's:
 // Pages (favourites, collections, recent pages, all spaces, the private and
 // the shared ones, a database view: database-view-picker.tsx), Meetings
 // (upcoming meetings and events), Chat, one space by name; each is offered
 // again only once it was removed (a space, a database's view: once each).
-// An anchored popover under the clicked row (a sheet on the phone); "Page…"
-// and "Database view…" swap its list for a second step with a way back.
+// An anchored popover under the clicked row (a sheet on the phone); "Page …"
+// and "Database view …" swap its list for a second step with a way back.
 import { useEffectEvent, useRef, useState } from "react";
 import { ArrowLeft, CalendarCheck, CaretRight, ChatsCircle, ClockCounterClockwise, Database, FileText, FolderSimple, FunnelSimple, LockSimple, Star, Stack, Users, type Icon } from "@phosphor-icons/react";
 import { Modal } from "@/modules/ui/ui/ui";
@@ -123,7 +123,7 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
     choices.push({
       key: "page",
       group: t("Gehe zu", "Go to"),
-      label: t("Seite …", "Page…"),
+      label: t("Seite …", "Page …"),
       icon: <FileText size={16} aria-hidden />,
       page: true,
     });
@@ -143,7 +143,7 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
     offer({ key: "spaces", group: pages, label: t("Alle Bereiche", "All spaces"), icon: <Stack size={16} aria-hidden /> }, newSection("spaces"));
     offer({ key: "private", group: pages, label: t("Privat", "Private"), icon: <LockSimple size={16} aria-hidden /> }, newSection("private"));
     offer({ key: "shared", group: pages, label: t("Geteilt", "Shared"), icon: <Users size={16} aria-hidden /> }, newSection("shared"));
-    choices.push({ key: "databaseView", group: pages, label: t("Datenbankansicht …", "Database view…"), icon: <Database size={16} aria-hidden />, database: true });
+    choices.push({ key: "databaseView", group: pages, label: t("Datenbankansicht …", "Database view …"), icon: <Database size={16} aria-hidden />, database: true });
     if (sectionKindAvailable("upcoming", available))
       offer({ key: "upcoming", group: t("Meetings", "Meetings"), label: t("Demnächst", "Upcoming"), icon: <CalendarCheck size={16} aria-hidden /> }, newSection("upcoming"));
     if (sectionKindAvailable("chat", available)) offer({ key: "chat", group: t("Chat", "Chat"), label: t("Chat", "Chat"), icon: <ChatsCircle size={16} aria-hidden /> }, newSection("chat"));
@@ -178,7 +178,7 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
     const chosen = parseTargetValue(value);
     if (chosen && chosen.kind !== "space" && chosen.kind !== "record") add(newPageShortcut(chosen.id, boot.workspace.id));
   };
-  const placeholder = list === "shortcuts" ? t("Verknüpfungen suchen …", "Search shortcuts…") : t("Abschnitte suchen …", "Search sections…");
+  const placeholder = list === "shortcuts" ? t("Verknüpfungen suchen …", "Search shortcuts …") : t("Abschnitte suchen …", "Search sections …");
   const title = list === "shortcuts" ? t("Verknüpfung hinzufügen", "Add shortcut") : t("Abschnitt hinzufügen", "Add section");
   const body = picking ? (
     <>
@@ -202,7 +202,7 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the popover opened from the row is for typing
         autoFocus
         value={query}
-        placeholder={databases ? t("Datenbanken suchen …", "Search databases…") : placeholder}
+        placeholder={databases ? t("Datenbanken suchen …", "Search databases …") : placeholder}
         aria-label={databases ? t("Datenbanken suchen", "Search databases") : placeholder}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {

@@ -259,6 +259,13 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
   if (!open) return null;
   // Back to where one was, so typing goes on there.
   const close = () => {
+    // A long list keeps the last match as its tab stop. Focusing the
+    // toolbar here would reset that position as the rows are virtualized.
+    const match = ranges[current]?.startContainer.parentElement;
+    if (!dialog && match?.closest("li[aria-posinset][data-row-id]")) {
+      onClose();
+      return;
+    }
     returnFocus(opener.current, bar.current);
     if (bar.current?.contains(document.activeElement)) (dialog ?? document.querySelector<HTMLElement>("main"))?.focus({ preventScroll: true });
     onClose();

@@ -95,7 +95,7 @@ for (const kind of ["database", "whiteboard", "notebook"]) {
     await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
     // "Mehr" is a submenu on desktops (the search lists it flat) and a
     // level of the sheet on phones.
-    await searchPageMenu(page, "Icon ändern");
+    await searchPageMenu(page, "Seitensymbol ändern");
     await menuLevel(page);
     await page.getByRole("menuitem", { name: "Seitensymbol ändern …" }).click();
     const dialog = page.getByRole("dialog", { name: "Seitensymbol" });

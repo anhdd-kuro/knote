@@ -200,7 +200,7 @@ test("the property below the names of the workspace's pages (#2121): a stored ch
   const empty = await page(owner, wid, sid, "Regions");
   const secret = await page(owner, wid, own, "Salaries");
   const child = await act(owner, { action: "page.create", spaceId: sid, parentId: shown, title: "Below", kind: "document" });
-  const set = async (pageId: string, values: Record<string, unknown>) => await command(owner, { action: "page.properties", pageId, values });
+  const set = async (pageId: string, values: Record<string, string>) => await command(owner, { action: "page.properties", pageId, values });
   await set(shown, { [description]: "Worlds, Continents" });
   await set(child, { [description]: "not a top-level page" });
   await set(secret, { [description]: "zebrasecret", [ownOnly]: "zebrasecret too" });

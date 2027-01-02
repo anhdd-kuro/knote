@@ -5,6 +5,7 @@
 // settings and the page's look, then save for this workspace or as the
 // default for all of them. Owners can make the layout the workspace's
 // default for members who have not set up their own.
+import { z } from "zod";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -929,7 +930,7 @@ function WidgetSettings({ widget, workspaceId, pages, spaces, properties, onClos
               if (!detail?.properties) return null;
               const offered = detail.properties.slice(1);
               // One that was deleted since takes no place.
-              const chosen = (c.properties as string[]).filter((id) => offered.some((p) => p.id === id));
+              const chosen = z.array(z.string()).parse(c.properties).filter((id) => offered.some((p) => p.id === id));
               return (
                 <fieldset className="home-choice [border:0] p-[0] m-[0_0_theme(--spacing-fixed-18)] min-w-[0]">
                   <legend>{t("Eigenschaften (höchstens 3)", "Properties (at most 3)")}</legend>

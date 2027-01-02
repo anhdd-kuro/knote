@@ -38,7 +38,7 @@ export function useWorkspaceServices({ core, dialogs, env, props }: { core: Page
           offline: view.kind === "offline",
           // Errors stay a little longer; one with a retry until it is used.
           duration: retry ? 12000 : 8000,
-          ...(!!retry && { action: { label: tr("Erneut versuchen", "Retry"), run: retry } }),
+          ...(!!retry && { action: { label: tr("Erneut versuchen", "Try again"), run: retry } }),
         });
       }),
     [],

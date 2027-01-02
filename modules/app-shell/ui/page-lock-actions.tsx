@@ -24,24 +24,26 @@ export function pageProtector({ boot, mutate, notifyError, openProtection, t }: 
   t: T;
 }) {
   return async (page: Page) => {
+    const failed = (cause: Parameters<typeof notifyError>[0]) => { notifyError(cause); return false; };
     try {
       await mutate({ action: "protection.page", pageId: page.id, protected: !page.protected_at });
     } catch (e) {
       const space = !page.protected_at && e instanceof ApiError && e.status === 409 ? boot.spaces.find((s) => s.id === page.space_id) : undefined;
-      if (!space) return notifyError(e);
+      if (!space) return failed(e);
       let status: { set: boolean; manage: boolean };
       try {
         status = await api<{ set: boolean; manage: boolean }>("/api/command", { action: "protection.status", spaceId: space.id });
       } catch {
-        return notifyError(e);
+        return failed(e);
       }
-      if (!status.manage || status.set) return notifyError(e);
+      if (!status.manage || status.set) return failed(e);
       showToast({
         text: t("Dieser Bereich hat noch kein Schutzpasswort.", "This space has no protection password yet."),
         tone: "note",
         duration: 12_000,
         action: { label: t("Schutzpasswort festlegen", "Set protection password"), run: () => openProtection(space) },
       });
+      return false;
     }
   };
 }

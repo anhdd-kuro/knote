@@ -155,7 +155,7 @@ test("Escape in “Add section” and “Add shortcut” returns the focus to th
     await expect(add).toBeFocused();
     // A mouse click in Safari leaves the focus where it was (a clicked
     // button takes none): the click as an event alone, the focus elsewhere.
-    await sidebar.getByRole("button", { name: "Fertig" }).focus();
+    await sidebar.getByRole("button", { name: "Fertig", exact: true }).focus();
     await add.dispatchEvent("click");
     await expect(dialog.getByRole("searchbox")).toBeFocused();
     await page.keyboard.press("Escape");

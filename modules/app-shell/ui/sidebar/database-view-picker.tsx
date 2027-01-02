@@ -52,7 +52,7 @@ export function DatabaseViewPicker({ shell, tab, query, onChoose }: { shell: She
   return (
     <div role="group" aria-label={t("Ansicht", "View")}>
       <div className="sidebar-add-group">{database.title || t("Ohne Titel", "Untitled")}</div>
-      {views === null && <p className="sidebar-empty">{t("Lädt …", "Loading…")}</p>}
+      {views === null && <p className="sidebar-empty">{t("Lädt …", "Loading …")}</p>}
       {views === "failed" && <p className="sidebar-empty">{t("Die Ansichten konnten nicht geladen werden.", "The views could not be loaded.")}</p>}
       {views && views !== "failed" && (views.locked || views.encrypted) && <p className="sidebar-empty">{t("Diese Datenbank ist gesperrt.", "This database is locked.")}</p>}
       {views && views !== "failed" && !views.locked && !views.encrypted && !listed.length && <p className="sidebar-empty">{t("Keine Ansicht.", "No view.")}</p>}

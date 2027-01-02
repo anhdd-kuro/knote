@@ -178,7 +178,7 @@ export function PageContextMenu({
   writesIn: (spaceId: string) => boolean;
   writesPage: (page: Page) => boolean;
   // "Mit Passwort schützen" (page-lock-actions.tsx).
-  protectPage: (page: Page) => Promise<void>;
+  protectPage: (page: Page) => Promise<void | boolean>;
 }) {
   return (
     <>
@@ -420,12 +420,12 @@ export function PageContextMenu({
                   )}
                   </PageMenu.First>
                   {/* Phones: how the page looks, a level of its own as in the
-                      top bar's ⋯ menu; elsewhere "Icon ändern" is under "More". */}
+                      top bar's ⋯ menu; elsewhere "Seitensymbol ändern …" is under "More". */}
                   {writesPage(target) && sheetMenus && (
                     <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(target, t)}>
                       <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setIconPicker(true))}>
                         <Flag />
-                        {t("Icon ändern", "Change icon")}
+                        {t("Seitensymbol ändern …", "Change page icon …")}
                       </Dropdown.Item>
                       <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setCoverPicker(true))}>
                         <ImageIcon />
@@ -503,7 +503,7 @@ export function PageContextMenu({
                         {!sheetMenus && (
                           <Dropdown.Item className="dropdown-item" disabled={!!target.locked} onSelect={() => openThen(() => setIconPicker(true))}>
                             <Flag />
-                            {t("Icon ändern", "Change icon")}
+                            {t("Seitensymbol ändern …", "Change page icon …")}
                             {readOnlyHint(target, t)}
                           </Dropdown.Item>
                         )}
@@ -523,27 +523,24 @@ export function PageContextMenu({
                             {t("Als ZIP herunterladen", "Download as ZIP")}
                           </Dropdown.Item>
                         )}
-                        <Dropdown.CheckboxItem
-                          className="dropdown-item"
+                        <PageMenu.SwitchItem
                           checked={!!target.locked}
-                          onSelect={() =>
-                            act({
-                              action: "page.update",
-                              pageId: target.id,
-                              patch: { locked: !target.locked },
-                            })
-                          }
+                          onChange={(locked) => act({ action: "page.update", pageId: target.id, patch: { locked } })}
                         >
                           <Lock />
                           {t("Schreibgeschützt", "Read-only")}
-                          <MenuSwitch on={!!target.locked} />
-                        </Dropdown.CheckboxItem>
+                        </PageMenu.SwitchItem>
                         {/* Protected pages (#950); unmarking needs the space unlocked. */}
                         {PROTECTABLE_KINDS.includes(target.kind) && (
                           <Dropdown.CheckboxItem
                             className="dropdown-item"
                             checked={!!target.protected_at}
-                            onSelect={() => runWorkspaceAction(protectPage(target))}
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              runWorkspaceAction(protectPage(target).then((result) => {
+                                if (result === false) setPageMenu(null);
+                              }));
+                            }}
                           >
                             <Key />
                             {t("Mit Passwort schützen", "Protect with password")}

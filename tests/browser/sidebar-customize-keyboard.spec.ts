@@ -19,7 +19,7 @@ test("Customize sidebar: Enter focuses Done, Escape ends it", async ({ page }, i
   const customize = sidebar.getByRole("button", { name: "Seitenleiste anpassen", exact: true }).filter({ visible: true });
   await customize.focus();
   await page.keyboard.press("Enter");
-  const done = sidebar.getByRole("button", { name: "Fertig" });
+  const done = sidebar.getByRole("button", { name: "Fertig", exact: true });
   await expect(done).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(done).toHaveCount(0);

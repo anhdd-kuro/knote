@@ -92,7 +92,7 @@ import { z } from "zod";
 
 type WidgetAccess = { unconfigured?: boolean; locked?: boolean; encrypted?: boolean; title?: string; url?: string };
 type WidgetData = {
-  pages: { values: Record<string, unknown> };
+  pages: { values: Record<string, JsonValue | undefined> };
   tasks: WidgetAccess & { total?: number; items?: Task[] };
   journal: { journal: null | { id: string; name: string; excerpt: string } & (
     { locked: true; url: string } |
@@ -626,7 +626,7 @@ function PagesWidget({ widget, config }: Props<"pages">) {
   // its values come with the widgets' data, for readable pages only.
   const def = config.propertyId ? contextOf(env.boot.taxonomy?.properties ?? [], config.spaceId).find((d) => d.id === config.propertyId) : undefined;
   const result = useResult(widget);
-  const values: Record<string, unknown> = (def && result?.ok && result.kind === "pages" && result.data.values) || {};
+  const values: Record<string, JsonValue | undefined> = (def && result?.ok && result.kind === "pages" && result.data.values) || {};
   const people = (id: string) => env.boot.members.find((m) => m.id === id)?.name;
   const nameOf = (p: Page) => (
     <strong>
@@ -1506,7 +1506,7 @@ function CalendarMonth({ widget, config, data }: DataProps<"calendar">) {
 
   const numbered = useWeekNumbers();
   const again = () => {
-    const kept = <T,>(all: Record<string, T | "failed">) => Object.fromEntries(Object.entries(all).filter(([, found]) => found !== "failed")) as Record<string, T>;
+    const kept = <T,>(all: Record<string, T | "failed">) => Object.fromEntries(Object.entries(all).filter((entry): entry is [string, T] => entry[1] !== "failed"));
     remember(data, (c) => ({ months: kept(c.months), days: kept(c.days) }));
   };
 

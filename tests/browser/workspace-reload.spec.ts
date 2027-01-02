@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
+import { freshSession } from "./fresh-session";
 
 // #188: a reload stays in the workspace (and on the page) it was in, and the
 // server renders that workspace right away – no flash of the first one.
@@ -50,26 +52,39 @@ test("a reload keeps the workspace on the start page and on a page", async ({ pa
 // router writes the address it began with back over the new one.
 test("a place opened before the app is ready stays open", async ({ page }) => {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
-  await page.request.post("/api/auth/demo", { headers: { origin } });
+  // A fresh account has no remembered workspace from an earlier reload.
+  await freshSession(page, origin);
+  const command = async <Input extends { action: string }>(data: Input) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return createdResult(await response.json());
+  };
+  await command({ action: "workspace.create", name: "Navigation" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const target = boot.pages.find((p: { kind: string }) => p.kind === "document") as { id: string; title: string };
-  await page.addInitScript((id) => {
-    const replace = history.replaceState;
-    history.replaceState = function (state, title, url) {
-      // The router's first write, begun before the tap.
-      if (state?.__NA) {
-        history.replaceState = replace;
-        return replace.call(this, state, title, "/#home");
-      }
-      return replace.call(this, state, title, url);
-    };
-    new MutationObserver((_changes, watch) => {
-      if (!document.querySelector(".sidebar")) return;
-      watch.disconnect();
+  const title = "Früh geöffnet";
+  const target = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document" });
+  // Hold the Vite entry so the server-rendered sidebar is present while the
+  // workspace has yet to read the address. A stale replaceState emits no hashchange.
+  const start = Promise.withResolvers<void>();
+  await page.route("**/assets/index-*.js", async (route) => {
+    await start.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.goto("/#home", { waitUntil: "commit" });
+    await expect(page.locator(".sidebar")).toBeAttached();
+    await expect(page.locator("html")).not.toHaveAttribute("data-flowplan-ready", "1");
+    await page.evaluate(async (id) => {
+      const changed = new Promise<void>((resolve) => window.addEventListener("hashchange", () => resolve(), { once: true }));
       location.hash = `page=${id}`;
-    }).observe(document, { childList: true, subtree: true });
-  }, target.id);
-  await page.goto("/#home");
-  await expect(page.locator(".page-title")).toHaveValue(target.title);
+      await changed;
+      history.replaceState(history.state, "", "#home");
+    }, target.id);
+    await expect(page).toHaveURL(/#home$/);
+  } finally {
+    start.resolve();
+  }
+  await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1", { timeout: 30_000 });
+  await expect(page.locator(".page-title")).toHaveValue(title, { timeout: 30_000 });
   await expect(page).toHaveURL(new RegExp(`#page=${target.id}`));
 });

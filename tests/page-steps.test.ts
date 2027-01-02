@@ -7,7 +7,10 @@ import { pageSteps } from "../modules/shared/page-steps";
 import { movePages } from "../modules/app-shell/optimistic-commands";
 import type { Page } from "../modules/shared/types";
 
-const page = (id: string, more: Partial<Page> = {}) => ({ id, title: id, space_id: "s", parent_id: null, position: 0, ...more }) as Page;
+const page = (id: string, more: Partial<Page> = {}): Page => ({
+  id, title: id, workspace_id: "w", space_id: "s", parent_id: null, position: 0, kind: "document",
+  icon: "", cover: "", deleted_at: null, created_by: "u", updated_at: "", locked: 0, public_token: null, full_width: 0, font: "", ...more,
+});
 
 test("a page steps past the siblings shown beside it", () => {
   const pages = [

@@ -1467,7 +1467,7 @@
       "to": [
         "tests/home-layout.test.ts"
       ],
-      "note": "The fork keeps its own test of the activity records; the test of the agenda month (#1495) reads the answer with zod and creates pages through createdResult. Validate saved widget values before comparing them."
+      "note": "The fork keeps its own test of the activity records; the test of the agenda month (#1495) reads the answer with zod and creates pages through createdResult. Validate saved widget values before comparing them. Use the text property value type for the top-level page widget fixture."
     },
     {
       "from": "tests/home-tasks-widget.test.ts",
@@ -41730,7 +41730,7 @@
       "to": [
         "tests/workspace-setup.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on workspace.create results while keeping each original object. Use guarded spreads to include the optional workspace icon and accent. Check the actual module arrays and created workspace fields, and pass instance switches directly through setup and rollback."
+      "note": "Use createdResult to verify a string id on workspace.create results while keeping each original object. Use guarded spreads to include the optional workspace icon and accent. Check the actual module arrays and created workspace fields, and pass instance switches directly through setup and rollback. Type the invitation list from the setup form’s own helper."
     },
     {
       "from": "tests/wrap-cells.test.ts",
@@ -42993,7 +42993,7 @@
       "to": [
         "tests/browser/page-icon-remove.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Sync 2fbe7c77: 'Icon ändern' is in K-Note's Mehr: searchPageMenu plus menuLevel(page)."
+      "note": "Find the page icon menu action using the standard German label and search term."
     },
     {
       "from": "tests/browser/page-readers-more.spec.ts",
@@ -44189,9 +44189,10 @@
       "from": "tests/browser/workspace-reload.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/workspace-reload.spec.ts"
+        "tests/browser/workspace-reload.spec.ts",
+        "tests/browser/fresh-session.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
+      "note": "Use an ordinary document in an isolated workspace and delay the Vite entry to reproduce a stale history replacement after a link opens before TanStack hydration."
     },
     {
       "from": "tests/properties-file-names.test.ts",
@@ -79445,7 +79446,7 @@
       "to": [
         "tests/browser/workspace.spec.ts"
       ],
-      "note": "Use openView to select All tasks when needed without opening the current view menu, then check the tab is visible."
+      "note": "Find the roadmap through the virtual tree filter on both form factors and use the exact label in the searchable template menu."
     },
     {
       "from": "tests/browser/ipad-keyboard-topbar.spec.ts",
@@ -125509,6 +125510,70 @@
         "modules/ui/ui/size-dialog.tsx"
       ],
       "note": "Iterate the supported size and rotation keys and skip values not present in the starting dimensions."
+    },
+    {
+      "from": "tests/browser/home-widget-details.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/home-widget-details.spec.ts"
+      ],
+      "note": "Check property and database IDs with the shared creation result helper. Require an action in the browser command helper."
+    },
+    {
+      "from": "modules/app-shell/ui/page-context-menu.tsx",
+      "names": [
+        "PageContextMenu"
+      ],
+      "to": [
+        "modules/app-shell/ui/page-context-menu.tsx"
+      ],
+      "note": "Use the page-specific icon action in the menu that opens the picker."
+    },
+    {
+      "from": "modules/app-shell/ui/sidebar/database-view-picker.tsx",
+      "names": [
+        "DatabaseViewPicker"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/database-view-picker.tsx"
+      ],
+      "note": "Use a space before the ellipsis in English labels, matching the German text."
+    },
+    {
+      "from": "modules/app-shell/ui/sidebar/sidebar-add-dialog.tsx",
+      "names": [
+        "SidebarAddDialog"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/sidebar-add-dialog.tsx"
+      ],
+      "note": "Use a space before the ellipsis in English labels, matching the German text."
+    },
+    {
+      "from": "modules/app-shell/ui/sidebar/sidebar-tab-add.tsx",
+      "names": [
+        "TabAddList"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/sidebar-tab-add.tsx"
+      ],
+      "note": "Use a space before the ellipsis in English labels, matching the German text."
+    },
+    {
+      "from": "tests/browser/page-order.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/page-order.spec.ts"
+      ],
+      "note": "Match the K-Note Move and Add sub-page labels. Wait for the hydrated tree and verify keyboard focus and visible order after each persisted move."
+    },
+    {
+      "from": "tests/page-steps.test.ts",
+      "names": [],
+      "to": [
+        "tests/page-steps.test.ts"
+      ],
+      "note": "Construct full Page fixtures for the sidebar movement tests."
     }
   ]
 }

@@ -6,11 +6,11 @@ import { expect, type Page } from "@playwright/test";
 export async function customizeSidebar(page: Page) {
   const sidebar = page.locator("aside.sidebar");
   await sidebar.getByRole("button", { name: "Seitenleiste anpassen" }).filter({ visible: true }).click();
-  await expect(sidebar.getByRole("button", { name: "Fertig" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Fertig", exact: true })).toBeVisible();
 }
 
 export async function doneCustomizing(page: Page) {
   const sidebar = page.locator("aside.sidebar");
-  await sidebar.getByRole("button", { name: "Fertig" }).click();
-  await expect(sidebar.getByRole("button", { name: "Fertig" })).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "Fertig", exact: true }).click();
+  await expect(sidebar.getByRole("button", { name: "Fertig", exact: true })).toHaveCount(0);
 }

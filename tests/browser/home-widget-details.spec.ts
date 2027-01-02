@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { expect, test, type Page } from "@playwright/test";
 
 // Two widgets of the start page (#2121): "In deinem Arbeitsbereich" shows the
@@ -13,7 +14,7 @@ const LONG = "Welten, Kontinente, Inseln und alles, was davor schon da war, bevo
 let workspaceId = "";
 let spaceId = "";
 
-async function command(page: Page, data: Record<string, unknown>) {
+async function command<Input extends { action: string }>(page: Page, data: Input) {
   const response = await page.request.post("/api/command", { headers: { origin }, data });
   expect(response.ok(), await response.text()).toBe(true);
   return await response.json();
@@ -49,9 +50,9 @@ test.afterEach(async ({ page }) => {
 
 test("In deinem Arbeitsbereich: a property chosen in the settings shows below the names", async ({ page }) => {
   const { tag } = await setup(page, ({ space }) => [{ id: "pages", kind: "pages", size: "s", config: { title: "Die Welt", spaceId: space } }]);
-  const property = (await command(page, { action: "property.save", workspaceId, name: `Beschreibung ${tag}`, type: "text", spaceId })).id as string;
+  const property = createdResult(await command(page, { action: "property.save", workspaceId, name: `Beschreibung ${tag}`, type: "text", spaceId })).id;
   const create = async (title: string, text?: string) => {
-    const id = (await command(page, { action: "page.create", workspaceId, spaceId, title, kind: "database" })).id as string;
+    const id = createdResult(await command(page, { action: "page.create", workspaceId, spaceId, title, kind: "database" })).id;
     if (text) await command(page, { action: "page.properties", pageId: id, values: { [property]: text } });
     return id;
   };
@@ -102,7 +103,7 @@ test("Schnell erfassen: a text below the title", async ({ page }, info) => {
     { id: "capture", kind: "capture", size: "s", config: {} },
     { id: "notes", kind: "notes", size: "s", config: {} },
   ]);
-  const inbox = (await command(page, { action: "page.create", workspaceId, spaceId, title: "Eingang", kind: "database" })).id as string;
+  const inbox = createdResult(await command(page, { action: "page.create", workspaceId, spaceId, title: "Eingang", kind: "database" })).id;
   await command(page, { action: "capture.target", workspaceId, pageId: inbox });
   // With a second database there is a choice beside the title, whatever else
   // the account holds.

@@ -248,7 +248,7 @@ test("a name alone stays as before; limits and switches still apply", async () =
 });
 
 test("an address still in the invitation field counts, something that is none does not get lost", () => {
-  const invited = [{ email: "ada@example.test", role: "viewer" as "viewer" | "editor" }];
+  const invited: Parameters<typeof withTypedInvite>[0] = [{ email: "ada@example.test", role: "viewer" }];
   assert.equal(withTypedInvite(invited, { email: "  ", role: "editor" }), invited);
   assert.deepEqual(withTypedInvite(invited, { email: " Ben@Example.test ", role: "editor" }), [...invited, { email: "ben@example.test", role: "editor" }]);
   assert.deepEqual(withTypedInvite(invited, { email: "ada@example.test", role: "editor" }), [{ email: "ada@example.test", role: "editor" }]);

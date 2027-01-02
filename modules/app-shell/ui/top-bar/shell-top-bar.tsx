@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/modules/ui/clock";
 import { foldAllSections } from "@/modules/ui/heading-folds";
 import { desktopApp, desktopPageLink, inDesktopApp, nativeApp, offerDesktopApp, openInWindow } from "@/modules/ui/native-app";
 import { currentOS } from "@/modules/shared/device-os";
@@ -93,8 +94,8 @@ function PageEdited({ updatedAt, words }: { updatedAt: string; words: (() => str
   return (
     <>
       <span className="page-menu-footer-label">{t("Zuletzt bearbeitet", "Last edited")}</span>
-      {Number.isFinite(when.getTime()) && <span>{when.toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}</span>}
-      {count !== null && <span>{count === 1 ? t("1 Wort", "1 word") : t(`${count.toLocaleString(LOCALE_TAG)} Wörter`, `${count.toLocaleString(LOCALE_TAG)} words`)}</span>}
+      {Number.isFinite(when.getTime()) && <span>{formatDateTime(when.getTime(), LOCALE_TAG)}</span>}
+      {count !== null && <span>{count === 1 ? t("1 Wort", "1 word") : t(`${new Intl.NumberFormat(LOCALE_TAG).format(count)} Wörter`, `${new Intl.NumberFormat(LOCALE_TAG).format(count)} words`)}</span>}
     </>
   );
 }
@@ -271,7 +272,6 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 className="icon-button read-mode-toggle topbar-phone-hidden active"
                 title={t("Bearbeiten", "Edit") + hint("readMode")}
                 aria-label={t("Bearbeiten", "Edit")}
-                aria-pressed
                 onClick={toggleReading}
               >
                 <PencilSimple size={20} />
@@ -307,6 +307,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   title={t("Kommentare", "Comments")}
                   aria-label={openComments ? `${t("Kommentare", "Comments")}, ${openComments}` : t("Kommentare", "Comments")}
                   className={`icon-button comments-button${comments ? " active" : ""}${openComments ? " has-count" : ""}`}
+                  aria-expanded={comments}
                   onClick={() => comments ? setComments(false) : showCommentsPanel()}
                 >
                   <ChatCircle size={20} />
@@ -335,7 +336,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
             <button
               className={`icon-button topbar-phone-hidden ${starred ? "starred" : ""}`}
               title={starred ? t("Aus Favoriten entfernen", "Remove from favourites") : t("Zu Favoriten", "Add to favourites")}
-              aria-label={starred ? t("Favorit", "Favourite") : t("Zu Favoriten", "Add to favourites")}
+              aria-label={t("Favorit", "Favourite")}
               aria-pressed={starred}
               onClick={() => act({ action: "favorite", pageId: data.page.id, value: !starred })}
             >
@@ -715,15 +716,13 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 {/* Protected pages (#950): marked by who may edit;
                     unmarking needs the space unlocked. */}
                 {editable && !data.locked && !data.encrypted && PROTECTABLE_KINDS.includes(data.page.kind) && (!data.protection || data.protection.rootId === data.page.id) && (
-                  <PageMenu.CheckboxItem
-                    className="dropdown-item"
+                  <PageMenu.SwitchItem
                     checked={!!data.page.protected_at}
-                    onSelect={() => runWorkspaceAction(protectPage(data.page))}
+                    onChange={() => protectPage(data.page)}
                   >
                     <Key />
                     {t("Mit Passwort schützen", "Protect with password")}
-                    <MenuSwitch on={!!data.page.protected_at} />
-                  </PageMenu.CheckboxItem>
+                  </PageMenu.SwitchItem>
                 )}
                 {data.protection && (
                   <PageMenu.Item className="dropdown-item" onSelect={() => runWorkspaceAction(lockProtectedNow())}>
@@ -735,7 +734,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 {mayWrite && !reading && (
                   <PageMenu.Item className="dropdown-item" onSelect={() => setIconPicker(true)}>
                     <Flag />
-                    {t("Icon ändern", "Change icon")}
+                    {t("Seitensymbol ändern …", "Change page icon …")}
                   </PageMenu.Item>
                 )}
                 {mayWrite && !data.encrypted && !reading && (

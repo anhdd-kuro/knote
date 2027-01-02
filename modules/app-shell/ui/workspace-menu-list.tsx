@@ -230,7 +230,7 @@ export function WorkspaceMenuList({
                   onPointerLeave={(e) => e.preventDefault()}
                   onSelect={(e) => {
                     e.preventDefault();
-                    step(e.currentTarget as HTMLElement, w.id, delta);
+                    if (e.currentTarget instanceof HTMLElement) step(e.currentTarget, w.id, delta);
                   }}
                 >
                   {delta < 0 ? <ArrowUp /> : <ArrowDown />}

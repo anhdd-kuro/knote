@@ -197,6 +197,7 @@ export function FavoritesSection({
             return (
               <a
                 className={`favorite-nav flex justify-start${open(item) ? " selected" : ""}`}
+                aria-current={open(item) ? "page" : undefined}
                 href={pageLocationHash(target)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -218,6 +219,7 @@ export function FavoritesSection({
           return today ? (
             <button
               className={`favorite-nav flex justify-start today-favorite ${open(item) ? "selected" : ""}`}
+              aria-current={open(item) ? "page" : undefined}
               data-today-favorite={p.id}
               onClick={() => {
                 setMobile(false);
@@ -236,6 +238,7 @@ export function FavoritesSection({
           ) : (
             <button
               className={`favorite-nav flex justify-start ${open(item) ? "selected" : ""}`}
+              aria-current={open(item) ? "page" : undefined}
               data-prefetch-page={p.id}
               data-open-place=""
               onClick={(e) => {

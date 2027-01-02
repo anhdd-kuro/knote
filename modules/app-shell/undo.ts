@@ -120,7 +120,7 @@ export function undoFor<Answer>(b: Command, before: UndoState, openPageId?: stri
         const roots = topmost(pages, ids).filter((id) => !archived.has(id));
         // Pages the person may not change were skipped (the answer counts
         // them): the others come back all the same.
-        const { count = roots.length, skipped = 0 } = (result ?? {}) as { count?: number; skipped?: number };
+        const { count = roots.length, skipped = 0 } = z.object({ count: z.number().optional(), skipped: z.number().optional() }).parse(result ?? {});
         if (!roots.length || !count) return null;
         const done = tr(`${pagesLabel(count)} archiviert`, `${pagesLabel(count)} archived`);
         return {

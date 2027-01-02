@@ -34,7 +34,7 @@ export function TileLookFields({ look, onChange }: { look: LookDraft; onChange: 
   const setRule = (at: number, patch: Partial<(typeof rules)[number]>) => onChange({ ...look, rules: rules.map((rule, i) => (i === at ? { ...rule, ...patch } : rule)) });
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer font-semibold">{t("Aussehen", "Appearance")}</summary>
+      <summary className="fold-summary w-fit cursor-pointer font-semibold">{t("Aussehen", "Appearance")}</summary>
       <div className="mt-3 display-grid gap-4">
         <div className="display-grid gap-2">
           <span>{t("Symbol", "Icon")}</span>

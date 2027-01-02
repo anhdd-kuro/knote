@@ -66,7 +66,7 @@ test("pages change places by their menu and with Alt + arrow, the focus stays on
   // First under "Mehr"; the first page has nowhere further up.
   await row(page, "Anna").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Aktionen für Anna" });
-  await expect(menu.getByRole("menuitem", { name: "Verschieben …", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Mehr", exact: true }).click();
   const more = page.getByRole("menu", { name: "Mehr", exact: true });
   await expect(more.getByRole("menuitem", { name: "Nach unten", exact: true })).toBeVisible();
@@ -97,9 +97,9 @@ test("pages change places by their menu and with Alt + arrow, the focus stays on
   // A favourite's menu is about the list of favourites: no order of pages there.
   await page.locator("#favorites-list .favorite-nav").filter({ hasText: "Bert" }).click({ button: "right" });
   const favourite = page.getByRole("menu", { name: "Aktionen für Bert" });
-  await expect(favourite.getByRole("menuitem", { name: "Verschieben …", exact: true })).toBeVisible();
+  await expect(favourite.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeVisible();
   await favourite.getByRole("menuitem", { name: "Mehr", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Unterseite hinzufügen …", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Unterseite hinzufügen", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Nach oben", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -125,10 +125,16 @@ test("a page moved past the visible part of the tree stays in view", async ({ pa
   await page.goto("/#home");
   await expect.poll(async () => (await titles(page)).length).toBe(27);
   await expect(row(page, "Beet 24")).not.toBeInViewport();
+  await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1");
+  await expect(row(page, "Anna")).toBeVisible();
   await row(page, "Anna").focus();
+  await expect(row(page, "Anna")).toBeFocused();
   for (let i = 1; i < 27; i++) {
     await page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => stored().indexOf("Anna")).toBe(i);
+    // The database commits before the refreshed tree restores keyboard focus.
+    await expect.poll(async () => (await titles(page)).indexOf("Anna")).toBe(i);
+    await expect(row(page, "Anna")).toBeFocused();
   }
   await expect(row(page, "Anna")).toBeFocused();
   await expect(row(page, "Anna")).toBeInViewport({ ratio: 1 });
@@ -143,7 +149,7 @@ test("on phones the entries are under \"Mehr …\"", async ({ page }, info) => {
   await expect(page.locator(".nav-open .sidebar")).toBeVisible();
   await row(page, "Carl").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Aktionen für Carl" });
-  await expect(menu.getByRole("menuitem", { name: "Verschieben …", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Nach oben", exact: true })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Mehr …" }).click();
   const up = page.getByRole("menuitem", { name: "Nach oben", exact: true });

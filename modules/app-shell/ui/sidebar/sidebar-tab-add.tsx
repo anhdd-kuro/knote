@@ -156,7 +156,7 @@ function TabAddList({
           className="sidebar-tab-add-search"
           type="search"
           value={query}
-          placeholder={t("Vorlagen suchen …", "Search presets…")}
+          placeholder={t("Vorlagen suchen …", "Search presets …")}
           aria-label={t("Vorlagen suchen", "Search presets")}
           aria-controls="sidebar-tab-add-options"
           aria-activedescendant={activeId}

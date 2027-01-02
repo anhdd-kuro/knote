@@ -60,7 +60,7 @@ const SIGNALS = {
       "lookChoice", "plainLook", "personalLook", "uiFont", "textSize", "hiddenSidebarTools", "textMenu", "print", "pageIcon", "externalLinkIcon", "discoveryFolds", "discoveryLists", "quoteShortcut",
       "googleEmbedsAuto", "nextcloudEmbedsAuto", "formattingToolbar", "toolbarLayout", "toolbarLayoutDefault", "toolbarLayoutCustom", "motion", "corners", "installHint", "fullWidthPages",
       "commentMargin", "subpageList", "pageComments", "strikeDoneTasks", "whiteboardCanvas", "pageOpen", "sidebarTabs", "sidebarTabLayout", "sidebarLayout", "tabSets", "pageMode", "notificationSound",
-      "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts", "defaultSpace",
+      "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts", "singleKeys", "weekNumbers", "defaultSpace",
     ].map((field) => [field, OWN_SETTING]),
   ),
   localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, deviceZone: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,

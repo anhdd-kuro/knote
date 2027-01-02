@@ -371,7 +371,8 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
     requestAnimationFrame(() => {
       const el = row();
       if (!el) return;
-      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      // Base UI can return focus to the title button inside this row.
+      if (document.activeElement !== el) el.focus({ preventScroll: true });
       Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {
         if (el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest" });
       }).catch(console.error);

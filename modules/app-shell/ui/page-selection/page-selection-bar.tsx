@@ -56,9 +56,9 @@ export function PageSelectionBar({
             )}
           </p>
         )}
-        <div className="page-selection-actions basis-full flex flex-wrap items-center gap-[theme(--spacing-fixed-4)_theme(--spacing-fixed-10)]">
+        <div className="page-selection-actions basis-full flex flex-wrap items-center gap-[theme(--spacing-fixed-4)_theme(--spacing-fixed-10)] md:justify-between md:gap-x-fixed-4">
           <button
-            className="text-button"
+            className="text-button md:text-sm"
             disabled={!selectedPages.length || bulkBusy || tooManyPages}
             onClick={() => {
               setBulkTarget("");
@@ -66,26 +66,26 @@ export function PageSelectionBar({
               setBulkDialog("move");
             }}
           >
-            {t("Verschieben", "Move")}
+            {t("Verschieben …", "Move …")}
           </button>
           <button
-            className="text-button"
+            className="text-button md:text-sm"
             disabled={!selectedPages.length || bulkBusy || tooManyPages}
             onClick={() => runWorkspaceAction(bulkPages("duplicate"))}
           >
             {t("Duplizieren", "Duplicate")}
           </button>
           <button
-            className="text-button danger"
+            className="text-button md:text-sm danger"
             disabled={!selectedPages.length || bulkBusy || tooManyPages}
             onClick={() => runWorkspaceAction(bulkPages("delete"))}
           >
-            {t("Papierkorb", "Trash")}
+            {t("In den Papierkorb", "Move to trash")}
           </button>
           <Dropdown.Root modal={false}>
             <Dropdown.Trigger asChild>
               <button
-                className="text-button"
+                className="text-button md:text-sm"
                 disabled={!selectedPages.length || bulkBusy}
                 aria-label={t("Weitere Aktionen für die Auswahl", "More actions for the selection")}
                 title={t("Weitere Aktionen", "More actions")}
