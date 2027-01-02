@@ -58,7 +58,7 @@ const BAR_ICON = cn(
 );
 // "Anmerken", "Lernkarten erstellen": an icon only on a phone.
 const BAR_BUTTON = cn(
-  "mr-1.5 flex h-8.5 items-center gap-1.5 rounded-[0.5rem] bg-pdf-button bg-position-[initial] px-3 py-0 text-md font-semibold text-pdf-bar-text hover:bg-pdf-button-hover phone-sheet:px-2.25",
+  "mr-1.5 flex h-8.5 items-center gap-1.5 rounded-[0.5rem] bg-pdf-button bg-position-[initial] px-3 py-0 text-md font-semibold text-pdf-bar-text hover:bg-pdf-button-hover phone-sheet:mr-0 phone-sheet:p-0",
 );
 
 export default function PdfViewerDialog({ src, title: given, page: startPage, onClose, beforeBack }: { src: string; title: string; page?: number; onClose: () => void; beforeBack?: BeforeBack }) {
@@ -181,9 +181,9 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
     <div
       className="pdf-viewer position-fixed inset-0 z-(--z-viewer) flex animate-fade-in flex-col bg-pdf-backdrop pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) focus:[outline:none] print:hidden"
       role="dialog" aria-modal="true" aria-label={title || "PDF"} ref={dialog} tabIndex={-1}>
-      <header data-window-bar="" className="flex min-h-13 items-center gap-2.5 border-b border-b-pdf-bar-line bg-pdf-bar pt-[calc(0.375rem+var(--safe-top))] pr-3 pb-1.5 pl-4 text-pdf-bar-text">
+      <header data-window-bar="" className="flex min-h-13 items-center gap-2.5 border-b border-b-pdf-bar-line bg-pdf-bar pt-[calc(0.375rem+var(--safe-top))] pr-3 pb-1.5 pl-4 text-pdf-bar-text phone-sheet:pr-1">
         <FilePdf size={20} className="shrink-0 text-pdf-icon" />
-        <strong className="min-w-0 truncate text-base" title={title}>
+        <strong className="min-w-0 truncate text-base phone-sheet:flex-1" title={title}>
           {title || "PDF"}
         </strong>
         {doc && (
@@ -191,7 +191,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
             {t(`Seite ${current} von ${doc.numPages}`, `Page ${current} of ${doc.numPages}`)}
           </span>
         )}
-        <span className="no-select ml-auto flex items-center gap-0.5">
+        <span className="no-select ml-auto flex items-center gap-0.5 phone-sheet:gap-0 phone-sheet:*:size-(--control-touch) phone-sheet:*:justify-center">
           {ink?.canEdit && doc && !annotating && (
             <button type="button" className={BAR_BUTTON} onClick={() => setAnnotating(true)} title={t("Mit Stift, Textmarker und Text anmerken", "Mark up with pen, highlighter and text")}>
               <PencilSimpleLine size={18} />

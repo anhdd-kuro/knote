@@ -75,7 +75,7 @@ export const modalOf = (el: Element | null | undefined) => el?.closest?.<HTMLEle
 
 const FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 const PAN_KEY = 60;
-const buttonClass = "expand-viewer-button inline-grid place-items-center min-w-fixed-32 h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none]";
+const buttonClass = "expand-viewer-button inline-grid place-items-center [@media(width>640px)]:min-w-fixed-32 [@media(width>640px)]:h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none]";
 
 function save(href: string, name: string) {
   const link = document.createElement("a");
@@ -429,12 +429,12 @@ export default function ExpandViewer({
       }}
     >
       <div className="expand-viewer-panel flex min-w-[0] min-h-[0] overflow-hidden [background:var(--bg)] text-foreground shadow-raised">
-        <div data-window-bar="" className="expand-viewer-bar flex flex-wrap items-center gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)] p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
+        <div data-window-bar="" className="expand-viewer-bar flex flex-wrap items-center [@media(width>640px)]:gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)] [@media(width>640px)]:p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
           <span className="expand-viewer-title min-w-[0] overflow-hidden [font-size:var(--text-base)] [font-weight:600] text-ellipsis whitespace-nowrap" title={title}>
             {title}
           </span>
           {items.length > 1 && (
-            <div className="expand-viewer-group flex items-center gap-fixed-2">
+            <div className="expand-viewer-group [@media(width>640px)]:flex items-center gap-fixed-2">
               <ViewerButton label={t("Zurück", "Previous")} onClick={() => go(-1)} disabled={index === 0}><CaretLeft size={16} /></ViewerButton>
               <span className="expand-viewer-count" aria-live="polite">
                 {index + 1} / {items.length}
@@ -442,7 +442,7 @@ export default function ExpandViewer({
               <ViewerButton label={t("Weiter", "Next")} onClick={() => go(1)} disabled={index === items.length - 1}><CaretRight size={16} /></ViewerButton>
             </div>
           )}
-          <div className="expand-viewer-group flex items-center gap-fixed-2">
+          <div className="expand-viewer-group [@media(width>640px)]:flex items-center gap-fixed-2">
             <ViewerButton label={t("Verkleinern", "Zoom out")} onClick={() => zoom((s) => stepScale(s, -1))}><MagnifyingGlassMinus size={16} /></ViewerButton>
             <output className="expand-viewer-zoom" aria-live="polite">
               {view ? percent(view.scale) : ""}
@@ -453,7 +453,7 @@ export default function ExpandViewer({
             </ViewerButton>
             <button
               type="button"
-              className="expand-viewer-button inline-grid place-items-center min-w-fixed-32 h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-actual"
+              className="expand-viewer-button inline-grid place-items-center [@media(width>640px)]:min-w-fixed-32 [@media(width>640px)]:h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-actual"
               aria-label={`1:1, ${t("Originalgröße", "Actual size")}`}
               title={t("Originalgröße", "Actual size")}
               aria-pressed={!!view && Math.abs(view.scale - 1) < 0.01}
@@ -462,7 +462,7 @@ export default function ExpandViewer({
               1:1
             </button>
           </div>
-          <div className="expand-viewer-group flex items-center gap-fixed-2">
+          <div className="expand-viewer-group [@media(width>640px)]:flex items-center gap-fixed-2">
             {item.kind === "image" ? (
               <>
                 {opensOriginal(item) && (
@@ -483,7 +483,7 @@ export default function ExpandViewer({
               <>
                 <button
                   type="button"
-                  className="expand-viewer-button inline-grid place-items-center min-w-fixed-32 h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-text"
+                  className="expand-viewer-button inline-grid place-items-center [@media(width>640px)]:min-w-fixed-32 [@media(width>640px)]:h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-text"
                   title={t("Als SVG herunterladen", "Download SVG")}
                   aria-label={t("Als SVG herunterladen", "Download SVG")}
                   onClick={() => downloadDiagram(item, "svg")}
@@ -492,7 +492,7 @@ export default function ExpandViewer({
                 </button>
                 <button
                   type="button"
-                  className="expand-viewer-button inline-grid place-items-center min-w-fixed-32 h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-text"
+                  className="expand-viewer-button inline-grid place-items-center [@media(width>640px)]:min-w-fixed-32 [@media(width>640px)]:h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] expand-viewer-text"
                   title={t("Als PNG herunterladen", "Download PNG")}
                   aria-label={t("Als PNG herunterladen", "Download PNG")}
                   onClick={() => downloadDiagram(item, "png")}
@@ -504,7 +504,7 @@ export default function ExpandViewer({
                 )}
               </>
             )}
-            <button ref={close} type="button" className="expand-viewer-button inline-grid place-items-center min-w-fixed-32 h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] image-viewer-close" aria-label={t("Schließen", "Close")} title={t("Schließen", "Close")} onClick={onClose}>
+            <button ref={close} type="button" className="expand-viewer-button inline-grid place-items-center [@media(width>640px)]:min-w-fixed-32 [@media(width>640px)]:h-fixed-32 p-[0_theme(--spacing-fixed-6)] [font-weight:600] [text-decoration:none] image-viewer-close" aria-label={t("Schließen", "Close")} title={t("Schließen", "Close")} onClick={onClose}>
               <X size={18} />
             </button>
           </div>

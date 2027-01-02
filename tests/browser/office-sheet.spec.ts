@@ -118,12 +118,12 @@ async function data(page: Page, item: RegExp) {
 
 test("the path above a workbook names its folder and the page above it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "A phone folds the path to its last part.");
-  const { boot, command, file, end } = await workbook(page, info.project.name);
+  const { boot, command, end } = await workbook(page, info.project.name);
   const above = `Haushalt ${Date.now()}`;
   const { id: parent } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: null, kind: "document", title: above });
   const { id: folder } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: parent, kind: "folder", title: "Belege" });
   const made = await page.request.post("/api/office/new", { headers: { origin }, data: { pageId: folder, kind: "sheet", name: "Kosten" } });
-  await page.goto(`/#office/${((await made.json()) as typeof file).id}`);
+  await page.goto(`/#office/${withId.parse(await made.json()).id}`);
   await ready(page);
   await expect(page.getByRole("navigation", { name: "Pfad" }).getByRole("link")).toHaveText([above, "Belege"]);
   await end();
@@ -487,7 +487,7 @@ test("the grid is no trap: Escape, then Tab leaves it; a screen reader hears the
   await ready(page);
   await write(page, "A1", "12,5");
   const name = page.getByRole("textbox", { name: "Zelle, zu der es geht" }),
-    spoken = page.locator(".sheet-body > p[aria-live=polite]");
+    spoken = page.locator(".office-sheet-body > p[aria-live=polite]");
   await goTo(page, "A1");
   await expect(spoken).toHaveText("A1: 12,5");
   // Tab alone goes to the next cell.
@@ -496,7 +496,7 @@ test("the grid is no trap: Escape, then Tab leaves it; a screen reader hears the
   await expect(spoken).toHaveText("B1: leer");
   await page.keyboard.press("Shift+ArrowDown");
   await expect(spoken).toHaveText("B1:B2");
-  const inside = () => page.evaluate(() => !!document.activeElement?.closest(".sheet-grid"));
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest(".office-sheet-grid"));
   expect(await inside()).toBe(true);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");

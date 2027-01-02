@@ -1,4 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { menuLevel } from "./page-top-bar";
 
 // Folders in the page tree (#1658): "New page" → "Ordner", files go up
@@ -12,19 +14,19 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const folder = async (title: string, parentId?: string) =>
-    (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: parentId ?? null, kind: "folder", title })).id as string;
+    createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: parentId ?? null, kind: "folder", title })).id;
   const upload = async (pageId: string, name: string, mimeType = "text/plain", buffer: Buffer = Buffer.from(name)) => {
     const response = await page.request.post("/api/upload", { headers: { origin }, multipart: { pageId, file: { name, mimeType, buffer } } });
     expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()) as { id: string; url: string };
+    return z.object({ id: z.string(), url: z.string() }).parse(await response.json());
   };
-  const names = async (pageId: string) => ((await (await page.request.get(`/api/pages/${pageId}/folder`)).json()).files as { name: string }[]).map((f) => f.name);
+  const names = async (pageId: string) => z.array(z.object({ name: z.string() })).parse((await (await page.request.get(`/api/pages/${pageId}/folder`)).json()).files).map((f) => f.name);
   await command({ action: "profile.onboarded" });
   return { boot, command, folder, upload, names };
 }
@@ -164,7 +166,7 @@ test("a file of a folder becomes a record in a database, from the same menu as i
   const root = await folder(`Belege ${tag}`);
   const file = await upload(root, `Quittung ${tag}.txt`);
   await upload(root, `Zweite ${tag}.txt`);
-  const database = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "database", title: `Ausgaben ${tag}` })).id as string;
+  const database = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "database", title: `Ausgaben ${tag}` })).id;
   const read = async () => (await page.request.get(`/api/pages/${database}`)).json();
   await command({
     action: "database.update",
@@ -196,7 +198,7 @@ test("a file of a folder becomes a record in a database, from the same menu as i
   const toast = page.locator(".toast", { hasText: `„Quittung ${tag}.txt“ ist jetzt ein Eintrag in „Ausgaben ${tag}“.` });
   await expect(toast).toBeVisible();
   expect((await names(root)).sort()).toEqual([`Quittung ${tag}.txt`, `Zweite ${tag}.txt`]);
-  const made = ((await read()).rows as { cells: Record<string, unknown> }[]).filter((row) => row.cells.title === `Quittung ${tag}`);
+  const made = z.array(z.object({ cells: z.object({ title: z.string(), scan: z.array(z.string()).optional() }) })).parse((await read()).rows).filter((row) => row.cells.title === `Quittung ${tag}`);
   expect(made.map((row) => row.cells.scan)).toEqual([[file.url]]);
   await toast.getByRole("button", { name: "Öffnen", exact: true }).click();
   await expect.poll(() => page.url()).toContain(`#page=${database}`);
@@ -227,8 +229,10 @@ test("on a phone the folder's tools are of one height, and a dialog's title cuts
   await upload(root, name);
   await page.goto(`/#page=${root}`);
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
-  const height = async (selector: string) => (await page.locator(selector).first().boundingBox())!.height;
-  expect(Math.abs((await height(".folder-look")) - (await height(".folder-filters .fp-select")))).toBeLessThanOrEqual(2);
+  const height = async (control: Locator) => (await control.boundingBox())!.height;
+  const layout = page.getByRole("group", { name: "Darstellung", exact: true });
+  const sort = page.locator(".fp-select").filter({ has: page.getByLabel("Sortieren nach", { exact: true }) });
+  expect(Math.abs((await height(layout)) - (await height(sort)))).toBeLessThanOrEqual(2);
   await page.getByRole("button", { name: `Aktionen für ${name}` }).click();
   await page.getByRole("menuitem", { name: "Verschieben …" }).click();
   const heading = page.getByRole("dialog", { name: "In einen Ordner verschieben" }).locator(".modal-heading");
@@ -246,7 +250,7 @@ test("a published folder shows its files read-only", async ({ page, browser }, t
   await upload(root, "Plan.png", "image/png", png);
   await upload(root, "Text.txt");
   await command({ action: "page.publish", pageId: root, enabled: true });
-  const token = (await (await page.request.get(`/api/pages/${root}`)).json()).page.public_token as string;
+  const token = z.string().parse((await (await page.request.get(`/api/pages/${root}`)).json()).page.public_token);
   const context = await browser.newContext({ baseURL: origin, locale: "de-DE" });
   const visitor = await context.newPage();
   await visitor.goto(`/share/${token}`);

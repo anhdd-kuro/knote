@@ -206,7 +206,10 @@ export default function HtmlViewerDialog({ src, title, onClose }: { src: string;
         )}
         {always !== null && scriptsAllowed && state === "ready" && (
           // "Bei dieser Datei immer zulassen" (#425): next to the button.
-          <label className="inline-flex shrink-0 flex-row items-center gap-1.5 text-foreground cursor-pointer select-none" title={t("Nur für dich; ändert sich die Datei, fragt K-Note erneut.", "Only for you; if the file changes, K-Note asks again.")}>
+          <label
+            className={cn("m-0 inline-flex shrink-0 cursor-pointer flex-row items-center gap-1.5", "text-foreground select-none")}
+            title={t("Nur für dich; ändert sich die Datei, fragt K-Note erneut.", "Only for you; if the file changes, K-Note asks again.")}
+          >
             <input className="m-0" type="checkbox" checked={always} disabled={saving} onChange={(event) => remember(event.target.checked)} />
             {t("Bei dieser Datei immer zulassen", "Always allow for this file")}
           </label>

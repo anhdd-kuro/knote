@@ -141,10 +141,11 @@ test("an HTML file opens in a sandboxed preview: content shown, script not run",
   await expect(viewer).toContainText("ohne Zugriff auf K-Note");
   // The box and the button stand on one line; on phones below the note,
   // which has the width to itself.
-  await expect(viewer.locator(".html-viewer-remember")).toBeVisible();
+  const always = viewer.getByRole("checkbox", { name: "Bei dieser Datei immer zulassen" });
+  await expect(always).toBeVisible();
   const place = async (target: Locator) => (await target.boundingBox())!;
-  const note = await place(viewer.locator(".html-viewer-note-text")),
-    remember = await place(viewer.locator(".html-viewer-remember")),
+  const note = await place(viewer.getByRole("status").filter({ hasText: "Skripte und externe Inhalte" })),
+    remember = await place(always.locator("..")),
     button = await place(run);
   if (mobile) {
     expect(note.width).toBeGreaterThan(300);
@@ -189,7 +190,6 @@ test("an HTML file opens in a sandboxed preview: content shown, script not run",
     if (await viewer.isVisible()) await viewer.getByRole("button", { name: "Schließen" }).click();
     await expect(viewer).toBeHidden();
   };
-  const always = viewer.getByRole("checkbox", { name: "Bei dieser Datei immer zulassen" });
   await expect(always).not.toBeChecked();
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/command") && r.request().postDataJSON()?.action === "profile.htmlScripts");
   await always.check();

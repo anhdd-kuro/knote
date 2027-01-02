@@ -18,7 +18,10 @@ export const SEARCH = cn("min-w-0 flex-[1_1_10rem] px-2.5 py-1 text-md folder-na
 export const FILTERS = cn("ms-auto flex flex-wrap items-center gap-1 min-w-0 folder-narrow:ms-0");
 // A filter reads as text until the mouse or the keyboard is on it.
 export const FILTER = cn("w-auto max-w-40 px-2 py-1 border-transparent bg-transparent text-md text-secondary-text hover:bg-hover pointer-coarse:min-h-11");
-export const LOOK_BUTTON = cn("inline-flex size-6 items-center justify-center p-0 pointer-coarse:size-11");
+export const LOOK_BUTTON = cn(
+  "inline-flex size-6 items-center justify-center p-0 pointer-coarse:relative pointer-coarse:w-11 pointer-coarse:h-fixed-38 pointer-coarse:min-h-fixed-38",
+  "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-fixed-3 pointer-coarse:after:content-['']",
+);
 export const NOTE = cn("m-0 text-md text-muted-foreground");
 export const SELECTION_BAR = cn("position-sticky top-0 z-3 flex flex-wrap items-center gap-1 px-2 py-1 border border-border rounded-control bg-background text-md shadow-raised");
 

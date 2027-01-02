@@ -130,6 +130,7 @@ test("pinch to zoom while marking up an image: the pen lands on the right spot, 
   const dialog = page.getByRole("dialog", { name: "Bild markieren" });
   const canvas = dialog.getByLabel("Bild zum Markieren");
   await expect(canvas).toBeVisible();
+  await animationsDone(dialog);
   // The editor fills a phone's screen, its buttons at the foot (#2060).
   const save = dialog.getByRole("button", { name: "Speichern", exact: true });
   await expect(save).toBeInViewport({ ratio: 1 });
@@ -229,6 +230,7 @@ test("pinch to zoom while marking up an image: the pen lands on the right spot, 
   await page.waitForTimeout(700);
   await (await showBar(page, mobile)).bar.getByRole("button", { name: "Bild markieren" }).click();
   await expect(canvas).toBeVisible();
+  await animationsDone(dialog);
   await expect(zoom).toHaveText("100 %");
   const again = (await canvas.boundingBox())!;
   const mid = { x: again.x + again.width / 2, y: again.y + again.height / 2 };

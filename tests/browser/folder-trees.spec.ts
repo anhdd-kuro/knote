@@ -160,7 +160,10 @@ test("a folder and a selection come as a ZIP; phones offer no folder picker", as
   await expect(list(page).getByRole("listitem")).toHaveCount(4);
   if (testInfo.project.name === "mobile") await expect(page.getByRole("button", { name: "Ordner hochladen …" })).toHaveCount(0);
   // On a computer every button stands in one line; the rarer ones are behind "…" (#2063).
-  else await expect.poll(async () => (await page.locator(".folder-actions").boundingBox())!.height).toBeLessThan(44);
+  else {
+    const actions = page.getByRole("region", { name: "Inhalt des Ordners" }).getByRole("button", { name: "Hochladen", exact: true }).locator("..");
+    await expect.poll(async () => (await actions.boundingBox())!.height).toBeLessThan(44);
+  }
   expect(await fits(page)).toBe(true);
   const saved = async (click: () => Promise<void>) => {
     const [download] = await Promise.all([page.waitForEvent("download"), click()]);

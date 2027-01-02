@@ -410,7 +410,7 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
   // is placed: on the sheet tabs, or with Shift on the name of the cell.
   const escaped = useRef(false);
   const leave = (back: boolean) => {
-    const editor = host?.closest<HTMLElement>(".sheet-editor");
+    const editor = host?.closest<HTMLElement>(".office-sheet-editor");
     if (!host || !editor) return;
     const side = back ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
     const stops = shownFocusable(editor).filter((el) => el.tabIndex >= 0 && !host.contains(el) && host.compareDocumentPosition(el) & side);

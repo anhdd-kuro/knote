@@ -445,7 +445,16 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
                             {sorted === "ascending" ? <ArrowUp size={11} weight="bold" aria-hidden /> : sorted === "descending" ? <ArrowDown size={11} weight="bold" aria-hidden /> : null}
                           </button>
                           <span
-                            className="absolute inset-y-0 right-0 z-1 w-2 translate-x-1/2 cursor-col-resize touch-none hover:bg-primary focus-visible:bg-primary"
+                            className={cn(
+                              "absolute inset-y-0 inset-e-0 z-1 w-2.5 cursor-col-resize touch-none",
+                              "border-e-2 border-e-transparent mouse-only:hover:border-e-primary",
+                              "focus-visible:border-e-primary focus-visible:outline-none",
+                              "active:border-e-primary active:outline-none",
+                              "pointer-coarse:w-6 pointer-coarse:max-w-2/5",
+                              "pointer-coarse:after:absolute pointer-coarse:after:inset-y-2",
+                              "pointer-coarse:after:inset-e-0.75 pointer-coarse:after:border-e-2",
+                              "pointer-coarse:after:border-e-border",
+                            )}
                             role="separator"
                             aria-orientation="vertical"
                             aria-label={t(`Spalte ${columnName(c)}: Breite`, `Column ${columnName(c)}: width`)}

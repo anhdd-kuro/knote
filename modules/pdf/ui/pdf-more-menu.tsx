@@ -16,7 +16,7 @@ export function PdfMoreMenu({ items }: { items: ContextMenuItem[] }) {
       <button type="button" className="icon-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
         <DotsThree size={20} weight="bold" />
       </button>
-      {open && <ContextMenuSheet title={label} items={items} onClose={() => setOpen(false)} />}
+      {open && <ContextMenuSheet title={label} items={items} aboveViewer onClose={() => setOpen(false)} />}
     </>
   );
 }

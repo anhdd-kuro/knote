@@ -4,6 +4,7 @@
 // pages that show the file, clean-up jobs that must never touch a folder's
 // files, share links and publications, exports, API and MCP.
 import { test } from "node:test";
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -236,7 +237,8 @@ test("a file as a record in a database (#2099): it stays in its folder, the reco
   const folder = await page("Privatablage", { spaceId: privateSpace });
   const scan = await upload(owner, folder, "Beleg Mai.txt");
   const db = await page("Belege", { kind: "database" });
-  const toRecord = (as: Identity) => command(as, { action: "media.toRecord", fileId: scan.id, pageId: db, createFileField: true }) as Promise<{ id: string; record: { rowId: string; fileField: string } }>;
+  const linked = z.object({ id: z.string(), record: z.object({ rowId: z.string(), fileField: z.string() }) });
+  const toRecord = async (user: Identity) => linked.parse(await command(user, { action: "media.toRecord", fileId: scan.id, pageId: db, createFileField: true }));
   // Not a file the person cannot read, not into a database they may not change.
   await assert.rejects(toRecord(editor), /nicht gefunden|Berechtigung|fehlt/);
   const open = await page("Für alle");

@@ -84,10 +84,10 @@
 }
 /* The names of cells in a formula: the library's colours, dark enough (or
    light enough) to read. */
-.sheet-grid .ic-editor-container span[style] {
+.office-sheet-grid .ic-editor-container span[style] {
   filter: brightness(0.55);
 }
-[data-theme="dark"] .sheet-grid .ic-editor-container span[style] {
+[data-theme="dark"] .office-sheet-grid .ic-editor-container span[style] {
   filter: brightness(1.7);
 }
 /* While only a cell is selected its field takes what is typed (sheet/typing.ts):

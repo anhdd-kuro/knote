@@ -71,7 +71,7 @@ export function drawioNodeView(onEdit: (target: DrawioTarget) => void) {
           // reach no button inside a button.
           dom.setAttribute("role", editable ? "group" : "figure");
           dom.setAttribute("aria-label", drawioLabel());
-          dom.tabIndex = -1;
+          dom.tabIndex = editable ? 0 : -1;
           const tools = document.createElement("div");
           tools.className = "diagram-tools";
           tools.setAttribute("role", "toolbar");
@@ -96,6 +96,12 @@ export function drawioNodeView(onEdit: (target: DrawioTarget) => void) {
         dom.addEventListener("dblclick", (event) => {
           if (((event.target instanceof Element ? event.target : null))?.closest?.(".diagram-tools")) return;
           event.preventDefault();
+          edit();
+        });
+        dom.addEventListener("keydown", (event) => {
+          if (event.target !== dom || event.key !== "Enter" || event.repeat || !editor.isEditable) return;
+          event.preventDefault();
+          event.stopPropagation();
           edit();
         });
         render();

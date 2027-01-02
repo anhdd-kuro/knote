@@ -189,7 +189,6 @@
   display: grid;
   flex: none;
   place-items: center;
-  flex: none;
   width: var(--control-sm);
   height: var(--control-sm);
   padding: 0;
@@ -200,7 +199,8 @@
   cursor: pointer;
 }
 @media (any-pointer: coarse) {
-  .nextcloud-embed-close {
+  .nextcloud-embed-close,
+  .nextcloud-embed-live .pdf-inline-open {
     width: var(--control-touch);
     height: var(--control-touch);
   }
@@ -223,7 +223,7 @@
 .nextcloud-embed-live .pdf-inline-head {
   position: absolute;
   top: 3px;
-  inset-inline-end: 7px;
+  inset-inline-end: 8px;
   z-index: 1;
 }
 .nextcloud-embed-live .pdf-inline-open:not(:hover) {
@@ -232,9 +232,9 @@
 .nextcloud-embed-live .pdf-inline-failed {
   padding-inline-end: var(--control-touch);
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .nextcloud-embed-live .pdf-inline-head {
-    inset-inline-end: 3px;
+    inset-inline-end: 10px;
   }
 }
 .nextcloud-embed-image {

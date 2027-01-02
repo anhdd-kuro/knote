@@ -95,7 +95,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
   const [viewMenu, setViewMenu] = useState(false);
   const viewButton = useRef<HTMLButtonElement>(null);
   const phone = useMedia(SHEET_MEDIA);
-  const { ref: menuRef, onKeyDown: menuKeyDown } = useMenuKeys<HTMLDivElement>({ open: viewMenu, close: () => setViewMenu(false), trigger: viewButton });
+  const { ref: menuRef, onKeyDown: menuKeyDown } = useMenuKeys<HTMLDivElement>({ open: viewMenu && !phone, close: () => setViewMenu(false), trigger: viewButton });
   const cube = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const cad = isCadFormat(format);
@@ -365,6 +365,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
         )}
         {viewMenu && phone && (
           <ContextMenuSheet
+            aboveViewer
             title={t("Ansicht", "View||3D view")}
             items={MENU_VIEWS.map(([id]) => ({ icon: null, label: menuLabel(id), checked: view === id, run: () => scene()?.setView(id) }))}
             onClose={() => setViewMenu(false)}
