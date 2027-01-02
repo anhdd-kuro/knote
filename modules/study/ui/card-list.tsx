@@ -285,7 +285,7 @@ export default function StudyCardList({
   return (
     <Modal open onClose={onClose} title={t("Kartenliste", "Card list")} wide sheet className="study-card-list">
       <div className="flex flex-wrap items-center gap-2">
-        <label>
+        <label className="m-0">
           <span className="sr-only">{t("Zeigen", "Show")}</span>
           <Select aria-label={t("Zeigen", "Show")} value={filter} onChange={(e) => setFilter(filters.find(([value]) => value === e.target.value)?.[0] ?? filter)}>
             {filters.map(([value, label]) => (
