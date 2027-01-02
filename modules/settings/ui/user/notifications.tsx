@@ -58,6 +58,7 @@ export default function NotificationsSection() {
     <NotificationSettings
       prefs={boot.notificationPrefs}
       refresh={{ snapshot: boot.notificationPrefs, reload }}
+      mail={!!boot.instance?.mail}
       messenger={chatApps}
       admin={!!boot.user.isAdmin}
       threshold={boot.incidentThreshold}

@@ -233,6 +233,7 @@ test("the first fresh bootstrap wins when another device reverses saved notifica
       boot: {
         user: { id: "ada", name: "Ada", email: "ada@example.test", disabled: 0, created_at: "2026-01-01", groups: [], isAdmin: true },
         workspace, workspaces: [workspace], spaces: [], pages: [], favorites: [], members: [], notifications: [],
+        instance: { name: "Test", announcement: "", allowWorkspaceCreation: false, mail: true },
         notificationPrefs, incidentThreshold: "all",
       },
       mutate: async (body, options?: { refresh?: boolean }) => {
@@ -245,6 +246,7 @@ test("the first fresh bootstrap wins when another device reverses saved notifica
   });
   const push = () => button("#kind-mention label:nth-of-type(2) [role=switch]");
   await render(view(notificationDefaults));
+  assert.ok(document.querySelector("#kind-mention [aria-label$='by e-mail']"));
   const radio = document.querySelector<HTMLInputElement>("#kind-incident label:last-child input");
   assert.ok(radio);
   await act(async () => push().click());
@@ -270,6 +272,7 @@ test("a refresh during reset retires that reset and keeps a later queued edit un
   const initial = { ...notificationDefaults, mention: { ...notificationDefaults.mention, push: false } };
   const view = (prefs: typeof notificationDefaults) => h(NotificationSettings, {
     prefs,
+    mail: true,
     refresh: {
       snapshot: prefs,
       reload: async () => {

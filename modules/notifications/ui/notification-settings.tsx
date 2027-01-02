@@ -232,7 +232,7 @@ export function NotificationSettings({
     { key: "email", name: "E-Mail", label: (kind: NotificationKind) => t(`${notificationKinds[kind]} per E-Mail`, `${t(notificationKinds[kind])} by e-mail`) },
     { key: "messenger", name: t("Chat-Apps", "Chat apps"), label: (kind: NotificationKind) => t(`${notificationKinds[kind]} in Chat-Apps`, `${t(notificationKinds[kind])} in chat apps`) },
   ] as const;
-  const channels = allChannels.filter((c) => (shown as readonly string[]).includes(c.key));
+  const channels = allChannels.filter((c) => shown.some((key) => key === c.key));
   return (
     <SettingGroup
       id="kinds"
