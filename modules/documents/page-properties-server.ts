@@ -19,7 +19,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { all, audit, id, one, run, nowText, lockFor } from "@/modules/platform/db";
 import { db, uniqueViolation } from "@/modules/platform/db-driver";
 import { auditAsync } from "@/modules/platform/audit";
-import { and, asc, count, eq, inArray, isNotNull, isNull, ne, notInArray, sql as q } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql as q } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { pagePropertyDefsTable } from "@/modules/platform/db-schema/page-property-defs";
@@ -27,6 +27,7 @@ import { pagePropertyValuesTable } from "@/modules/platform/db-schema/page-prope
 import { pageTagLinksTable } from "@/modules/platform/db-schema/page-tag-links";
 import { pageTagsTable } from "@/modules/platform/db-schema/page-tags";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
+import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import type { JsonValue } from "@/modules/shared/json-value";
@@ -1195,7 +1196,7 @@ export async function memberByName(workspaceId: string) {
   return (name: string) => members.find((m) => foldName(m.name) === foldName(name))?.id;
 }
 
-function gitRelationEntries(base: string[], incoming: string[], previous: string[], titleOf: (id: string) => string | undefined) {
+function gitRelationEntries(base: string[], incoming: string[], previous: string[], titleOf: (id: string) => string | undefined, changed: ReadonlySet<string>) {
   const exported = new Map<string, number>();
   for (const name of base.map(foldName)) exported.set(name, (exported.get(name) ?? 0) + 1);
   const linked = new Map<string, string[]>();
@@ -1213,9 +1214,16 @@ function gitRelationEntries(base: string[], incoming: string[], previous: string
     if (!exported.has(name)) entries.add(title);
     else if (!retained.has(name)) {
       retained.add(name);
-      for (const id of linked.get(name) ?? unassigned) entries.add(id);
+      // A rename to the title of a link that was removed or trashed leaves
+      // no unmatched id. The retained title still stands for a visible link.
+      const matches = linked.get(name) ?? (unassigned.length ? unassigned : [...linked.values()].flat());
+      for (const id of matches) entries.add(id);
     }
   }
+  // Two linked records can exchange titles between exports. A retained
+  // title then cannot distinguish them. Keep both until the next export.
+  if (retained.size && [...entries].some((id) => changed.has(id)))
+    for (const id of previous) if (changed.has(id) && titleOf(id) !== undefined) entries.add(id);
   if (retained.size || previous.length !== base.length)
     for (const id of unassigned) entries.add(id);
   return [...entries];
@@ -1223,7 +1231,7 @@ function gitRelationEntries(base: string[], incoming: string[], previous: string
 
 // Git export: a file changed in the repository brings its tags and values
 // back – they replace the page's (as its aliases do). True when they changed.
-export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>, base?: Record<string, JsonValue | undefined>): Promise<boolean> {
+export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>, base?: Record<string, JsonValue | undefined>, exportedAt?: number): Promise<boolean> {
   if (await isEncryptedPage(page)) return false;
   const before = JSON.stringify(await portableMeta(page.id) ?? {});
   const { values } = await pageMeta(page.id);
@@ -1248,6 +1256,10 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
   });
   const shown = await pageLinks(user, page.workspace_id, active.filter((d) => !isEmptyValue(values[d.id])), [{ id: page.id, values }]);
   if (base) {
+    const visible = active.flatMap((def) => linkedIds(values[def.id]).filter((id) => shown?.title(def, id) !== undefined));
+    const changed = new Set(exportedAt && visible.length > 1
+      ? (await orm.select({ id: rowsTable.id }).from(rowsTable).where(and(inArray(rowsTable.id, visible), gte(rowsTable.updated_at, nowText(exportedAt))))).map((row) => row.id)
+      : []);
     for (const def of active) {
       const name = foldName(def.name);
       const from = oldKeys.get(name);
@@ -1259,6 +1271,7 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
         relationNames(to && data[to]),
         linkedIds(values[def.id]),
         (id) => shown?.title(def, id),
+        changed,
       );
     }
   }

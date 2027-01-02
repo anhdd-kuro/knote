@@ -123,7 +123,7 @@ export function exportedLink(href: string, file: string, folders: Map<string, st
   return `/#page=${pageId}${block ? `&block=${block}` : ""}`;
 }
 const SUBPAGES = new RegExp(`\\n+## (?:${SUBPAGE_WORDS.join("|")})\\n[\\s\\S]*$`);
-async function updateDocument(user: Identity, pageId: string, markdown: string, previous: string, link: (href: string) => string | null = (href) => (/^(https?:|mailto:|\/#page=)/i.test(href) ? href : null)) {
+async function updateDocument(user: Identity, pageId: string, markdown: string, previous: string, exportedAt: number, link: (href: string) => string | null = (href) => (/^(https?:|mailto:|\/#page=)/i.test(href) ? href : null)) {
   const page = await requirePage(user, pageId, true);
   if (page.kind !== "document" || page.locked) return false;
   // Journal days behind a PIN stay untouched.
@@ -135,7 +135,7 @@ async function updateDocument(user: Identity, pageId: string, markdown: string, 
   const thePage = eq(pagesTable.id, page.id);
   if (aliasesChanged) await orm.update(pagesTable).set({ aliases: storedAliases(aliases) }).where(thePage);
   // So do tags and property values (#70) and numbered captions (#84).
-  let metaChanged = await syncMetaFromFrontmatter(user, page, data, splitFrontmatter(previous).data);
+  let metaChanged = await syncMetaFromFrontmatter(user, page, data, splitFrontmatter(previous).data, exportedAt);
   const numbered = numberedInFrontmatter(data) ? 1 : 0;
   if (numbered !== (page.caption_numbers || 0)) {
     await orm.update(pagesTable).set({ caption_numbers: numbered }).where(thePage);
@@ -212,7 +212,7 @@ export async function journalDayOf(rootId: string, inside: string, text: string)
 // Takes over files changed in the repository: records (by flowplan.id, or
 // new ones) and document pages. Database tables (index.md of a database)
 // and comment and version files are read-only copies.
-async function importChanges(user: Identity, folders: Map<string, string>, from: string, to: string) {
+async function importChanges(user: Identity, folders: Map<string, string>, from: string, to: string, exportedAt: number) {
   let imported = 0;
   for (const { path, text } of await changedFiles(from, to)) {
     const [folder, ...rest] = path.split("/");
@@ -232,7 +232,7 @@ async function importChanges(user: Identity, folders: Map<string, string>, from:
       if (!page) continue;
       const { blob } = await git.readBlob({ fs, dir: dir(), oid: from, filepath: path });
       const previous = Buffer.from(blob).toString("utf8");
-      if (await transaction(async () => await updateDocument(user, page, text, previous, (href) => exportedLink(href, path, folders)), user)) imported++;
+      if (await transaction(async () => await updateDocument(user, page, text, previous, exportedAt, (href) => exportedLink(href, path, folders)), user)) imported++;
     } catch (error) {
       console.error("Git import skipped", path, gitErrorMessage(error));
     }
@@ -255,7 +255,7 @@ export async function syncGit(
     const { options, remote } = await prepare(config);
     let imported = 0;
     if (config.importChanges && remote && last?.commit && last.commit !== remote)
-      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote);
+      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, last.at);
     for (const item of exports) {
       const target = resolve(dir(), item.folder);
       // The previous copy of this page, also under an older title.

@@ -126820,17 +126820,6 @@
       "note": "Fit bar titles and deletion controls on a single line in narrow editors, group dates and enlarge touch targets."
     },
     {
-      "from": "modules/documents/page-properties-server.ts",
-      "names": [
-        "gitRelationEntries",
-        "relationNames"
-      ],
-      "to": [
-        "modules/documents/page-properties-server.ts"
-      ],
-      "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
-    },
-    {
       "from": "app/mobile-ux.css",
       "names": [
         "@media (pointer: coarse) › .page-nav:not(:has(> .page-select)) > button.tree-toggle"
@@ -126839,6 +126828,19 @@
         "app/globals.css"
       ],
       "note": "The shared tree toggle is already positioned in the sidebar. Extend its touch area only over a non-empty branch icon."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "gitRelationEntries",
+        "relationNames",
+        "syncMetaFromFrontmatter",
+        "frontmatterMeta"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
     }
   ]
 }

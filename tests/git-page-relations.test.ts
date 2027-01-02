@@ -204,3 +204,33 @@ test("retaining a customer renamed to another linked customer's title keeps both
   await syncMetaFromFrontmatter(editor, page, { Customer: ["Before collision"] }, base);
   assert.deepEqual(await pageValue(page.id, customer), [original, other]);
 });
+
+for (const remove of ["trash", "unlink"]) {
+  test(`Git retains a record renamed to the title of a removed link after ${remove}`, async () => {
+    const kept = await record("Original company");
+    const old = await record("Merged company");
+    const page = await linkedPage([kept, old]);
+    const base = await exported(page);
+    if (remove === "trash") await act({ action: "row.delete", pageId: customers, rowId: old });
+    else await act({ action: "page.properties", pageId: page.id, values: { [customer]: [kept] } });
+    await act({ action: "row.update", pageId: customers, rowId: kept, version: 1, cells: { title: "Merged company" } });
+    await syncMetaFromFrontmatter(editor, page, { Customer: ["Original company"] }, base);
+    assert.deepEqual(await pageValue(page.id, customer), remove === "trash" ? [kept, old] : [kept]);
+  });
+}
+
+test("Git preserves candidates that exchanged titles since export but removes an unchanged link", async () => {
+  const first = await record("First company");
+  const second = await record("Second company");
+  const old = await record("Unchanged company");
+  const page = await linkedPage([first, second, old]);
+  const base = await exported(page);
+  await run("UPDATE rows SET updated_at=? WHERE id=?", "2000-01-01 00:00:00", old);
+  const at = Date.now();
+  await act({ action: "row.update", pageId: customers, rowId: first, version: 1, cells: { title: "Second company" } });
+  await act({ action: "row.update", pageId: customers, rowId: second, version: 1, cells: { title: "First company" } });
+  await syncMetaFromFrontmatter(editor, page, { Customer: ["First company"] }, base, at);
+  const links = await pageValue(page.id, customer);
+  assert.ok(Array.isArray(links));
+  assert.deepEqual(new Set(links), new Set([first, second]));
+});
