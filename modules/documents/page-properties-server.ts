@@ -109,7 +109,7 @@ export {
 };
 import { filterAsync, forEachAsync, mapAsync } from "@/modules/shared/each-async";
 import { cleanTagIcon, MAX_TAG_ICON, newTagColor, tagColorForName } from "@/modules/document-model/tag-look";
-import { checkLinkConfig, linkedIds, pageLinks, propertyTarget, recordsByName } from "./page-property-links";
+import { checkLinkConfig, linkedIds, pageLinks, parseRelation, propertyTarget, recordsByName } from "./page-property-links";
 import { rollupAggregates } from "@/modules/database-model/rollups";
 import { renamedTagPath, tagAncestors, tagCredits, tagIdsWithin, tagPath } from "@/modules/shared/tag-paths";
 import { canCreateTags, canManageTaxonomy } from "@/modules/document-model/tag-rights";
@@ -1199,10 +1199,26 @@ export async function memberByName(workspaceId: string) {
 export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>): Promise<boolean> {
   if (await isEncryptedPage(page)) return false;
   const before = JSON.stringify(await portableMeta(page.id) ?? {});
-  const { meta } = await frontmatterMeta(data, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id, reader: user, linked: (await pageMeta(page.id)).values });
+  const { values } = await pageMeta(page.id);
+  const { meta } = await frontmatterMeta(data, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id, reader: user, linked: values });
+  // A missing key removes only what the export could name. Check links as
+  // edits of this page before replacing anything: a fresh import would
+  // discard even previously linked records while they are in the trash.
+  const incoming = new Map(meta.properties?.filter((p) => p.type === "relation").map((p) => [p.name, p.value]));
+  const defs = (await contextProperties(page.workspace_id, page.space_id)).filter((d) => d.type === "relation" && (incoming.has(d.name) || !isEmptyValue(values[d.id])));
+  const omitted = defs.filter((d) => !incoming.has(d.name));
+  const shown = await pageLinks(user, page.workspace_id, omitted, [{ id: page.id, values }]);
+  const relations = new Map<string, string[]>();
+  for (const def of defs) {
+    const previous = values[def.id];
+    const ids = incoming.get(def.name) ?? linkedIds(previous).filter((id) => shown?.title(def, id) === undefined);
+    const value = await parseRelation(def, ids, page.workspace_id, { user, previous });
+    if (value) relations.set(def.id, value);
+  }
   await orm.delete(tl).where(eq(tl.page_id, page.id));
   await orm.delete(pv).where(eq(pv.page_id, page.id));
-  await applyPortableMeta(user, page, meta);
+  await applyPortableMeta(user, page, { ...meta, properties: meta.properties?.filter((p) => p.type !== "relation") });
+  for (const [id, value] of relations) await setPageValue(page.id, id, value);
   const changed = before !== JSON.stringify(await portableMeta(page.id) ?? {});
   if (changed) {
     await touch(page.id);
