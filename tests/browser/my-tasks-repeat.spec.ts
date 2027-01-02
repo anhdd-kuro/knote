@@ -202,7 +202,9 @@ test("Phones: 'Wiederholen …' from the long press opens a bottom sheet", async
   await expect(dialog).toBeVisible();
   // The weekdays: seven equal targets for a finger in one row; one week is "Woche" (#2060).
   await dialog.getByRole("combobox", { name: "Wiederholen" }).selectOption("weekly");
-  await expect(dialog.locator(".my-task-repeat-every")).toHaveText(/^alle\s*Woche$/);
+  const interval = dialog.getByRole("spinbutton", { name: "Intervall der Wiederholung" });
+  await expect(interval).toHaveValue("1");
+  await expect(interval.locator("..")).toHaveText(/^alle\s*Woche$/);
   const days = await dialog.getByRole("group", { name: "Wochentage" }).getByRole("button").evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), width: r.width, height: r.height })));
   expect(days).toHaveLength(7);
   expect(new Set(days.map((d) => d.top)).size).toBe(1);

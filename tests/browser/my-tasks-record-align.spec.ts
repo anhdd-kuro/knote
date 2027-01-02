@@ -132,22 +132,21 @@ test("#1110: a record's row lines up with a task's in the widget and in My tasks
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
-  // The sidebar's narrow list: the record's database keeps its name, not only
-  // its icon; a task's box stands at the first of its two lines.
+  // This sidebar has a My tasks shortcut instead of a Tasks tab. Check the
+  // same widget at sidebar width, including the source name and first line.
   if (info.project.name === "desktop") {
     const long = `Lang ${stamp}: ein Text, der in der schmalen Seitenleiste auf mehreren Zeilen steht`;
     await field.fill(`${long} heute`);
     await field.press("Enter");
     await expect(widget.locator(".my-tasks-group li", { hasText: long })).toBeVisible({ timeout: 15_000 });
-    await command({ action: "profile.sidebarTabs", sidebarTabs: true });
-    await command({ action: "profile.sidebarTabLayout", sidebarTabLayout: { order: ["pages", "tasks", "calendar", "chat", "mail", "favorites"], hidden: [] } });
-    await page.reload();
-    const sidebar = page.locator("aside.sidebar");
-    await sidebar.getByRole("tab", { name: /^Aufgaben/ }).click();
-    const name = sidebar.locator(".my-tasks-group li.my-record", { hasText: recordTitle }).locator(".my-record-db");
+    const width = (await box(page.locator("aside.sidebar"))).width;
+    await widget.evaluate((el, px) => { el.style.width = `${px}px`; }, width);
+    await animationsDone(page);
+    expect((await box(widget)).width).toBeCloseTo(width, 0);
+    const name = record.locator(".my-record-db");
     await expect(name).toBeVisible({ timeout: 30_000 });
     expect((await box(name)).width).toBeGreaterThan(50);
-    const off = await sidebar.locator(".my-tasks-group li:not(.my-record)", { hasText: long }).evaluate((li) => {
+    const off = await widget.locator(".my-tasks-group li:not(.my-record)", { hasText: long }).evaluate((li) => {
       const range = document.createRange();
       range.selectNodeContents(li.querySelector(".my-task-text")!);
       const lines = [...range.getClientRects()];
@@ -156,13 +155,12 @@ test("#1110: a record's row lines up with a task's in the widget and in My tasks
     });
     expect(off.lines).toBeGreaterThan(1);
     expect(Math.abs(off.by), JSON.stringify(off)).toBeLessThanOrEqual(2);
-    await sidebar.getByRole("tab", { name: /^Seiten/ }).click();
+    await widget.evaluate((el) => el.style.removeProperty("width"));
   }
 
   // My tasks: the titles start and the dates end alike; the record's bell
   // (hidden until hovered or set, #1108) takes a task's bell column.
   await page.goto("/#tasks");
-  // (The sidebar's own list stays mounted once it was open.)
   const pageTask = page.locator("main .my-tasks-group li:not(.my-record)", { hasText: taskText });
   const pageRecord = page.locator("main .my-tasks-group li.my-record", { hasText: recordTitle });
   await expect(pageTask.locator(".task-due")).toBeVisible({ timeout: 30_000 });

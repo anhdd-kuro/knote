@@ -164,7 +164,7 @@ test("a shared destination error reaches the remaining picker and offers retry",
   const { first, second, reads, answer } = await mount(t);
   await first.close();
   await answer(0, Response.json({ error: "Read failed" }, { status: 409 }));
-  assert.equal(second.panel()?.querySelector("fieldset button")?.textContent, "Retry");
+  assert.equal(second.panel()?.querySelector("fieldset button")?.textContent, "Try again");
   assert.deepEqual(second.errors, ["Read failed"]);
   assert.deepEqual(first.errors, []);
   assert.deepEqual(first.writes, []);

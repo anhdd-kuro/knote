@@ -429,7 +429,7 @@ export function MyTasksAdd({
           )}
           {!targetDatabases && targets.isError ? (
             <button type="button" className="button" disabled={targets.isFetching} onClick={() => targets.refetch().catch(reportError)}>
-              {t("Erneut versuchen", "Retry")}
+              {t("Erneut versuchen", "Try again")}
             </button>
           ) : !targetDatabases ? (
             <p className="muted mt-1 mx-2.5 mb-1.5 text-sm">{t("Wird geladen …", "Loading …")}</p>

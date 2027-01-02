@@ -78199,7 +78199,7 @@
       "to": [
         "tests/browser/my-tasks-repeat.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create and row.create return a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Find the repeat interval by its accessible spinbutton name after the inline wrapper moved to Tailwind. Verify that the weekly default is 1 with the singular unit Woche."
     },
     {
       "from": "tests/browser/new-row-instant.spec.ts",
@@ -79351,7 +79351,7 @@
       "to": [
         "tests/browser/my-tasks-record-align.spec.ts"
       ],
-      "note": "Strict lint: the command payload is typed as Record<string, JsonValue | undefined> (modules/shared/json-value.ts) instead of Record<string, unknown> (no-unsafe-dictionary-type). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "The redesigned sidebar opens My tasks from a shortcut. Render its compact widget at the measured sidebar width to verify database name visibility and multiline checkbox alignment."
     },
     {
       "from": "tests/browser/my-tasks-record-bell.spec.ts",
@@ -125039,6 +125039,26 @@
         "modules/contacts/ui/contacts.tsx"
       ],
       "note": "Use the fork’s toolbar menu level and contacts action callbacks."
+    },
+    {
+      "from": "modules/tasks/ui/my-tasks-add.tsx",
+      "names": [
+        "MyTasksAdd"
+      ],
+      "to": [
+        "modules/tasks/ui/my-tasks-add.tsx"
+      ],
+      "note": "Use the shared Erneut versuchen / Try again action for retries."
+    },
+    {
+      "from": "modules/tasks/ui/my-records.tsx",
+      "names": [
+        "RecordViews"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Use wrapping tab controls for the saved record views."
     }
   ]
 }

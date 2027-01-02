@@ -216,7 +216,7 @@ async function undoBatchAfter(list: Awaited<ReturnType<typeof mount>>, between: 
   await act(async () => {
     row.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true, cancelable: true }));
   });
-  await list.click("Delete");
+  await list.click("Move to trash");
   await list.settle();
   const undo = currentToast()?.action;
   assert.ok(undo);
@@ -285,13 +285,15 @@ test("the first answer of all workspaces lost: \"Try again\" loads them", async 
   assert.equal(rowsOf(list.host), 1);
 });
 
+const lostMessage = "The server cannot be reached right now. Please try again in a moment.";
+
 test("another filter whose request is lost does not show the rows of the old one", async (t) => {
   const list = await mount(t);
   await list.render(FILTERS);
   assert.equal(rowsOf(list.host), 1);
   list.lost.add("/api/records");
   await list.render({ ...FILTERS, person: "all" });
-  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.deepEqual(list.errors.splice(0), [lostMessage]);
   assert.equal(rowsOf(list.host), 0);
   assert.match(list.host.textContent, new RegExp(failure));
   list.lost.clear();
@@ -305,7 +307,7 @@ test("a failed reload after a change keeps the list", async (t) => {
   await list.render(FILTERS);
   list.lost.add("/api/tasks").add("/api/records");
   await list.render(FILTERS, 1);
-  assert.deepEqual(list.errors.splice(0), ["Connection lost", "Connection lost"]);
+  assert.deepEqual(list.errors.splice(0), [lostMessage, lostMessage]);
   assert.equal(rowsOf(list.host), 1);
   assert.doesNotMatch(list.host.textContent, new RegExp(failure));
 });
@@ -325,7 +327,7 @@ test("a reload that fails while the new filter's request runs does not leave the
   list.held.tick.resolve();
   await list.settle();
   assert.equal(list.asked.length, before + 1);
-  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.deepEqual(list.errors.splice(0), [lostMessage]);
   assert.equal(rowsOf(list.host), 0);
   assert.match(list.host.textContent, new RegExp(failure));
   list.held.records.resolve();
@@ -421,7 +423,7 @@ test("with only the databases shown, a lost request for the tasks does not hide 
   await list.render(databases);
   list.lost.add("/api/tasks");
   await list.render({ ...databases, person: "all", done: true });
-  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.deepEqual(list.errors.splice(0), [lostMessage]);
   assert.equal(list.asked.at(-1)?.mine, false);
   assert.equal(rowsOf(list.host), 1);
   assert.doesNotMatch(list.host.textContent, new RegExp(failure));
@@ -808,7 +810,7 @@ async function typeWhileTheAnswerIsLost(list: Awaited<ReturnType<typeof mount>>)
   answer.reject(new TypeError("Connection lost"));
   list.held.records = undefined;
   await list.settle();
-  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.deepEqual(list.errors.splice(0), [lostMessage]);
   assert.equal(field()?.value, "Gates");
   assert.doesNotMatch(list.host.textContent, new RegExp(failure));
   return (key: string) =>

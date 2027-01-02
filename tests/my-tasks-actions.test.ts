@@ -246,7 +246,7 @@ test("a target picker load failure offers retry without submitting the form or d
   const retry = host.querySelector<HTMLButtonElement>(".my-tasks-target-panel button");
   assert.ok(retry, host.textContent);
   assert.equal(retry.type, "button");
-  assert.equal(retry.textContent, "Retry");
+  assert.equal(retry.textContent, "Try again");
   await act(async () => retry.click());
   await answer("/api/tasks/targets", { databases: [{ id: "new", title: "New board", icon: "", space: "Team" }], target });
   const panel = host.querySelector(".my-tasks-target-panel");
