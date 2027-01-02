@@ -96445,7 +96445,7 @@
       "to": [
         "tests/display-render.test.ts"
       ],
-      "note": "Apply the K-Note name to every unsupported display block label, including the newly named function graph."
+      "note": "Check K-Note labels for all unsupported document blocks."
     },
     {
       "from": "tests/display-web.test.ts",
@@ -96782,7 +96782,7 @@
       "to": [
         "tests/browser/present-display.spec.ts"
       ],
-      "note": "Typed bodies; no raised test timeout (strict rules). On a desktop \"Show on a display …\" is in the page menu's \"More\" (showOnDisplay). Sync 2fbe7c77: The fork's showOnDisplay helper (More submenu on desktop) calls menuLevel(page, 'More') for the phone level. Use K-Note's shared Playwright timeout while retaining the upstream assertions."
+      "note": "Validate the workspace ID and created page before opening the presentation."
     },
     {
       "from": "tests/browser/share-screen.spec.ts",
@@ -96814,7 +96814,7 @@
       "to": [
         "tests/displays-present.test.ts"
       ],
-      "note": "Typed fixtures and answers for the strict rules; the notes watcher is driven without a fixed sleep."
+      "note": "Typed fixtures and answers for the strict rules; the notes watcher is driven without a fixed sleep. Validate the new presentation ID with createdResult before checking which displays remain active."
     },
     {
       "from": "tests/displays-rooms-routes.test.ts",
@@ -125099,6 +125099,27 @@
         "tests/browser/call-ring-keys.spec.ts"
       ],
       "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "modules/displays/web/client/room.ts",
+      "names": [
+        "codeBeside"
+      ],
+      "to": [
+        "modules/displays/web/client/room.ts"
+      ],
+      "note": "Pass typed DOM children to the guest code layout."
+    },
+    {
+      "from": "modules/displays/ui/share-screen.tsx",
+      "names": [
+        "refusedByServer",
+        "ShareScreen"
+      ],
+      "to": [
+        "modules/displays/ui/share-screen.tsx"
+      ],
+      "note": "Use the localized media-server failure for transport errors without an HTTP refusal."
     }
   ]
 }

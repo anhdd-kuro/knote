@@ -447,7 +447,7 @@ test("pages that embed each other end", async () => {
   const embed = (target: string) => jsonHtml({ type: "doc", content: [{ type: "pageEmbed", attrs: { pageId: target, sectionId: "", heading: "" } }] });
   await write(a, embed(b));
   await write(b, embed(a));
-  assert.deepEqual((await shown("page", { pageId: a })).body.blocks, [{ type: "unsupported", label: "Embedded page (only in Flowplan)" }]);
+  assert.deepEqual((await shown("page", { pageId: a })).body.blocks, [{ type: "unsupported", label: "Embedded page (only in K-Note)" }]);
 });
 
 // ---- Whiteboards and pictures ----

@@ -4,6 +4,7 @@
 // display, a name, the browser's own choice of screen, and then this page
 // stays open while the screen is shown: it keeps the share alive and follows
 // it into a call the room joins. The ticket lives in this tab's memory only.
+import { z } from "zod";
 import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CheckCircle, MonitorArrowUp, XCircle } from "@phosphor-icons/react";
 import { tr } from "@/modules/i18n/locale-tag";
@@ -16,7 +17,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import type { ScreenMedia, ScreenTransport } from "./screen-transport";
 
 type Step = "code" | "ready" | "starting" | "sharing" | "ended";
-const refusedByServer = (error: Error) => "status" in error ? error : null;
+const refusedByServer = (error: Error) => "status" in error && z.number().min(400).safeParse(error.status).success ? error : null;
 const ALIVE_MS = 5000;
 
 // As the other pages without an account (modules/scheduling/ui/guest-meeting.tsx).

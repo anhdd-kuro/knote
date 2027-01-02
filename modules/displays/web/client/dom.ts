@@ -22,7 +22,7 @@ export function clear(el: Element) {
 // Hides the children that do not fit into their box; how many. Measured again
 // (main.ts, a page turned back to), those hidden before count as well.
 export function fit(box: HTMLElement): number {
-  const children = Array.from(box.children) as HTMLElement[];
+  const children = Array.from(box.children).filter((child) => child instanceof HTMLElement);
   for (const child of children) child.hidden = false;
   const limit = box.clientHeight + 1,
     top = box.getBoundingClientRect().top;

@@ -327,7 +327,7 @@ test("one presentation per person: one that runs already is asked about, and end
 
   // A client that does not ask starts as before; what it left running is
   // asked about one after the other.
-  const c = (await start(cleo, first, deck)).body.id as string;
+  const c = createdResult((await start(cleo, first, deck)).body).id;
   const running = (await all<{ id: string }>("SELECT id FROM display_presentations WHERE user_id=? ORDER BY started_at DESC,id", cleo.id)).map((r) => r.id);
   assert.equal(running.length, 2);
   assert.ok(running.includes(c));

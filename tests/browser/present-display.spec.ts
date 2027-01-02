@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -112,7 +114,7 @@ test("present a page on a display, control it, and hand it over", async ({ brows
   // Left without ending: the app is free again, the presentation goes on, and
   // the bar, also after a reload, keeps it alive and leads back.
   const goOn = page.getByRole("button", { name: "Go on controlling" });
-  await page.getByRole("button", { name: "Back to Flowplan" }).click();
+  await page.getByRole("button", { name: "Back to K-Note" }).click();
   await expect(page.locator(".present-remote")).toHaveCount(0);
   expect(await page.evaluate(() => document.querySelector<HTMLElement>(".app-shell")?.inert)).toBe(false);
   await goOn.click();
@@ -127,7 +129,7 @@ test("present a page on a display, control it, and hand it over", async ({ brows
   await page.route("**/api/displays/present/*/alive", (route) => route.fulfill({ status: 500, json: { error: "kaputt" } }));
   await goOn.click();
   await expect(page.locator(".present-remote .load-failed")).toContainText("Something went wrong on the server.");
-  await page.getByRole("button", { name: "Back to Flowplan" }).click();
+  await page.getByRole("button", { name: "Back to K-Note" }).click();
   await page.unroute("**/api/displays/present/*/alive");
   await goOn.click();
   await expect(current.getByText("Where we stand")).toBeVisible();
@@ -198,9 +200,9 @@ test("one's own presentation on another display ends only after a question, and 
   await page.goto(`${origin}/#home`);
   await page.locator("aside.sidebar, .topbar").first().waitFor({ timeout: 30_000 });
   const boot = await (await context.request.get(`${origin}/api/bootstrap`)).json();
-  const workspaceId = boot.workspace.id as string;
+  const workspaceId = z.string().parse(boot.workspace.id);
   const made = await context.request.post(`${origin}/api/command`, { headers: { origin }, data: { action: "page.create", workspaceId, spaceId: boot.spaces[0].id, title: "Review", kind: "document" } });
-  const pageId = (await made.json()).id as string;
+  const pageId = createdResult(await made.json()).id;
   const db = database();
   db.prepare("UPDATE documents SET html=?,state=NULL,generation=? WHERE page_id=?").run(DECK, randomUUID(), pageId);
   db.close();
@@ -210,8 +212,7 @@ test("one's own presentation on another display ends only after a question, and 
   const shownOn = async (display: typeof first) => (await display.get("state")).present;
   const choose = async (tab: Page) => {
     await tab.getByRole("button", { name: "Page actions" }).first().click();
-    await menuLevel(tab, "More");
-    await tab.getByRole("menuitem", { name: "Show on a display …" }).click();
+    await showOnDisplay(tab);
     await expect(tab.getByRole("dialog").getByRole("button", { name: second.name })).toBeVisible();
   };
 

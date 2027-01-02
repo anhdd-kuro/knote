@@ -140,8 +140,9 @@ class Converter {
     out.push(block);
   }
   private unsupported(out: Block[], kind: string, name = "") {
+    const t = this.t;
     const own = line(name, 120);
-    this.push(out, { type: "unsupported", label: `${own && own !== kind ? `${kind}: ${own}` : kind} (${this.t("nur in Flowplan", "only in Flowplan")})` });
+    this.push(out, { type: "unsupported", label: `${own && own !== kind ? `${kind}: ${own}` : kind} (${t("nur in K-Note", "only in K-Note")})` });
   }
   private take(text: string) {
     const left = Math.max(0, this.state.text);

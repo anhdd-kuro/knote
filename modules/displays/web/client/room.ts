@@ -21,7 +21,7 @@ export type Press = (action: "book" | "checkin" | "extend" | "end", body: PressB
 export type RoomMode = { busy: boolean; sure: boolean; lost: boolean };
 
 // A QR code with what it opens beside it.
-const codeBeside = (url: string, ...text: Parameters<typeof h>[2][]) => h("div", "guest-codes", h("div", "code-card", qrCode(url) as HTMLElement | null), h("div", "share-how", ...text));
+const codeBeside = (url: string, ...text: Parameters<typeof h>[2][]) => h("div", "guest-codes", h("div", "code-card", qrCode(url)), h("div", "share-how", ...text));
 
 export const roomKey = (state: State, mode: RoomMode, now: number) => JSON.stringify([state.room, state.call, state.share, state.features, state.lang, state.hour12, state.display.kind, mode, Math.floor(now / 60_000)]);
 
