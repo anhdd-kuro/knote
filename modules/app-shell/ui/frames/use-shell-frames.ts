@@ -103,11 +103,11 @@ export function useShellFrames({ core, props }: { core: PageDataState; props: Wo
     setWeekNumbersLocal(boot.weekNumbers);
     return subscribeKeymap(notify);
   }, [boot.shortcuts, boot.singleKeys, boot.weekNumbers]);
-  useSyncExternalStore(followKeymap, activeKeymap, activeKeymap);
+  const map = useSyncExternalStore(followKeymap, activeKeymap, activeKeymap);
   const mainRef = useRef<HTMLElement>(null);
   // Hints in titles follow the own shortcuts ("Lesemodus (⌘ ⌥ E)").
   const hint = (action: ShortcutAction) => {
-    const keys = keyHints.visible ? shortcutHint(action, mac) : "";
+    const keys = keyHints.visible ? shortcutHint(action, mac, map) : "";
     return keys ? ` (${keys})` : "";
   };
   return { mobile, setMobile, desktopCollapsed, setDesktopCollapsed, chooseCollapsed, toggleCollapsed, sidebarWidth, setSidebarWidth, askWidth, setAskWidth, askPinned, setAskPinned, docList, setDocList, docListWidth, setDocListWidth, overlayWidth, setOverlayWidth, askNarrowWindow, presenting, setPresenting, wide, pageDrag, setPageDrag, newTabSearch, commandTab, toPlace, tabs, pageDragEnded, treeDragSource, keyHints, mac, splitRow, wideRef, presentingRef, mainRef, hint };

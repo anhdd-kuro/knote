@@ -126767,6 +126767,36 @@
         "modules/documents/page-properties-server.ts"
       ],
       "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
+    },
+    {
+      "from": "modules/ui/keyboard-hints.ts",
+      "names": [
+        "useKeyboardHints"
+      ],
+      "to": [
+        "modules/ui/keyboard-hints.ts"
+      ],
+      "note": "Subscribe hint labels and aria-keyshortcuts to the active keymap, including in memoized call cards."
+    },
+    {
+      "from": "modules/ui/keymap.ts",
+      "names": [
+        "shortcutHint"
+      ],
+      "to": [
+        "modules/ui/keymap.ts"
+      ],
+      "note": "Read the same keymap snapshot as the hint subscriber."
+    },
+    {
+      "from": "modules/app-shell/ui/frames/use-shell-frames.ts",
+      "names": [
+        "useShellFrames"
+      ],
+      "to": [
+        "modules/app-shell/ui/frames/use-shell-frames.ts"
+      ],
+      "note": "Use the subscribed map for frame titles so memoization follows shortcut changes."
     }
   ]
 }

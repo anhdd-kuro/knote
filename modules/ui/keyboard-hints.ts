@@ -14,7 +14,7 @@
 // gives text hints for titles and sentences, written for this device's
 // system (⌘ ⌥ ⇧ ⌃ on Apple devices, Ctrl/Alt/Shift elsewhere).
 import { useSyncExternalStore } from "react";
-import { activeKeymap, isSequence, singleComboOff, formatCombo, isMacPlatform, shortcutHint, type ShortcutAction } from "@/modules/ui/keymap";
+import { activeKeymap, subscribeKeymap, isSequence, singleComboOff, formatCombo, isMacPlatform, shortcutHint, type ShortcutAction } from "@/modules/ui/keymap";
 
 export type HintEnvironment = {
   // (hover: none) and (pointer: coarse): the main input is a finger.
@@ -136,17 +136,18 @@ export function keyboardHints(): KeyboardHints {
 // aria-keyshortcuts wants it, `ariaAction` that of a global action.
 export function useKeyboardHints() {
   const hints = useSyncExternalStore(subscribe, () => state, () => SERVER);
+  const map = useSyncExternalStore(subscribeKeymap, activeKeymap, activeKeymap);
   const keys = (combo: string) => (hints.visible && combo && !singleComboOff(combo) ? formatCombo(combo, hints.mac) : "");
   const suffix = (combo: string) => {
     const text = keys(combo);
     return text ? ` (${text})` : "";
   };
   // The person's own combination of a global action (modules/ui/keymap.ts).
-  const action = (name: ShortcutAction) => (hints.visible ? shortcutHint(name, hints.mac) : "");
+  const action = (name: ShortcutAction) => (hints.visible ? shortcutHint(name, hints.mac, map) : "");
   const aria = (combo: string) => combo.replace(/Mod/g, hints.mac ? "Meta" : "Control").replace(/Ctrl/g, "Control");
   // None for a sequence: a space separates alternatives there.
   const ariaAction = (name: ShortcutAction) => {
-    const combo = activeKeymap()[name].find((c) => !singleComboOff(c));
+    const combo = map[name].find((c) => !singleComboOff(c));
     return combo && !isSequence(combo) ? aria(combo) : undefined;
   };
   return { ...hints, keys, suffix, action, aria, ariaAction };

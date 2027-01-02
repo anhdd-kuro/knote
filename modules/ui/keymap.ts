@@ -771,7 +771,7 @@ export function cancelPendingSequence() {
 }
 // The first combination of an action that works, for hints in titles
 // ("Lesemodus (⌘ ⌥ E)").
-export function shortcutHint(action: ShortcutAction, mac = isMacPlatform()): string {
-  const combo = current[action].find((c) => !singleComboOff(c));
+export function shortcutHint(action: ShortcutAction, mac = isMacPlatform(), map: Keymap = current): string {
+  const combo = map[action].find((c) => !singleComboOff(c));
   return combo ? formatCombo(combo, mac) : "";
 }
