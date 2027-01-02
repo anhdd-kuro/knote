@@ -234,3 +234,19 @@ test("Git preserves candidates that exchanged titles since export but removes an
   assert.ok(Array.isArray(links));
   assert.deepEqual(new Set(links), new Set([first, second]));
 });
+
+test("a replacement link does not absorb a retained record renamed to a former title", async () => {
+  const first = await record("Retained");
+  const second = await record("Former");
+  const replacement = await record("Replacement");
+  const page = await linkedPage([first, second]);
+  const base = await exported(page);
+  await run("UPDATE rows SET updated_at=? WHERE id=?", "2000-01-01 00:00:00", replacement);
+  const at = Date.now();
+  await act({ action: "page.properties", pageId: page.id, values: { [customer]: [first, replacement] } });
+  await act({ action: "row.update", pageId: customers, rowId: first, version: 1, cells: { title: "Former" } });
+  await syncMetaFromFrontmatter(editor, page, { Customer: ["Retained"] }, base, at);
+  const links = await pageValue(page.id, customer);
+  assert.ok(Array.isArray(links));
+  assert.deepEqual(new Set(links), new Set([first, replacement]));
+});

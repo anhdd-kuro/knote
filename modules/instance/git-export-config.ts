@@ -25,4 +25,4 @@ export function gitConfig(): GitConfig | null {
   };
 }
 
-export type GitRun = { at: number; commit: string | null; pushed: boolean; imported: number; error: string | null };
+export type GitRun = { at: number; exportedAt?: number; commit: string | null; pushed: boolean; imported: number; error: string | null };

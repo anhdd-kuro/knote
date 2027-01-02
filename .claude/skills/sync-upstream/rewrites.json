@@ -1635,7 +1635,7 @@
       "to": [
         "tests/markdown-git-export.test.ts"
       ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Layers (admin upward edges): imports follow the files cut out of admin, now in modules/admin-console, modules/import-export/scheduled-markdown-export-run.ts and modules/api/instance-duties.ts. Locate git-http-backend with git --exec-path on Linux and macOS. Check complete fixtures against Identity without casting or changing their fields. Drop redundant casts because TypeScript already infers Buffer. Require a string action in markdown-git-export act input while preserving fields for page.create, page.snapshot, comment.create and other commands. Validate the string ID with createdResult before reading .id from successful page.create responses instead of casting the field."
+      "note": "Verify a failed Git run retains the previous successful snapshot time and commit before retrying an import."
     },
     {
       "from": "tests/markdown-source.test.ts",
@@ -126841,6 +126841,26 @@
         "modules/documents/page-properties-server.ts"
       ],
       "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
+    },
+    {
+      "from": "modules/import-export/scheduled-markdown-export-run.ts",
+      "names": [
+        "runMarkdownExports"
+      ],
+      "to": [
+        "modules/import-export/scheduled-markdown-export-run.ts"
+      ],
+      "note": "Pass the snapshot start time to Git sync before processing a batch of exported files."
+    },
+    {
+      "from": "modules/instance/git-export-config.ts",
+      "names": [
+        "GitRun"
+      ],
+      "to": [
+        "modules/instance/git-export-config.ts"
+      ],
+      "note": "Track the export time belonging to the last successful commit independently of the date of the last attempt."
     }
   ]
 }

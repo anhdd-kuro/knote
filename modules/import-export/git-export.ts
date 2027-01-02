@@ -246,8 +246,11 @@ export async function syncGit(
   user: Identity,
   exports: { pageId: string; folder: string; bytes: Buffer }[],
   last: GitRun | null,
+  exportedAt = Date.now(),
 ): Promise<GitRun> {
   const at = Date.now();
+  // The previous commit keeps its own snapshot time across failed attempts.
+  const previousExport = last?.exportedAt ?? last?.at;
   const config = gitConfig();
   if (!config) return { at, commit: null, pushed: false, imported: 0, error: null };
   try {
@@ -255,7 +258,7 @@ export async function syncGit(
     const { options, remote } = await prepare(config);
     let imported = 0;
     if (config.importChanges && remote && last?.commit && last.commit !== remote)
-      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, last.at);
+      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, previousExport ?? last.at);
     for (const item of exports) {
       const target = resolve(dir(), item.folder);
       // The previous copy of this page, also under an older title.
@@ -271,8 +274,8 @@ export async function syncGit(
     const pushed = await commitAndPush({ ...config, dir: dir() }, options, at, !remote);
     const commit = pushed.commit ?? remote;
     const changes = pushed.changes;
-    return { at, commit, pushed: !!changes || !remote, imported, error: null };
+    return { at, exportedAt, commit, pushed: !!changes || !remote, imported, error: null };
   } catch (error) {
-    return { at, commit: last?.commit ?? null, pushed: false, imported: 0, error: String(gitErrorMessage(error) || error).slice(0, 300) };
+    return { at, exportedAt: previousExport, commit: last?.commit ?? null, pushed: false, imported: 0, error: String(gitErrorMessage(error) || error).slice(0, 300) };
   }
 }

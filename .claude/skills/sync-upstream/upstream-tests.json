@@ -9057,7 +9057,7 @@
     },
     "tests/markdown-git-export.test.ts": {
       "upstream": "c09ac8bba96de0979e05ab614eb5a1aabfa466ee",
-      "fork": "b46ae265f84da96ede74d777913c2c01e8382c25"
+      "fork": "40cac10ae90712cf71ed073649daba8fbef171f3"
     },
     "tests/markdown-import-blocks.test.ts": {
       "upstream": "75252c257f58d39cf2bbf8909ef6b6cadc5f08c7",

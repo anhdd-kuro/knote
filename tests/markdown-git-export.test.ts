@@ -111,6 +111,18 @@ test("exports are pushed to Git, and changes made there come back", { skip: !has
   const status = (await markdownExportStatus()).git;
   assert.equal(status.last?.error, null, String(status.last?.error));
   assert.equal(status.last?.pushed, true);
+  // A failed attempt must not move the time associated with the exported commit.
+  assert.equal(status.last?.exportedAt, Date.UTC(2026, 9, 4, 3));
+  delete process.env.EXPORT_GIT_TOKEN;
+  try {
+    await runMarkdownExports(Date.UTC(2026, 9, 4, 5));
+    const failed = (await markdownExportStatus()).git.last!;
+    assert.ok(failed.error);
+    assert.equal(failed.commit, status.last.commit);
+    assert.equal(failed.exportedAt, status.last.exportedAt);
+  } finally {
+    process.env.EXPORT_GIT_TOKEN = "secret-token";
+  }
   // A person edits the copy in Git: the record and the page.
   const clone = mkdtempSync(join(tmpdir(), "flowplan-git-clone-"));
   const auth = `http://flowplan:secret-token@127.0.0.1:${port}/notes.git`;

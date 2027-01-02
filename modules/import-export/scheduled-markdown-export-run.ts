@@ -126,6 +126,6 @@ export async function runMarkdownExports(now = Date.now(), busy: { attempts?: nu
   } catch (error) {
     await store("gitExportRun", { at: now, commit: null, pushed: false, imported: 0, error: errorText(error) } satisfies GitRun);
   }
-  if (config_ && user && done.length) await store("gitExportRun", await syncGit(user, done, await state<GitRun>("gitExportRun")));
+  if (config_ && user && done.length) await store("gitExportRun", await syncGit(user, done, await state<GitRun>("gitExportRun"), now));
   return runs;
 }

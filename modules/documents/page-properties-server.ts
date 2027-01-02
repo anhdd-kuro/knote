@@ -1222,7 +1222,7 @@ function gitRelationEntries(base: string[], incoming: string[], previous: string
   }
   // Two linked records can exchange titles between exports. A retained
   // title then cannot distinguish them. Keep both until the next export.
-  if (retained.size && [...entries].some((id) => changed.has(id)))
+  if (retained.size && ([...retained].some((name) => !linked.has(name)) || [...entries].some((id) => changed.has(id))))
     for (const id of previous) if (changed.has(id) && titleOf(id) !== undefined) entries.add(id);
   if (retained.size || previous.length !== base.length)
     for (const id of unassigned) entries.add(id);
