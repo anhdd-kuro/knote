@@ -1055,6 +1055,7 @@ export const NOT_PROPERTIES = new Set([
 // keys taken. `ownNames`: keys of NOT_PROPERTIES count as well when a
 // property has that name (what read_page wrote, #1749).
 const tagItem = z.union([z.string(), anyNumber]);
+const relationNames = (raw: JsonValue | undefined) => (Array.isArray(raw) ? raw : [raw]).filter((v) => tagItem.safeParse(v).success).map(String);
 export async function frontmatterMeta(
   data: Record<string, JsonValue | undefined>,
   workspaceId: string,
@@ -1094,7 +1095,7 @@ export async function frontmatterMeta(
     // Records by title or id, as `reader` finds them (#1972). A relation is
     // never created from a text: it would not know its database.
     if (type === "relation") {
-      const names = (Array.isArray(raw) ? raw : [raw]).filter((v) => tagItem.safeParse(v).success).map(String);
+      const names = relationNames(raw);
       if (!options.reader || !def) continue;
       const found = await recordsByName(options.reader, def, workspaceId, names, options.linked?.[def.id]);
       options.misses?.push(...[...found.unknown, ...found.several].map((record) => ({ property: def.name, record, several: found.several.includes(record) })));
@@ -1194,33 +1195,77 @@ export async function memberByName(workspaceId: string) {
   return (name: string) => members.find((m) => foldName(m.name) === foldName(name))?.id;
 }
 
+function gitRelationEntries(base: string[], incoming: string[], previous: string[], titleOf: (id: string) => string | undefined) {
+  const exported = new Map<string, number>();
+  for (const name of base.map(foldName)) exported.set(name, (exported.get(name) ?? 0) + 1);
+  const linked = new Map<string, string[]>();
+  for (const id of previous) {
+    const title = titleOf(id);
+    if (title === undefined) continue;
+    const name = foldName(title);
+    linked.set(name, [...(linked.get(name) ?? []), id]);
+  }
+  const unassigned = [...linked].flatMap(([name, ids]) => ids.length > (exported.get(name) ?? 0) ? ids : []);
+  const entries = new Set<string>();
+  const retained = new Set<string>();
+  for (const title of incoming) {
+    const name = foldName(title);
+    if (!exported.has(name)) entries.add(title);
+    else if (!retained.has(name)) {
+      retained.add(name);
+      for (const id of linked.get(name) ?? unassigned) entries.add(id);
+    }
+  }
+  if (retained.size || previous.length !== base.length)
+    for (const id of unassigned) entries.add(id);
+  return [...entries];
+}
+
 // Git export: a file changed in the repository brings its tags and values
 // back – they replace the page's (as its aliases do). True when they changed.
 export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>, base?: Record<string, JsonValue | undefined>): Promise<boolean> {
   if (await isEncryptedPage(page)) return false;
   const before = JSON.stringify(await portableMeta(page.id) ?? {});
   const { values } = await pageMeta(page.id);
-  const { meta } = await frontmatterMeta(data, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id, reader: user, linked: values });
-  // A missing key removes only what the export could name. Check links as
-  // edits of this page before replacing anything: a fresh import would
-  // discard even previously linked records while they are in the trash.
-  const incoming = new Map(meta.properties?.filter((p) => p.type === "relation").map((p) => [p.name, p.value]));
-  const defs = (await contextProperties(page.workspace_id, page.space_id)).filter((d) => d.type === "relation" && (incoming.has(d.name) || !isEmptyValue(values[d.id])));
-  // Titles and visibility may have changed since export. A text-only edit
-  // must keep the linked ids, including a key absent from both revisions.
-  const edited = new Set<string>();
+  const defs = (await contextProperties(page.workspace_id, page.space_id)).filter((d) => d.type === "relation");
+  const keys = (source: Record<string, JsonValue | undefined>) => new Map(Object.keys(source)
+    .filter((key) => !NOT_PROPERTIES.has(foldName(key)))
+    .map((key) => [foldName(key.replace(/ \([0-9a-f-]{36}\)$/i, "")), key]));
+  const oldKeys = keys(base ?? {});
+  const newKeys = keys(data);
+  const keep: string[] = [];
+  const changes = { ...data };
+  const active = defs.filter((d) => {
+    const name = foldName(d.name);
+    const from = oldKeys.get(name);
+    const to = newKeys.get(name);
+    if (!to && isEmptyValue(values[d.id])) return false;
+    if (base && JSON.stringify(from && base[from]) === JSON.stringify(to && data[to])) {
+      keep.push(d.id);
+      return false;
+    }
+    return true;
+  });
+  const shown = await pageLinks(user, page.workspace_id, active.filter((d) => !isEmptyValue(values[d.id])), [{ id: page.id, values }]);
   if (base) {
-    for (const key of new Set([...Object.keys(base), ...Object.keys(data)])) {
-      if (JSON.stringify(base[key]) !== JSON.stringify(data[key]) && !NOT_PROPERTIES.has(foldName(key)))
-        edited.add(foldName(key.replace(/ \([0-9a-f-]{36}\)$/i, "")));
+    for (const def of active) {
+      const name = foldName(def.name);
+      const from = oldKeys.get(name);
+      const to = newKeys.get(name);
+      const key = to ?? from;
+      if (!key) continue;
+      changes[key] = gitRelationEntries(
+        relationNames(from && base[from]),
+        relationNames(to && data[to]),
+        linkedIds(values[def.id]),
+        (id) => shown?.title(def, id),
+      );
     }
   }
-  const keep = defs.filter((d) => base && !edited.has(foldName(d.name))).map((d) => d.id);
-  const omitted = defs.filter((d) => !keep.includes(d.id) && !incoming.has(d.name));
-  const shown = await pageLinks(user, page.workspace_id, omitted, [{ id: page.id, values }]);
+  const { meta } = await frontmatterMeta(changes, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id, reader: user, linked: values });
+  const incoming = new Map(meta.properties?.filter((p) => p.type === "relation").map((p) => [p.name, p.value]));
   const relations = new Map<string, string[]>();
-  for (const def of defs) {
-    if (keep.includes(def.id)) continue;
+  for (const def of active) {
     const previous = values[def.id];
     const ids = incoming.get(def.name) ?? linkedIds(previous).filter((id) => shown?.title(def, id) === undefined);
     const value = await parseRelation(def, ids, page.workspace_id, { user, previous });

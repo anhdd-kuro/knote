@@ -126756,6 +126756,17 @@
       ],
       "note": "Center all four mobile header actions in 44px squares and remove the desktop annotate margin and padding, preserving space for the file name.",
       "from": "modules/pdf/ui/pdf-viewer-dialog.tsx"
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "gitRelationEntries",
+        "relationNames"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
     }
   ]
 }

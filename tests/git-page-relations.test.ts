@@ -102,3 +102,105 @@ test("a link omitted in both Git revisions survives a restore before import", as
   assert.equal(await syncMetaFromFrontmatter(editor, page, {}, base), false);
   assert.deepEqual(await pageValue(page.id, customer), [rowId]);
 });
+
+test("Git can add a customer after a linked record is renamed, even if its title is reused", async () => {
+  const original = await record("Original");
+  const page = await linkedPage([original, secret]);
+  const base = await exported(page);
+  await act({ action: "row.update", pageId: customers, rowId: original, version: 1, cells: { title: "Renamed" } });
+  const added = await record("Added");
+  const data = { Customer: ["Original", "Added"] };
+  assert.equal(await syncMetaFromFrontmatter(editor, page, data, base), true);
+  assert.deepEqual(await pageValue(page.id, customer), [original, added, secret]);
+  await record("Original");
+  assert.equal(await syncMetaFromFrontmatter(editor, page, data, base), false);
+  assert.deepEqual(await pageValue(page.id, customer), [original, added, secret]);
+  assert.deepEqual(await exported(page), { Customer: ["Renamed", "Added"] });
+});
+
+test("a retained title reused by another linked record keeps both ambiguous links", async () => {
+  const first = await record("Alpha");
+  const second = await record("Beta");
+  const page = await linkedPage([first, second]);
+  const base = await exported(page);
+  await act({ action: "row.update", pageId: customers, rowId: first, version: 1, cells: { title: "Beta" } });
+  await act({ action: "row.update", pageId: customers, rowId: second, version: 1, cells: { title: "Gamma" } });
+  await record("Alpha");
+  const added = await record("Delta");
+  assert.equal(await syncMetaFromFrontmatter(editor, page, { Customer: ["Delta", "Beta"] }, base), true);
+  assert.deepEqual(await pageValue(page.id, customer), [added, first, second]);
+});
+
+test("Git keeps both previous links when the retained title cannot distinguish two renamed records", async () => {
+  const first = await record("Twin");
+  const second = await record("Twin");
+  const page = await linkedPage([first, second]);
+  const base = await exported(page);
+  assert.deepEqual(base, { Customer: ["Twin", "Twin"] });
+  await act({ action: "row.update", pageId: customers, rowId: first, version: 1, cells: { title: "Twin A" } });
+  await act({ action: "row.update", pageId: customers, rowId: second, version: 1, cells: { title: "Twin B" } });
+  const added = await record("Pair");
+  assert.equal(await syncMetaFromFrontmatter(editor, page, { Customer: ["Twin", "Pair"] }, base), true);
+  assert.deepEqual(await pageValue(page.id, customer), [first, second, added]);
+});
+
+test("editing Git relations preserves a record omitted on export and restored before import", async () => {
+  const restored = await record("Hidden on export");
+  const page = await linkedPage([visible, restored]);
+  await act({ action: "row.delete", pageId: customers, rowId: restored });
+  const base = await exported(page);
+  assert.deepEqual(base, { Customer: ["Visible"] });
+  await act({ action: "row.trash.restore", trashId: restored });
+  const added = await record("Other");
+  assert.equal(await syncMetaFromFrontmatter(editor, page, { Customer: ["Other"] }, base), true);
+  assert.deepEqual(await pageValue(page.id, customer), [added, restored]);
+});
+
+test("reordering the stored ids before Git import does not swap the retained customer", async () => {
+  const first = await record("North");
+  const second = await record("South");
+  const page = await linkedPage([first, second]);
+  const base = await exported(page);
+  await act({ action: "page.properties", pageId: page.id, values: { [customer]: [second, first] } });
+  await syncMetaFromFrontmatter(editor, page, { Customer: ["South"] }, base);
+  assert.deepEqual(await pageValue(page.id, customer), [second]);
+});
+
+test("restoring one record while trashing another cannot reassign the exported title by position", async () => {
+  const gone = await record("Removed after export");
+  const restored = await record("Returned after export");
+  const page = await linkedPage([gone, restored]);
+  await act({ action: "row.delete", pageId: customers, rowId: restored });
+  const base = await exported(page);
+  await act({ action: "row.delete", pageId: customers, rowId: gone });
+  await act({ action: "row.trash.restore", trashId: restored });
+  const added = await record("New link");
+  await syncMetaFromFrontmatter(editor, page, { Customer: ["New link"] }, base);
+  assert.deepEqual(await pageValue(page.id, customer), [added, restored, gone]);
+});
+
+test("reimporting the same Git change after a rename and removal does not drop the retained record", async () => {
+  const original = await record("Will rename");
+  const removed = await record("To remove");
+  const page = await linkedPage([removed, original]);
+  const base = await exported(page);
+  await act({ action: "row.update", pageId: customers, rowId: original, version: 1, cells: { title: "After rename" } });
+  await record("Will rename");
+  const added = await record("Retry");
+  const data = { Customer: ["Will rename", "Retry"] };
+  await syncMetaFromFrontmatter(editor, page, data, base);
+  assert.deepEqual(await pageValue(page.id, customer), [original, added]);
+  assert.equal(await syncMetaFromFrontmatter(editor, page, data, base), false);
+  assert.deepEqual(await pageValue(page.id, customer), [original, added]);
+});
+
+test("retaining a customer renamed to another linked customer's title keeps both candidates", async () => {
+  const original = await record("Before collision");
+  const other = await record("Shared title");
+  const page = await linkedPage([original, other]);
+  const base = await exported(page);
+  await act({ action: "row.update", pageId: customers, rowId: original, version: 1, cells: { title: "Shared title" } });
+  await record("Before collision");
+  await syncMetaFromFrontmatter(editor, page, { Customer: ["Before collision"] }, base);
+  assert.deepEqual(await pageValue(page.id, customer), [original, other]);
+});
