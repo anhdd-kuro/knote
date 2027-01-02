@@ -712,7 +712,6 @@
   {"from":"app/globals.css","selector":".ink-image-frame","to":["modules/notebooks/ui/ink/ink-picture.tsx"],"properties":["position","box-sizing","touch-action","transform-origin"]},
   {"from":"app/globals.css","selector":".ink-image-rotate","to":["modules/notebooks/ui/ink/ink-picture.tsx"],"properties":["display","place-items","cursor"]},
   {"from":"app/globals.css","selector":".ink-shape-outline","to":["modules/notebooks/ui/ink/shape-editor.tsx"],"properties":["opacity"]},
-  {"from":"app/globals.css","selector":".ink-shape-fills","to":["modules/notebooks/ui/ink/shape-editor.tsx"],"properties":["bottom","left"]},
   {"from":"app/globals.css","selector":".ink-measure","to":["modules/notebooks/ui/ink/ink-layer.tsx","modules/notebooks/ui/ink/ink-ruler.tsx","modules/notebooks/ui/ink/shape-editor.tsx"],"properties":["position","z-index","padding","border-radius","background","color","white-space","pointer-events"]},
   {"from":"app/globals.css","selector":".ink-ruler-tick","to":["modules/notebooks/ui/ink/ink-ruler.tsx"],"properties":["fill"]},
   {"from":"app/globals.css","selector":".ink-ruler-text","to":["modules/notebooks/ui/ink/ink-ruler.tsx"],"properties":["font-family","font-variant-numeric","pointer-events","user-select"]},

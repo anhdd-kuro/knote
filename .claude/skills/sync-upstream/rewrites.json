@@ -25466,18 +25466,6 @@
     {
       "from": "app/globals.css",
       "names": [
-        ".loading-content"
-      ],
-      "to": [
-        "modules/app-shell/ui/page-view/shell-screens.tsx",
-        "modules/scheduling/ui/meeting-view.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
         ".history-item-icon"
       ],
       "to": [
@@ -25639,17 +25627,6 @@
       "from": "app/globals.css",
       "names": [
         ".shared-actions"
-      ],
-      "to": [
-        "modules/publishing/ui/shared-interactions.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".shared-live-status"
       ],
       "to": [
         "modules/publishing/ui/shared-interactions.tsx"
@@ -27590,19 +27567,6 @@
       ],
       "to": [
         "modules/settings/ui/user/account.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".account-form-actions"
-      ],
-      "to": [
-        "modules/auth/ui/account-security.tsx",
-        "modules/auth/ui/sign-in-methods.tsx",
-        "modules/issues/ui/issue-sync-settings.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -34490,17 +34454,6 @@
       ],
       "to": [
         "modules/notebooks/ui/ink/ink-picture.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".ink-shape-fill-anchor"
-      ],
-      "to": [
-        "modules/notebooks/ui/ink/shape-editor.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -122769,17 +122722,6 @@
       "note": "Apply reader width changes before paint and register the validated public widget."
     },
     {
-      "from": "app/globals.css",
-      "names": [
-        ".shared-live-status > span, .shared-live-status::after",
-        ".shared-live-status::after"
-      ],
-      "to": [
-        "modules/publishing/ui/shared-interactions.tsx"
-      ],
-      "note": "Tailwind: the live status span and an invisible generated copy share a grid cell so saving never shifts the buttons below it."
-    },
-    {
       "from": "app/admin-users.css",
       "names": [],
       "to": [
@@ -125690,6 +125632,573 @@
         "tests/week-numbers-pref.test.ts"
       ],
       "note": "Use the account identity type and pass the locale provider’s full props to the render helper."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".loading-content"
+      ],
+      "to": [
+        "modules/app-shell/ui/page-view/shell-screens.tsx"
+      ],
+      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".account-form-actions"
+      ],
+      "to": [
+        "modules/auth/ui/account-security.tsx",
+        "modules/issues/ui/issue-sync-settings.tsx"
+      ],
+      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".shared-live-status"
+      ],
+      "to": [
+        "modules/publishing/ui/shared-interactions.tsx"
+      ],
+      "note": "Tailwind: the live status span and an invisible generated copy share a grid cell so saving never shifts the buttons below it.",
+      "inlineUtilities": true
+    },
+    {
+      "names": [
+        ":where(.modal) ~ .modal-overlay",
+        ".modal > .modal-foot, .modal > .modal-actions:not(:has(~ :not(.sr-only, .fp-select-list, [data-layer]))), .modal > form > .modal-actions:last-child",
+        ":where(.modal > .modal-foot, .modal > .modal-actions:not(:has(~ :not(.sr-only, .fp-select-list, [data-layer]))), .modal > form > .modal-actions:last-child)::before",
+        ":is(.np-footer, .mp-plan-actions, .step-dialog-actions)::before",
+        ".modal:has(> .modal-foot, > .modal-actions, > form > .modal-actions:last-child)"
+      ],
+      "to": [
+        "modules/ui/ui/facade.css"
+      ],
+      "note": "Base UI nests dialog portals or mounts them as siblings. Layer each later backdrop over the earlier popup. Keep the last row of actions sticky with a focus inset and use Tailwind spacing in the existing legacy layer.",
+      "from": "app/globals.css"
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".brand"
+      ],
+      "to": [
+        "app/branding.css"
+      ],
+      "note": "Use the K-Note logo and sidebar spacing defined in branding.css."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (min-width: 768px) › .page-selection-actions"
+      ],
+      "to": [
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "The inline utilities on .page-selection-actions are registered by partial-utilities.mjs. See the component recorded under its base class."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (min-width: 768px) › .page-selection-actions > .text-button"
+      ],
+      "to": [
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "The inline utilities on .page-selection-actions are registered by partial-utilities.mjs. See the component recorded under its base class."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".template-filters label.button"
+      ],
+      "to": [
+        "modules/templates/ui/saved-templates.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".saved-template-actions .button"
+      ],
+      "to": [
+        "modules/templates/ui/saved-templates.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".template-content-edit h3"
+      ],
+      "to": [
+        "modules/templates/ui/saved-templates.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".shared-live-status > span, .shared-live-status::after"
+      ],
+      "to": [
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "The inline utilities on .shared-live-status are registered by partial-utilities.mjs. See the component recorded under its base class."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".shared-live-status::after"
+      ],
+      "to": [
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "The inline utilities on .shared-live-status are registered by partial-utilities.mjs. See the component recorded under its base class."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".offline-conflict thead th"
+      ],
+      "to": [
+        "modules/offline/ui/offline-queue.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".offline-conflict tbody th"
+      ],
+      "to": [
+        "modules/offline/ui/offline-queue.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".my-task-record"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .pdf-viewer-pages"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .pdf-viewer-bar"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .pdf-viewer-bar > strong"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .pdf-viewer-actions"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .pdf-viewer-annotate span"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@container main (max-width: 700px) › .my-tasks-group li.my-record > input[type=\"checkbox\"]"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".survey-slider input[data-empty]"
+      ],
+      "to": [
+        "modules/forms/ui/survey-runner.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-rule-add > :first-child button"
+      ],
+      "to": [
+        "modules/ai/ui/ai-database.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ":is(.ai-writer-chips, .ai-field-references, .ai-proposal, .ai-action-tasks, .ai-plan-tasks, .ai-plan-tags) .chip"
+      ],
+      "to": [
+        "modules/ai/ui/ai-writer.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ":is(.ai-action-tasks, .ai-plan-tasks) .chip"
+      ],
+      "to": [
+        "modules/ai/ui/ai-writer.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › :is(.ai-writer-chips, .ai-field-references) .chip:hover:not(:disabled)"
+      ],
+      "to": [
+        "modules/ai/ui/ai-writer.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › :is(.ai-writer-chips, .ai-field-references) .chip"
+      ],
+      "to": [
+        "modules/ai/ui/ai-writer.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-writer-sheet"
+      ],
+      "to": [
+        "modules/ai/ui/ai-writer.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-title-body, .ai-title-body form"
+      ],
+      "to": [
+        "modules/ai/ui/ai-title-suggest.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-title-body:focus"
+      ],
+      "to": [
+        "modules/ai/ui/ai-title-suggest.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-summary-panel > header > h2"
+      ],
+      "to": [
+        "modules/ai/ui/ai-summary.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-summary-panel > header > h2 svg"
+      ],
+      "to": [
+        "modules/ai/ui/ai-summary.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-tabs, .meeting-tablist"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-tablist"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-tablist button"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-tablist button:focus-visible"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › .meeting-content"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 640px) › .meeting-ask-toggle span"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the K-Note text scale, spacing, editor selectors, controls, dialog layers and responsive layout for these upstream rules.",
+      "selectors": [
+        "kbd",
+        ".nav-section-title > .space-toggle",
+        ".eyebrow",
+        ".recent-card > small",
+        ".save-status",
+        ".document-editor :is(td, th):not(:where(.linked-database :not(.linked-database .document-editor *)))",
+        ".document-editor .node-codeBlock:not(:has(.code-block-expand:not([hidden]))):has(+ .block-caption[data-state=\"add\"]) pre",
+        ".subpage-group :is(h2, h3)",
+        ".comment small",
+        ".comment .text-button",
+        ".sk-db-toolbar",
+        ".database-toolbar",
+        ".data-table-scroll::-webkit-scrollbar",
+        ".table-hscroll::-webkit-scrollbar",
+        ".board::-webkit-scrollbar",
+        ".calendar-hours-heading > span + .calendar-all-day",
+        ".calendar-all-day-label",
+        ".calendar-time-body",
+        ":is(.calendar-options, .calendar-zone) :is(select, .fp-select, input:not([type=\"checkbox\"]), .button)",
+        ".calendar-day-number",
+        ".calendar-day > :is(button, .calendar-day-number):first-child",
+        ".timeline-range-label",
+        ".calendar-view > .timeline-notice",
+        ".workspace-menu-person",
+        ".workspace-menu-check",
+        ".calendar-option",
+        ".calendar-overview .calendar-chip.calendar-option",
+        ".public-calendar-entry",
+        ".search-results small",
+        ".about-update",
+        ".public-brand",
+        ".home-footnote",
+        ".public-theme-toggle",
+        ".public-width-toggle",
+        ".row-selection-controls",
+        ".data-table .group-summary",
+        ".data-table .group-summary::before",
+        ".data-table .group-summary > span",
+        ".code-option-field :is(input, .fp-select)",
+        ".comment-composer:not(.compact):focus-within",
+        ".wb-comment-message-actions button",
+        ".wb-sheet section > h2",
+        ".setting-group > .settings-empty",
+        ".setting-rows > .settings-empty",
+        ":is(.security-center, .my-security, .sharing-overview) .setting-rows > .settings-empty",
+        "#ai-statistics > .settings-loading",
+        "#ai-statistics > .empty-state",
+        ".login",
+        ".journal-today-date small",
+        ".journal-review-period",
+        ".chip-panel.chip-options > label",
+        ".page-reminder-field .date-field > input",
+        ".my-task-move-modal > .modal-foot",
+        ".visited-list",
+        ".readers-menu .menu-label",
+        ".readers-menu .reader",
+        ".since-visit",
+        ".graph-zoom",
+        ".graph-canvas",
+        ".graph-toolbar .graph-days .fp-select",
+        ".notebook-menu.notebook-audio-menu",
+        ".js-trackers :is(input, .fp-select)",
+        ".login-form label",
+        ".login-form .password-group",
+        ".login-form label small",
+        ".login-form .password-group small",
+        ".login-browser a",
+        ".ink-selection-bar",
+        ".ink-bar-scroll::after",
+        ".ink-selection-bar .ink-selection-colors .ink-swatch",
+        ":is(.ink-toolbar, .ink-sheet) .ink-preset",
+        ":is(.ink-toolbar, .ink-sheet) .ink-preset:hover:not(:disabled)",
+        ":is(.ink-toolbar, .ink-sheet) .ink-preset.active",
+        ".ink-status[data-texts]",
+        ".ink-toolbar > [data-below]",
+        ".ink-toolbar > [data-below] ~ .ink-end",
+        ".record-time-head strong",
+        ".sprint-section h2",
+        ".velocity-bar small",
+        ".view-type-card",
+        ".segmented > button[aria-pressed]",
+        ".segmented > button[role=\"radio\"]",
+        ".segmented:not(.sh-tabs) > button[role=\"tab\"]",
+        ".segmented label[data-active=\"true\"]",
+        ".segmented > button[aria-pressed=\"true\"]",
+        ".segmented > button[aria-checked=\"true\"]",
+        ".segmented:not(.sh-tabs) > button[aria-selected=\"true\"]",
+        ".notif-matrix[data-columns=\"2\"] :is(.notif-head, .notif-kind)",
+        ".onboarding-fields .segmented > label",
+        ".ai-preview table",
+        ".ai-writer-sheet .ai-preview",
+        ".ai-action-list > li.blocked > label",
+        ".related-pages-count",
+        ".backlinks .related-pages-toggle",
+        ".record-repeat-days",
+        ".record-repeat-days .chip",
+        ".dashboard-value",
+        "html.keyboard-docked:has(.hide-keyboard-fab) :is(.chat-composer:not(.chat-call-announce *) .chat-composer-bar, .mail-compose-foot, .ai-ask-composer:focus-within .ai-ask-tools, .call-chat-form:focus-within)",
+        ".shortcut-custom",
+        ".shortcut-fixed",
+        ".admin-users-head",
+        ".admin-filters",
+        ".admin-bulk",
+        ".ws-item",
+        ".modal > form.ws-form",
+        ".ws-space-state",
+        ".notebook-thumb-open",
+        ".notebook-thumb-open::after",
+        ".notebook-thumb-more",
+        ".notebook-search input",
+        ".notebook-cell",
+        ".notebook-cell-open::after",
+        ".wb-ai-menu > button",
+        ".admin-user-filters",
+        ".find-bar",
+        ".find-bar input",
+        ".security-center .setting-rows",
+        ".security-actions > .security-cell-actions",
+        ".notebook-library-tile:has(> .notebook-library-ink)",
+        ".ink-shape-bar .ink-bar-scroll > .ink-swatch.active",
+        ".login-column .button.wide",
+        ".block-editor-surface:has(.meeting-expanded) .block-handle-layer",
+        ".meeting-back-bar",
+        ".meeting-languages li > label"
+      ]
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [],
+      "to": [
+        "app/mobile-ux.css"
+      ],
+      "note": "The sheet footer uses the fork’s modal layer and action placement selectors.",
+      "selectors": [
+        ".modal.modal-wide:not(.modal-sheet, .modal-full, .modal-side, .drawio-dialog, .center-page) > .modal-actions:not(:has(~ :not(.sr-only, .fp-select-list, [data-layer])))"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-block.meeting-expanded",
+        ".block-editor-surface:has(.meeting-expanded) .block-handle-layer",
+        ".meeting-back-bar",
+        "@media (max-width: 640px) › .meeting-back-bar"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Use K-Note's window and back-bar attributes to pin the return action over long meetings, clear safe areas, obscure block handles and keep dialogs above the meeting."
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".selection-cell > .row-selection-controls"
+      ],
+      "names": [],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Preserve the selection cell’s compact checkbox spacing with the touch layout."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".modal:is(.pdf-more-sheet, .ink-sheet, .viewer3d-sheet), .modal-overlay:has(+ :is(.pdf-more-sheet, .ink-sheet, .viewer3d-sheet))"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Identify viewer menus by their explicit sheet attribute, and ink by its existing hook. Allow Base UI focus guards between backdrop and dialog."
     }
   ]
 }

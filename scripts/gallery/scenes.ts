@@ -4064,7 +4064,7 @@ const pages: Scene[] = [
     id: month ? "week-numbers-sidebar-month" : "week-numbers-sidebar",
     group: "Pages" as const,
     title: month ? "Sidebar – Meetings tab, the month with week numbers" : "Sidebar – Meetings tab, the week strip with its number",
-    covers: ["modules/scheduling/ui/sidebar-calendar.tsx", "modules/database-model/ui/week-number.tsx"],
+    covers: ["modules/scheduling/ui/sidebar-calendar.tsx", "modules/ui/ui/week-number.tsx"],
     steps: async (page: Page, ctx: SceneContext) => {
       await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["scheduling", "calls"] });
       await routeSidebarAgenda(page);
@@ -4082,7 +4082,7 @@ const pages: Scene[] = [
     id: "week-numbers-date-picker",
     group: "Documents & editor",
     title: "Date picker with week numbers",
-    covers: ["modules/ui/ui/calendar-grid.tsx", "modules/database-model/ui/week-number.tsx", "modules/ui/ui/date-picker.tsx", "modules/ui/ui/date-picker.css"],
+    covers: ["modules/ui/ui/calendar-grid.tsx", "modules/ui/ui/week-number.tsx", "modules/ui/ui/date-picker.tsx", "modules/ui/ui/date-picker.css"],
     steps: async (page, ctx) => {
       await withBootstrap(page, ctx, await ctx.fixture({ title: "Reminder", html: "<p>Call the landlord.</p>" }), () => ({ weekNumbers: true }));
       await pageAction(page, "Remind me …");
@@ -4100,7 +4100,7 @@ const pages: Scene[] = [
     id: `all-calendars-${mode}`,
     group: "Pages" as const,
     title: `All calendars – ${mode}`,
-    covers: ["modules/screens/ui/all-calendars.tsx", "modules/tasks/ui/calendar-tick.tsx", "modules/screens/ui/database-calendar.tsx", "modules/shared/calendar-color.ts", ...(mode === "overview" ? ["modules/screens/ui/calendar-overview.tsx", "modules/database-model/calendar-week.ts"] : [])],
+    covers: ["modules/screens/ui/all-calendars.tsx", "modules/tasks/ui/calendar-tick.tsx", "modules/screens/ui/database-calendar.tsx", "modules/shared/calendar-color.ts", ...(mode === "overview" ? ["modules/screens/ui/calendar-overview.tsx", "modules/shared/calendar-week.ts"] : [])],
     steps: async (page: Page, ctx: SceneContext) => {
       await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["scheduling", "calls"] });
       await routeSidebarAgenda(page);
@@ -5721,7 +5721,7 @@ const editorScenes: Scene[] = [
     covers: ["modules/documents/ui/page-icon-picker.tsx", "modules/ui/ui/icon-choice.tsx", "modules/ui/ui/emoji-picker.tsx", "modules/ui/ui/choice-keys.ts"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
-      await pageAction(page, "Change icon");
+      await pageAction(page, "Change page icon …");
       await waitDialog(page, "Page icon");
     },
   },
@@ -5733,7 +5733,7 @@ const editorScenes: Scene[] = [
     covers: ["modules/ui/ui/icon-library-picker.tsx", "modules/ui/ui/icon-names.ts", "modules/ui/ui/icon-choice.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
-      await pageAction(page, "Change icon");
+      await pageAction(page, "Change page icon …");
       const picker = dialog(page, "Page icon").first();
       await picker.getByRole("tab", { name: "Icons", exact: true }).click();
       await picker.getByRole("searchbox", { name: "Search icons" }).fill("goal");
@@ -9951,7 +9951,7 @@ const databaseScenes: Scene[] = [
     title: "Table cell reached with the arrow keys",
     path: dbPath,
     devices: ["desktop"],
-    covers: ["modules/ui/ui/table-cell-keys.ts"],
+    covers: ["modules/databases/ui/table-cell-keys.ts"],
     steps: async (page) => {
       await page.locator(".data-table tbody .row-title-link").first().focus();
       await page.keyboard.press("ArrowRight");
@@ -13482,7 +13482,7 @@ const publicScenes: Scene[] = [
     group: "Public",
     title: "Published database with many views, a checklist shown",
     signedOut: true,
-    covers: ["modules/publishing/ui/public-view-tabs.tsx", "modules/publishing/ui/public-views.tsx", "modules/databases/ui/scroll-fade.tsx", "modules/publishing/ui/public-page.tsx", "app/checklist-view.css"],
+    covers: ["modules/publishing/ui/public-view-tabs.tsx", "modules/publishing/ui/public-views.tsx", "modules/ui/ui/scroll-fade.tsx", "modules/publishing/ui/public-page.tsx", "app/checklist-view.css"],
     steps: async (page, ctx) => {
       const db = await ctx.fixture({ kind: "database", title: "Office move" });
       const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();

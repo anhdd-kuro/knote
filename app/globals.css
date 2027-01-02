@@ -3647,7 +3647,7 @@ span.task-status-icon[data-status="done"]::after {
    the last line, where a finger still reaches the code itself. Not where the
    block ends with "Show all … lines", which it would cover. */
 @media (pointer: coarse) {
-  .document-editor .node-codeBlock:not(:has(.code-block-expand:not([hidden]))):has(+ .block-caption[data-state="add"]) pre {
+  .document-editor .node-codeBlock:not(:has(.code-block-expand:not([hidden]))):has(+ .block-caption[data-state="add"]) pre[data-node-view-content] {
     padding-bottom: 34px;
   }
   .node-codeBlock:not(:has(.code-block-expand:not([hidden]))) + .block-caption[data-state="add"] .block-caption-add {
@@ -4406,9 +4406,18 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 }
 /* Horizontal scrollers (tables, boards): a scrollbar that stays visible and,
    while more lies to the right, a fade at the edge (modules/databases/ui/scroll-fade.tsx). */
+/* These only scroll sideways. A stable gutter would reserve room on
+   the right for a vertical scrollbar that never appears. */
 .data-table-scroll,
+.table-hscroll,
 .board {
-  scrollbar-gutter: stable;
+  scrollbar-color: auto;
+  scrollbar-width: auto;
+}
+.data-table-scroll::-webkit-scrollbar,
+.table-hscroll::-webkit-scrollbar,
+.board::-webkit-scrollbar {
+  height: 9px;
 }
 .scroll-fade {
   position: relative;
@@ -11928,7 +11937,7 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   gap: var(--action-gap);
 }
 .selection-cell > .row-selection-controls {
-  width: calc(var(--selection-column, 76px) - 10px);
+  width: calc(var(--selection-column, 76px) - 6px);
 }
 .row-order-handle-spacer {
   flex-shrink: 0;
@@ -15270,6 +15279,10 @@ img.inline-comment-mark {
   background: var(--bg);
   margin: 12px 0;
   min-width: 0;
+}
+.comment-composer:not(.compact):focus-within {
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 .comment-format-tools button {
   display: inline-flex;
@@ -24577,7 +24590,8 @@ h3 .block-reactions {
   gap: 2px;
   padding: 4px;
   border-radius: 10px;
-  background: #1d1c23;
+  --ink-bar-bg: #1d1c23;
+  background: var(--ink-bar-bg);
   color: #ecebf1;
   box-shadow: 0 6px 20px #0005;
   white-space: nowrap;
@@ -24636,10 +24650,6 @@ h3 .block-reactions {
 }
 .ink-bar-scroll::-webkit-scrollbar {
   display: none;
-}
-/* The fade while more lies beyond the edge (fadeAtEnd), in the bar's colour. */
-.ink-bar-scroll::after {
-  --ink-bar-bg: var(--bar-dark);
 }
 .ink-bar-scroll > * {
   flex: none;
@@ -24957,6 +24967,11 @@ h3 .block-reactions {
   border: 1px solid var(--border);
   box-shadow: 0 12px 32px #0004;
   font-size: var(--text-fixed-base);
+}
+.modal.ink-sheet,
+.modal:has(> [data-viewer-sheet]),
+.modal-overlay:has(~ .modal.ink-sheet, ~ .modal > [data-viewer-sheet]) {
+  z-index: calc(var(--z-viewer) + 1);
 }
 /* On phones in a bottom sheet (modules/notebooks/ui/ink/ink-sheet.tsx): the sheet has
    the frame, its entries the look of the other menus' rows. */
@@ -26591,7 +26606,7 @@ h3 .block-reactions {
 }
 .property-picker-name:focus,
 .property-picker-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--focus-border);
 }
 .property-picker-search input {
   flex: 1;
@@ -29295,14 +29310,24 @@ td.ai-filled {
    while the pointer or the focus is on it (touch keeps them in view). */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .sidebar .nav-section-title {
+    position: relative;
+    flex-wrap: nowrap;
     font-size: 12px;
     font-weight: 500;
   }
+  /* The name gets the whole row until the tools are shown. */
+  .sidebar .nav-section-title > .space-toggle {
+    min-width: 0;
+  }
   .sidebar .nav-section-title > .nav-section-tools {
+    position: absolute;
+    inset-inline-end: var(--sidebar-action-inset);
     opacity: 0;
+    transition: opacity var(--motion-fast) ease;
   }
   .sidebar .nav-section-title:is(:hover, :focus-within) > .nav-section-tools,
-  .sidebar .nav-section-title > .nav-section-tools:has([aria-expanded="true"]) {
+  .sidebar .nav-section-title > .nav-section-tools:has([aria-expanded="true"], [aria-pressed="true"], [data-active]) {
+    position: static;
     opacity: 1;
   }
 }
@@ -29482,6 +29507,20 @@ td.ai-filled {
   border-radius: var(--sidebar-action-radius);
   color: var(--sidebar-list-icon);
 }
+/* Keep the highlight inside the row even when the hit area is larger. */
+.sidebar .page-nav > :is(.nav-add, .nav-more) {
+  isolation: isolate;
+}
+.sidebar .page-nav > :is(.nav-add, .nav-more)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: max(0px, (100% - var(--sidebar-action-size)) / 2);
+  border-radius: var(--sidebar-action-radius);
+}
+.sidebar .page-nav > :is(.nav-add, .nav-more)[aria-expanded="true"]::before {
+  background: var(--sidebar-action-hover);
+}
 .sidebar .page-nav > button.tree-toggle {
   z-index: 1;
   margin-inline-end: calc(-1 * (var(--sidebar-action-size) + var(--sidebar-action-gap)));
@@ -29562,9 +29601,16 @@ td.ai-filled {
     background: var(--sidebar-list-hover);
     color: var(--text);
   }
-  .sidebar .page-nav > :is(button.tree-toggle, .nav-add, .nav-more):hover {
+  .sidebar .page-nav > button.tree-toggle:hover {
     background: var(--sidebar-action-hover);
     color: var(--text);
+  }
+  .sidebar .page-nav > :is(.nav-add, .nav-more):hover {
+    background: none;
+    color: var(--text);
+  }
+  .sidebar .page-nav > :is(.nav-add, .nav-more):hover::before {
+    background: var(--sidebar-action-hover);
   }
 }
 @media (pointer: coarse) and (min-width: 768px) {
@@ -31442,7 +31488,7 @@ tr:hover .row-open-mark,
 /* A row right above the keyboard ends before the button: it lay on what
    stands at the row's end (send, the icons). What scrolls in it: chat.css,
    mail.css. */
-html.keyboard-docked:has(.hide-keyboard-fab) :is(.chat-composer:not(.chat-call-announce *) .chat-composer-bar, .mail-compose-foot, .ai-ask-composer:focus-within .ai-ask-tools, .call-chat-form:focus-within) {
+html.keyboard-docked:has(.hide-keyboard-fab) :is(.mail-compose-foot, .ai-ask-composer:focus-within .ai-ask-tools, .call-chat-form:focus-within) {
   padding-right: calc(var(--control-touch) + var(--space-3));
 }
 /* A dialog leaves a strip at its end for the button above (design review): otherwise it covered the dialog's main button at the bottom
@@ -37661,7 +37707,7 @@ html.native-app body {
 }
 /* Ink lies on paper, in the dark theme too: black ink stays visible. */
 .notebook-library-tile:has(> .notebook-library-ink) {
-  background: var(--white);
+  background: var(--color-white, #fff);
 }
 .notebook-library-tile:focus-visible {
   outline: 2px solid var(--blue);
@@ -37802,10 +37848,6 @@ html.native-app body {
 .ink-shape-bar .ink-bar-scroll > .ink-swatch.active {
   outline: 2px solid #ecebf1;
   outline-offset: 1px;
-}
-.ink-shape-fills {
-  position: absolute;
-  transform: translateX(-50%);
 }
 .ink-swatch-none {
   background: linear-gradient(135deg, transparent 45%, #e03131 45% 55%, transparent 55%), #fff !important;
@@ -38344,10 +38386,15 @@ html.native-app body {
   border-radius: var(--radius-lg);
   background: var(--bg);
 }
-.block-editor-surface:has(.meeting-expanded) .block-handle-layer {
+.meeting-block[data-window-view] {
+  inset: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px)) calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px));
+  z-index: calc(var(--z-modal-overlay) - 1);
+  scroll-padding-top: calc(var(--control-md) + var(--space-5));
+}
+.block-editor-surface:has(.meeting-block[data-window-view]) .block-handle-layer {
   visibility: hidden;
 }
-.meeting-back-bar {
+.meeting-block > [data-meeting-back-bar] {
   position: sticky;
   /* Counted from inside the block's padding, which it covers. */
   top: -10px;
@@ -38362,7 +38409,7 @@ html.native-app body {
   .meeting-block {
     padding: 8px 10px 10px;
   }
-  .meeting-back-bar {
+  .meeting-block > [data-meeting-back-bar] {
     top: -8px;
     margin: -8px -10px 0;
   }

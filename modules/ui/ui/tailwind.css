@@ -1714,6 +1714,7 @@
  * the safe areas as --safe-* (0 in the Android app, which keeps the page
  * clear of the system bars itself) plus the spacing gutters. */
 @custom-variant capture-narrow (@media (width <= 600px));
+@custom-variant capture-rule-narrow (@media (width <= 760px));
 @utility p-start-capture {
   padding:
     calc(var(--safe-top, 0px) + 1.25rem)
@@ -2190,8 +2191,12 @@
 @source inline("-bottom-fixed-7 -left-fixed-10 -left-fixed-10000 -ml-fixed-7 -ml-fixed-8 -mt-fixed-12 -mt-fixed-2");
 @source inline("-mt-fixed-26 -mx-fixed-4 -right-fixed-11 -right-fixed-7 -top-fixed-10 -top-fixed-11 -top-fixed-12");
 @source inline("@container-size @max-[760px]/calendar-month:hidden [&>*]:min-w-0 [&>span]:[grid-area:1/1]");
+@source inline("[.ink-sheet_&]:gap-fixed-8 [.ink-sheet_&]:justify-start [.ink-sheet_&]:px-0");
 @source inline("[@container_record-time_(width<=300px)]:grid-cols-1 [@container_record-time_(width<=600px)]:grid-cols-2");
-@source inline("[align-self:end] [background:color-mix(in_srgb,_#d9a400_10%,_var(--bg))]");
+@source inline("[@media(width>640px)]:flex [@media(width>640px)]:gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)]");
+@source inline("[@media(width>640px)]:h-fixed-32 [@media(width>640px)]:min-w-fixed-32");
+@source inline("[@media(width>640px)]:p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)] [align-self:end]");
+@source inline("[background:color-mix(in_srgb,_#d9a400_10%,_var(--bg))]");
 @source inline("[background:color-mix(in_srgb,_var(--blue)_14%,_transparent)]");
 @source inline("[background:color-mix(in_srgb,_var(--blue)_5.098%,_transparent)]");
 @source inline("[background:color-mix(in_srgb,_var(--blue)_55%,_transparent)]");
@@ -2424,14 +2429,14 @@
 @source inline("max-w-[min(theme(--spacing-fixed-360),100%)] max-w-fixed-120 max-w-fixed-180 max-w-fixed-220");
 @source inline("max-w-fixed-240 max-w-fixed-320 max-w-fixed-420 max-w-fixed-440 max-w-fixed-46 max-w-fixed-480");
 @source inline("max-w-fixed-520 max-w-fixed-560 max-w-fixed-720 max-w-fixed-760 mb-[0] mb-fixed-24 mb-fixed-26 mb-fixed-4");
-@source inline("mb-fixed-6 me-fixed-2 me-fixed-4 min-h-[0] min-h-[175mm] min-h-[calc(1.5em+theme(--spacing-fixed-20))]");
-@source inline("min-h-fixed-130 min-h-fixed-150 min-h-fixed-168 min-h-fixed-180 min-h-fixed-22 min-h-fixed-26");
-@source inline("min-h-fixed-30 min-h-fixed-32 min-h-fixed-320 min-h-fixed-34 min-h-fixed-36 min-h-fixed-38 min-h-fixed-40");
-@source inline("min-h-fixed-42 min-h-fixed-44 min-h-fixed-46 min-h-fixed-48 min-h-fixed-50 min-h-fixed-56 min-h-fixed-64");
-@source inline("min-h-fixed-72 min-h-fixed-76 min-h-fixed-90 min-w-[11ch] min-w-[3.4em]");
-@source inline("min-w-[min(theme(--spacing-fixed-160),100%)] min-w-fixed-12 min-w-fixed-120 min-w-fixed-140");
-@source inline("min-w-fixed-16 min-w-fixed-18 min-w-fixed-20 min-w-fixed-220 min-w-fixed-24 min-w-fixed-32 min-w-fixed-34");
-@source inline("min-w-fixed-46 min-w-fixed-52 min-w-fixed-520 min-w-fixed-54 min-w-fixed-56 min-w-fixed-64");
+@source inline("mb-fixed-6 md:gap-x-fixed-4 md:justify-between me-fixed-2 me-fixed-4 min-h-[0] min-h-[175mm]");
+@source inline("min-h-[calc(1.5em+theme(--spacing-fixed-20))] min-h-fixed-130 min-h-fixed-150 min-h-fixed-168");
+@source inline("min-h-fixed-180 min-h-fixed-22 min-h-fixed-26 min-h-fixed-30 min-h-fixed-32 min-h-fixed-320");
+@source inline("min-h-fixed-34 min-h-fixed-36 min-h-fixed-38 min-h-fixed-40 min-h-fixed-42 min-h-fixed-44 min-h-fixed-46");
+@source inline("min-h-fixed-48 min-h-fixed-50 min-h-fixed-56 min-h-fixed-64 min-h-fixed-72 min-h-fixed-76 min-h-fixed-90");
+@source inline("min-w-[11ch] min-w-[3.4em] min-w-[min(theme(--spacing-fixed-160),100%)] min-w-fixed-12 min-w-fixed-120");
+@source inline("min-w-fixed-140 min-w-fixed-16 min-w-fixed-18 min-w-fixed-20 min-w-fixed-220 min-w-fixed-24");
+@source inline("min-w-fixed-34 min-w-fixed-46 min-w-fixed-52 min-w-fixed-520 min-w-fixed-54 min-w-fixed-56 min-w-fixed-64");
 @source inline("min-w-fixed-640 mix-blend-multiply ml-fixed-10 ml-fixed-2 ml-fixed-4 mr-fixed-6 mr-fixed-8 mt-fixed-1");
 @source inline("mt-fixed-10 mt-fixed-15 mt-fixed-16 mt-fixed-18 mt-fixed-20 mt-fixed-22 mt-fixed-23 mt-fixed-25");
 @source inline("mt-fixed-26 mt-fixed-5 mt-fixed-6 mt-fixed-8 mx-(--sidebar-list-inset) mx-fixed-10 mx-fixed-22 mx-fixed-4");
@@ -2546,20 +2551,20 @@
 @source inline("p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-6)]");
 @source inline("p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-8)_theme(--spacing-fixed-8)_theme(--spacing-fixed-14)]");
 @source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-11)]");
-@source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-12)]");
-@source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-24)_theme(--spacing-fixed-6)_theme(--spacing-fixed-5)]");
-@source inline("p-fixed-14 p-fixed-15 p-fixed-16 p-fixed-2 p-fixed-24 p-fixed-28 p-fixed-3 p-fixed-5 p-fixed-50 p-fixed-6");
-@source inline("pb-fixed-14 pb-fixed-2 pb-fixed-24 pb-fixed-72 pl-fixed-20 pl-fixed-22");
+@source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-12)] p-fixed-14 p-fixed-15 p-fixed-16 p-fixed-2");
+@source inline("p-fixed-24 p-fixed-28 p-fixed-3 p-fixed-5 p-fixed-50 p-fixed-6 pb-fixed-14 pb-fixed-2 pb-fixed-24");
+@source inline("pb-fixed-6 pb-fixed-72 pl-fixed-20 pl-fixed-22 pl-fixed-5");
 @source inline("pointer-coarse:[.toolbar-more_&]:grid-cols-[repeat(auto-fill,minmax(var(--control-touch),1fr))]");
 @source inline("pointer-coarse:after:-inset-y-fixed-18 pointer-coarse:after:-left-fixed-2");
 @source inline("pointer-coarse:after:-right-fixed-34 pointer-coarse:gap-(--space-3)");
 @source inline("pointer-coarse:grid-cols-[repeat(5,var(--control-touch))] pointer-coarse:h-42.5 pointer-coarse:h-fixed-32");
-@source inline("pointer-coarse:max-h-29.5 pointer-coarse:py-fixed-6 pointer-coarse:text-left pointer-coarse:w-11");
+@source inline("pointer-coarse:max-h-29.5 pointer-coarse:py-fixed-6 pointer-coarse:text-left");
 @source inline("pointer-coarse:w-[min(20.625rem,calc(100vw-theme(--spacing-fixed-32)))] pointer-coarse:w-fixed-32");
-@source inline("pointer-coarse:w-full pr-fixed-8 ps-fixed-10 ps-fixed-15 ps-fixed-8 pt-fixed-10 pt-fixed-12 pt-fixed-28");
-@source inline("pt-fixed-3 pt-fixed-40 pt-fixed-6 px-[theme(--spacing-fixed-10)_theme(--spacing-fixed-28)] right-[0]");
-@source inline("right-[var(--frame-right,_0)] right-fixed-10 right-fixed-2 right-fixed-4 right-fixed-5 right-fixed-6");
-@source inline("right-fixed-8 rounded-[theme(--spacing-fixed-10)] rounded-[theme(--spacing-fixed-12)]");
+@source inline("pointer-coarse:w-full pr-fixed-24 pr-fixed-5 pr-fixed-8 ps-fixed-10 ps-fixed-15 ps-fixed-8 pt-fixed-10");
+@source inline("pt-fixed-12 pt-fixed-28 pt-fixed-3 pt-fixed-40 pt-fixed-6 pt-fixed-9");
+@source inline("px-[theme(--spacing-fixed-10)_theme(--spacing-fixed-28)] right-[0] right-[var(--frame-right,_0)]");
+@source inline("right-fixed-10 right-fixed-2 right-fixed-4 right-fixed-5 right-fixed-6 right-fixed-8");
+@source inline("rounded-[theme(--spacing-fixed-10)] rounded-[theme(--spacing-fixed-12)]");
 @source inline("rounded-[theme(--spacing-fixed-14)] rounded-[theme(--spacing-fixed-2)] rounded-[theme(--spacing-fixed-3)]");
 @source inline("rounded-[theme(--spacing-fixed-4)] rounded-[theme(--spacing-fixed-5)] rounded-[theme(--spacing-fixed-6)]");
 @source inline("rounded-[theme(--spacing-fixed-7)] rounded-[theme(--spacing-fixed-8)] rounded-[theme(--spacing-fixed-9)]");
@@ -2579,8 +2584,8 @@
 @source inline("text-cover-white text-fixed-xs-plus text-link-error text-timeline-dependency-conflict top-(--tape-y)");
 @source inline("top-[0] top-[50%] top-[calc(100%+theme(--spacing-fixed-4))] top-[calc(100%+theme(--spacing-fixed-6))]");
 @source inline("top-[calc(var(--expand-view-y,_0.5)_*_100%)] top-[var(--dot-y,_0)] top-[var(--frame-top,_0)]");
-@source inline("top-[var(--modal-heading-bottom,_theme(--spacing-fixed-0))] top-fixed-10 top-fixed-11 top-fixed-12");
-@source inline("top-fixed-23 top-fixed-35 top-fixed-4 top-fixed-40 top-fixed-48 top-fixed-5 top-fixed-6 top-fixed-8");
+@source inline("top-[var(--modal-heading-bottom,_theme(--spacing-fixed-0))] top-fixed-10 top-fixed-12 top-fixed-23");
+@source inline("top-fixed-35 top-fixed-4 top-fixed-40 top-fixed-48 top-fixed-5 top-fixed-6 top-fixed-8");
 @source inline("w-(--sidebar-list-icon-size) w-(--tape-w) w-[calc(var(--expand-view-w,_1)_*_100%)]");
 @source inline("w-[min(100%,theme(--spacing-fixed-438))] w-[min(theme(--spacing-fixed-280),100%)]");
 @source inline("w-[min(theme(--spacing-fixed-300),calc(100vw-theme(--spacing-fixed-32)))]");
