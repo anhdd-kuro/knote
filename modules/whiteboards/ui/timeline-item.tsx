@@ -241,7 +241,7 @@ const EDITOR_INPUT = "py-1.5 px-2 rounded-control border border-border bg-surfac
 const EDITOR_GRID = "display-grid grid-cols-[repeat(auto-fill,minmax(9.375rem,1fr))] gap-2.5 [align-items:end]";
 // A lane's or bar's icon buttons; a bar's colours, smaller than the style bar's.
 const ROW_BUTTON = "inline-flex items-center justify-center pointer-coarse:min-h-(--control-touch) pointer-coarse:min-w-(--control-touch) p-1.5 rounded-control text-muted-foreground hover-any:not-disabled:bg-hover hover-any:not-disabled:text-foreground";
-const SWATCH = "inline-flex size-4 wb-narrow:relative wb-narrow:size-7 wb-narrow:after:absolute wb-narrow:after:-inset-y-2 wb-narrow:after:-inset-x-1 wb-narrow:after:content-[''] text-muted-foreground hover-any:not-disabled:text-foreground";
+const SWATCH = "inline-flex size-4 wb-narrow:relative wb-narrow:size-7 wb-narrow:after:absolute wb-narrow:after:-inset-y-2 wb-narrow:after:-inset-x-1 text-muted-foreground hover-any:not-disabled:text-foreground";
 const ADD_BUTTON = "self-start inline-flex items-center gap-1";
 
 export function TimelineEditor({ id, onClose }: { id: string; onClose: () => void }) {
@@ -425,7 +425,7 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
               <div className="flex flex-col gap-1.5" role="list" aria-label={t("Balken", "Bars")}>
                 {data.bars.map((bar) => (
                   <div key={bar.id} role="listitem" className="display-grid grid-cols-[minmax(6.875rem,1fr)_minmax(5.625rem,0.7fr)_8.125rem_8.125rem_auto_auto] items-center gap-1.5 wb-narrow:flex wb-narrow:flex-wrap wb-narrow:[&>.fp-select]:basis-full pointer-coarse:[&>.fp-select]:min-h-(--control-touch) wb-narrow:pb-2 wb-narrow:border-b wb-narrow:border-b-border">
-                    <DraftInput className={`${EDITOR_INPUT} flex-1 wb-narrow:order-[-2] wb-narrow:basis-[calc(100%-var(--control-touch)-0.375rem)]`} aria-label={t("Titel des Balkens", "Bar title")} value={bar.title} onValue={(title) => setBar(bar, { title: title.slice(0, 200) })} />
+                    <DraftInput className={`${EDITOR_INPUT} flex-1 wb-narrow:-order-2 wb-narrow:basis-[calc(100%-var(--control-touch)-0.375rem)]`} aria-label={t("Titel des Balkens", "Bar title")} value={bar.title} onValue={(title) => setBar(bar, { title: title.slice(0, 200) })} />
                     <Select aria-label={t("Spur", "Lane")} value={bar.lane} onChange={(e) => setBar(bar, { lane: e.target.value })}>
                       {data.lanes.map((l) => (
                         <option key={l.id} value={l.id}>

@@ -126833,7 +126833,7 @@
     {
       "from": "app/mobile-ux.css",
       "names": [
-        ".page-nav:not(:has(> .page-select)) > button.tree-toggle"
+        "@media (pointer: coarse) › .page-nav:not(:has(> .page-select)) > button.tree-toggle"
       ],
       "to": [
         "app/globals.css"
