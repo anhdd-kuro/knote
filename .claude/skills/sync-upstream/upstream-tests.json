@@ -3184,8 +3184,8 @@
       "fork": "d405cc0bcefc686535e8aeb8948c3d5f154ca05b"
     },
     "tests/browser/ai-quota.spec.ts": {
-      "upstream": "7344213c017096cdeb5b05a9a4a84e35719d1fc6",
-      "fork": "7f53cbef9c0979f25eae2b072ab4d51292c7343e"
+      "upstream": "651e5d190fafaf1fed0c06c5688ed9c47c768aa3",
+      "fork": "9f265f0e566bd05b236199de2ef096a1cf011693"
     },
     "tests/browser/ai-results.spec.ts": {
       "upstream": "b9af78e77442fa2c795390eaadb97967295fc342",
@@ -3240,8 +3240,8 @@
       "fork": "d977a6c03ba87e66578e9dae6be1c98e49c55a0b"
     },
     "tests/browser/auth-screens.spec.ts": {
-      "upstream": "a43ad9ce0d90885db4d34b9cd3e0c26e2eb51c0e",
-      "fork": "3fa3ce9110d1f3390321c40fa2ac70859625107b"
+      "upstream": "43811731d76a3eda1f2427ac37e17e647de0ab00",
+      "fork": "7d93e2b1e2ce43849ce8e9aca4086bbd7d12b2a1"
     },
     "tests/browser/automations-placeholders.spec.ts": {
       "upstream": "6b5c6fdf4f575b8bf24ed77d385cd0c497f86d41",
@@ -12050,6 +12050,14 @@
     "tests/browser/page-order.spec.ts": {
       "upstream": "e38043adea7dadae34420602b2e1a210413124a9",
       "fork": "0ce41ea7ccf74e2d8b2ae7f9508717097f6b6d16"
+    },
+    "tests/server-errors-api.test.ts": {
+      "upstream": "babebe209d3f071b0bcfb8a73ad4a552fb3af16b",
+      "fork": "6e7a146dd68c4c5918a902f970a024d1e275e020"
+    },
+    "tests/file-button.test.ts": {
+      "upstream": "8c740fc57818a63b611b94ee63511475fd436731",
+      "fork": "b5a0436c7d56c865158b4c2b5380fb559163c3c2"
     }
   }
 }

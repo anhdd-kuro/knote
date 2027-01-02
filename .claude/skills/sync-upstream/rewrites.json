@@ -78558,7 +78558,7 @@
       "to": [
         "tests/browser/ai-quota.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Validate the bootstrap user ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Locate each K-Note price row by its numbered accessible group."
     },
     {
       "from": "tests/browser/auth-screens.spec.ts",
@@ -78566,7 +78566,7 @@
       "to": [
         "tests/browser/auth-screens.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Validate the token owner read from SQLite before preparing the authentication fixture. Require an action in the browser command helper."
     },
     {
       "from": "tests/browser/automations-placeholders.spec.ts",
@@ -125584,6 +125584,33 @@
         "modules/offline/offline-rescue-plan.ts"
       ],
       "note": "Use erstellt for offline pages and notebooks in the rescue archive instructions."
+    },
+    {
+      "from": "tests/file-button.test.ts",
+      "names": [],
+      "to": [
+        "tests/file-button.test.ts"
+      ],
+      "note": "Scan all module JSX for inaccessible upload controls."
+    },
+    {
+      "from": "modules/platform/error-details.ts",
+      "names": [
+        "errorGroups",
+        "upstreamRows"
+      ],
+      "to": [
+        "modules/platform/error-details.ts"
+      ],
+      "note": "Read monitoring summaries through typed queries and validate upstream details."
+    },
+    {
+      "from": "tests/server-errors-api.test.ts",
+      "names": [],
+      "to": [
+        "tests/server-errors-api.test.ts"
+      ],
+      "note": "Parse exported error names, messages and nullable upstream hosts after inspecting the entire response for leaks."
     }
   ]
 }

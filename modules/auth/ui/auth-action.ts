@@ -1,5 +1,5 @@
-import type { AuthenticationResponseJSON } from "@simplewebauthn/browser";
 import { z } from "zod/mini";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/browser";
 import { tr } from "@/modules/i18n/locale-tag";
 import { jsonPost, serverJson, unreachableText } from "@/modules/platform/server-fetch";
 import type { Translate } from "@/modules/shared/error-kinds";
@@ -30,10 +30,8 @@ export function authRefusal<Fields>(status: number, message?: string, fields?: F
   return redactSecrets(message) === message ? message : requestFailed();
 }
 
-type AuthBody = Record<string, unknown> | AuthenticationResponseJSON;
-
 // Keep request secrets out of refusals, including nested restore credentials.
-export async function authJson<T extends object>(t: Translate, url: string, body?: AuthBody, init?: RequestInit, secret?: string) {
+export async function authJson<T extends object>(t: Translate, url: string, body?: z.core.$loose["in"] | AuthenticationResponseJSON, init?: RequestInit, secret?: string) {
   try {
     return await serverJson<T>(t, url, { ...jsonPost(body), ...init });
   } catch (error) {

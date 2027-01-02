@@ -56,7 +56,7 @@ function resetToken() {
   const db = database();
   const token = randomBytes(24).toString("hex");
   try {
-    const { user_id } = db.prepare("SELECT user_id FROM auth_tokens WHERE id=?").get(sha(welcomeToken())) as { user_id: string };
+    const { user_id } = z.object({ user_id: z.string() }).parse(db.prepare("SELECT user_id FROM auth_tokens WHERE id=?").get(sha(welcomeToken())));
     db.prepare("INSERT INTO auth_tokens(id,user_id,kind,expires) VALUES(?,?,'reset',?)").run(sha(token), user_id, Date.now() + 600000);
   } finally {
     db.close();

@@ -90,7 +90,7 @@ test("prices: a removed model takes its prices along", async ({ page }, info) =>
   const prices = [1, 2, 3].map((n) => ({ model: `modell-${n}`, input: n, output: n * 10 }));
   await command({ action: "admin.ai", settings: { enabled: true, provider: { kind: "openai", baseUrl: "http://127.0.0.1:9/v1", model: "quota-model", embeddingModel: "" }, prices } });
   await page.goto("/#settings/instance/ai/quota-limits");
-  const rows = page.locator(".ai-price-row");
+  const rows = page.getByRole("group", { name: /^Preis \d+$/ });
   await expect(rows).toHaveCount(3, { timeout: 30_000 });
   await rows.first().getByRole("button", { name: "Entfernen" }).click();
   await expect(rows).toHaveCount(2);

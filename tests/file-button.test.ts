@@ -7,8 +7,8 @@ import { readFileSync, readdirSync } from "node:fs";
 
 test("no hidden file input inside a label", () => {
   const found: string[] = [];
-  for (const file of readdirSync("components", { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".tsx"))) {
-    const source = readFileSync(`components/${file}`, "utf8")
+  for (const file of readdirSync("modules", { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".tsx"))) {
+    const source = readFileSync(`modules/${file}`, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     for (const label of source.match(/<label\b[\s\S]*?<\/label>/g) ?? [])

@@ -14,8 +14,9 @@ import "@/modules/files/ui/media-reuse.css";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { ArrowsMerge, File as FileIcon, FilePdf, LockSimple, PencilSimple } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { LoadFailed } from "@/modules/ui/ui/load-state";
-import { Modal, api } from "@/modules/ui/ui/ui";
+import { useRetryBackOnline } from "@/modules/ui/ui/load-state";
+import { loadFailure } from "@/modules/ui/load-failure";
+import { Modal, api, deviceOffline } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { SmallPicture } from "./small-picture";
@@ -31,6 +32,18 @@ const size = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })} MB`;
 const day = (value: string) => displayDate(new Date(value.replace(" ", "T") + "Z"));
+
+function DuplicateError({ error, retry }: { error: Error; retry: () => void }) {
+  const t = useT();
+  const { headline, advice, again, offline } = loadFailure(error, deviceOffline(), t);
+  useRetryBackOnline(retry, error);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className="field-error">{offline ? [headline, advice].join(" ") : advice || headline}</p>
+      {again && <button type="button" className="button" onClick={retry}>{t("Erneut versuchen", "Try again")}</button>}
+    </div>
+  );
+}
 
 export function MediaDuplicates({
   workspaceId,
@@ -50,7 +63,7 @@ export function MediaDuplicates({
 }) {
   const t = useT();
   const [result, setResult] = useState<Result | null>(null);
-  const [failed, setFailed] = useState<unknown>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
   const [reload, setReload] = useState(0);
   const [keep, setKeep] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<DuplicateGroup | null>(null);
@@ -60,6 +73,7 @@ export function MediaDuplicates({
   useAbortableTask(load, {
     delay: 200,
     reload,
+    onStart: () => { setFailed(null); setResult(null); },
     onSuccess: (found) => { setFailed(null); setResult(found); },
     onError: (error) => { setResult(null); setFailed(error); },
   });
@@ -93,7 +107,7 @@ export function MediaDuplicates({
             ? t("Eine Seite, die du nicht lesen kannst, verwendet eine der Dateien.", "A page you can't read uses one of the files.")
             : t(`${unreadable} Seiten, die du nicht lesen kannst, verwenden die Dateien.`, `${unreadable} pages you can't read use the files.`);
 
-  if (failed !== null) return <LoadFailed error={failed} onRetry={() => setReload((n) => n + 1)} />;
+  if (failed !== null) return <DuplicateError error={failed} retry={() => setReload((n) => n + 1)} />;
   if (!result) return <p className="muted">{t("Duplikate werden gesucht …", "Looking for duplicates …")}</p>;
   if (!result.exact.length && !result.maybe.length)
     return (

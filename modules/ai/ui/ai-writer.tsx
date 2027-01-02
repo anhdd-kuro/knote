@@ -401,7 +401,7 @@ export function AiWriter({
     ? { left: place.left, top: place.top, bottom: place.bottom, maxHeight: place.maxHeight }
     : { visibility: "hidden" as const };
   const buttons = phase !== "choose" && (
-    <div className="no-select flex flex-wrap items-center gap-1.5">
+    <div className="ai-writer-buttons no-select flex flex-wrap items-center gap-1.5">
       {phase === "running" ? (
         <button type="button" className="button compact" onClick={() => controller.current?.abort()}>
           <Stop size={14} weight="fill" /> {t("Stopp", "Stop")}

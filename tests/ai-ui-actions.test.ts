@@ -146,7 +146,7 @@ test("summary stops before a stale fetch, streams the retry and reports clipboar
   const stream = new TransformStream();
   const writer = stream.writable.getWriter();
   replies.push(async () => new Response(stream.readable));
-  await click("Retry");
+  await click("Try again");
   await act(async () => writer.write(new TextEncoder().encode("Partial")));
   assert.match(text(), /Partial/);
   await click("Stop");
@@ -473,7 +473,7 @@ test("writer retries a failed transcript and never sends encrypted text to the s
   const request = { kind: "transcript" as const, from: 1, to: 1, text: "Voice note" };
   await render(h(AiWriter, { editor, pageId: "p", request, onClose() {} }));
   assert.match(text(), /That did not work/);
-  await click("Retry");
+  await click("Try again");
   assert.match(text(), /Summary/);
   assert.equal(calls[0].body, calls[1].body);
   await render(h(AiWriter, { key: "encrypted", editor, pageId: "locked", request: { ...request, text: "Private" }, encrypted: true, onClose() {} }));

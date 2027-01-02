@@ -570,7 +570,7 @@ export async function errorDetails(now = Date.now(), range: ErrorRange = "24h", 
   const [counted] = await orm.select({ n: count() }).from(groupsT).where(kept);
   const total = Number(counted?.n || 0);
   const build = buildInfo();
-  return { range, since, step, total, groups, keep: { ...ERROR_DETAILS_KEEP }, build: { version: build.version, commit: build.commit }, digest: null as { enabled: boolean } | null };
+  return { range, since, step, total, groups, keep: { ...ERROR_DETAILS_KEEP }, build: { version: build.version, commit: build.commit }, digest: null };
 }
 // The 5-minute counts as far as they reach back, the hourly ones beyond.
 const stepFor = (windowMs: number) => (windowMs <= ERROR_DETAILS_KEEP.fineHours * HOUR ? FIVE : HOUR);

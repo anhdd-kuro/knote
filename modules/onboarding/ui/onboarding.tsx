@@ -349,7 +349,7 @@ export function Onboarding<RefreshResult>({
         e.preventDefault();
         // The setup alone has no heading of its own: the dialog, which its
         // title names, takes the focus instead of the X.
-        (setupOnly ? (e.target as HTMLElement) : heading.current)?.focus({ preventScroll: true });
+        (setupOnly && e.target instanceof HTMLElement ? e.target : heading.current)?.focus({ preventScroll: true });
       }}
     >
       {!setupOnly && <ol className="onboarding-steps flex gap-fixed-6 m-[0_0_theme(--spacing-fixed-18)] p-[0] [list-style:none]" aria-label={t("Schritte", "Steps")}>

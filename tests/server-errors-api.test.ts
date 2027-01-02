@@ -1,6 +1,7 @@
 // GET /api/server-errors (modules/platform/server-errors.ts): the collected server errors
 // for an outside monitoring tool – who gets them, the hours, and that
 // nothing about persons or workspaces leaves the instance.
+import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -102,7 +103,10 @@ test("nothing about persons or workspaces, no request ids, roles or private host
   const r = await ask();
   const text = await r.text();
   for (const leak of ["anna", "berg", "kanzlei", "kündigung", "vertraege", "marketing", "550e8400", "5550199", "reqAbcd1234", "admin", "occurrences"]) assert.ok(!text.toLowerCase().includes(leak.toLowerCase()), `${leak} in ${text}`);
-  const body = JSON.parse(text) as Awaited<ReturnType<typeof serverErrors>>;
+  const body = z.object({
+    errors: z.array(z.object({ name: z.string(), message: z.string() })),
+    upstream: z.array(z.object({ host: z.string().nullable() })),
+  }).parse(JSON.parse(text));
   assert.equal(body.errors.length, errors.length);
   assert.ok(body.errors.some((e) => e.message === "getaddrinfo ENOTFOUND [host]"));
   assert.ok(body.errors.some((e) => e.name === "SyntaxError" && /is not valid JSON|in JSON at position N/.test(e.message)));

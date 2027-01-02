@@ -104,7 +104,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           )}
           <details>
-            <summary className="cursor-pointer">GitHub</summary>
+            <summary className="fold-summary cursor-pointer">GitHub</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Repository → Settings → Webhooks → Add webhook: Adresse und Secret einfügen, Content type „application/json“, Ereignisse „Pushes“ und „Pull requests“.",
@@ -113,7 +113,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           </details>
           <details>
-            <summary className="cursor-pointer">GitLab</summary>
+            <summary className="fold-summary cursor-pointer">GitLab</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Projekt → Settings → Webhooks: Adresse, Secret token, Trigger „Push events“ und „Merge request events“.",
@@ -122,7 +122,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           </details>
           <details>
-            <summary className="cursor-pointer">Gitea / Forgejo</summary>
+            <summary className="fold-summary cursor-pointer">Gitea / Forgejo</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Repository → Einstellungen → Webhooks → Gitea: Adresse, Secret, Content type JSON, Ereignisse „Push“ und „Pull Request“.",
