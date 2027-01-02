@@ -26,7 +26,7 @@ export function ChecklistInput({
   disabled?: boolean;
   autoFocus?: boolean;
   dropOnEscape: boolean;
-  onChange: (items: ChecklistItem[]) => void | Promise<CommandAnswer>;
+  onChange: (items: ChecklistItem[], from?: { value: unknown }) => void | Promise<CommandAnswer>;
   // Text not saved yet: what it was typed on (null: taken back).
   onTyping: (from: { value: unknown } | null) => void;
 }) {
@@ -63,7 +63,7 @@ export function ChecklistInput({
       list.current.change(next)?.catch(reportError);
     }
   }, []);
-  const save = (next: ChecklistItem[], addField?: HTMLInputElement) => {
+  const save = (next: ChecklistItem[], addField?: HTMLInputElement, from?: { value: unknown }) => {
     const before = list.current.items;
     const text = addField?.value;
     typed.current = null;
@@ -76,7 +76,7 @@ export function ChecklistInput({
         if (list.current.items === next) list.current.items = before;
       } else if (addField && addField.value === text) addField.value = "";
     };
-    const result = list.current.change(next);
+    const result = list.current.change(next, from);
     if (!result) return finish(undefined);
     if (addField) addField.readOnly = true;
     result.then(finish).catch((error) => {
@@ -93,7 +93,12 @@ export function ChecklistInput({
     if (!item) return;
     setIdentity((current) => ({ ...current, keys: current.keys.filter((_, i) => i !== index) }));
     save(withItemRemoved(list.current.items, index));
-    showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), () => save([...list.current.items.slice(0, index), item, ...list.current.items.slice(index)]));
+    showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), () => {
+      // The toast outlives this editor. A reopened cell may already hold a
+      // newer list, so submit the list we actually based this undo on.
+      const value = list.current.items;
+      save([...value.slice(0, index), item, ...value.slice(index)], undefined, { value });
+    });
   };
   // The ✕ that had the focus is gone: on to the next one, or the last, or the
   // field below.

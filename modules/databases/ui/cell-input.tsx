@@ -132,8 +132,8 @@ export function CellInput({ keepRequired, ...props }: Omit<ComponentProps<typeof
   if (refused && !Object.is(refused.value, value)) setRefused(null);
   // The pickers interpret false as a failed save. Report thrown errors here
   // too, since the editor may already have closed when the request fails.
-  const change: typeof onChange = (next) => {
-    const from = started.current;
+  const change: typeof onChange = (next, base) => {
+    const from = base ?? started.current;
     typing(null);
     if (keep && isEmptyValue(next, field.type)) {
       setRefused({ value });
@@ -249,7 +249,7 @@ function CellInputBody({
   dateGrid?: boolean;
   related: Record<string, RelationRow[]>;
   disabled?: boolean;
-  onChange: (v: Row["cells"][string]) => void | Promise<CommandAnswer>;
+  onChange: (v: Row["cells"][string], from?: { value: unknown }) => void | Promise<CommandAnswer>;
   onTyping: (from: { value: unknown } | null) => void;
 }) {
   const t = useT();
@@ -1195,7 +1195,7 @@ function FilesInput({
       {disabled && unattached?.blocked && !overLimit && missing.length > 0 && <p className="error" role="alert">{saveError}</p>}
       {!disabled && !busy && !overLimit && missing.length > 0 && (
         <button type="button" className="button compact" onClick={() => attach(missing)}>
-          {t("Erneut versuchen", "Retry")}
+          {t("Erneut versuchen", "Try again")}
         </button>
       )}
     </div>
