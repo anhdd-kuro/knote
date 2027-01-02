@@ -107,6 +107,69 @@ function readyDeck(): Ready {
   };
 }
 
+for (const [operation, outcome] of [
+  ["rating", "saved"],
+  ["rating", "failed"],
+  ["suspension", "saved"],
+  ["suspension", "failed"],
+  ["suspension", "unchanged"],
+] as const) {
+  test(`Undo pressed while saving a study ${operation} only targets that save (${outcome})`, async (t) => {
+    const { root, click } = mount(t);
+    const deck = readyDeck();
+    const pending = Promise.withResolvers<{ deck: null; id: string | null }>();
+    const undone: string[] = [];
+    let saving = false;
+    const backend: FocusBackend = {
+      load: async () => saving ? { ...deck, cards: [] } : deck,
+      rate: async ({ card }) => {
+        if (card.rowId === "one") return { deck: null };
+        saving = true;
+        return pending.promise;
+      },
+      undo: async ({ card }) => {
+        undone.push(card.rowId);
+        return { deck: null };
+      },
+      actions: {
+        offline: () => false,
+        run: async () => {
+          saving = true;
+          return pending.promise;
+        },
+        undo: async (id) => {
+          undone.push(id);
+          return { deck: null };
+        },
+      },
+    };
+    const key = (key: string) => act(async () => {
+      win.dispatchEvent(new win.KeyboardEvent("keydown", { key }));
+    });
+    await act(async () => root.render(h(FocusSession, { backend, pageId: deck.pageId, title: deck.title, onClose: () => {} })));
+    await click(".study-reveal");
+    await click(".rating-3");
+    assert.equal(document.querySelector(".study-front")?.textContent, "two");
+    if (operation === "rating") {
+      await click(".study-reveal");
+      await click(".rating-3");
+    } else await key("@");
+    assert.equal(saving, true);
+    await key("z");
+    assert.deepEqual(undone, []);
+    await act(async () => {
+      if (outcome === "failed") pending.reject(new Error("Save failed"));
+      else pending.resolve({ deck: null, id: outcome === "unchanged" ? null : "suspend-two" });
+    });
+    const expected = outcome === "saved" ? [operation === "rating" ? "two" : "suspend-two"] : [];
+    assert.deepEqual(undone, expected);
+    assert.equal(document.querySelector(".study-front")?.textContent, "two");
+    await key("z");
+    assert.deepEqual(undone, [...expected, "one"]);
+    assert.equal(document.querySelector(".study-front")?.textContent, "one");
+  });
+}
+
 test("a stale study overview cannot replace a filtered deck, and only confirmed discards reset preferences", async (t) => {
   const { root, click } = mount(t);
   notifyManager.setScheduler(queueMicrotask);

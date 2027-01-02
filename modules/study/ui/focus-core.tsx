@@ -456,9 +456,10 @@ export function FocusSession({
       } catch (e) {
         undoSoon.current = false;
         setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        busy.current = false;
         if (undoSoon.current) setUndoTurn((n) => n + 1);
       }
-      busy.current = false;
     }, [backend, shown, deck, queue, show, load, t]);
   // A card action (#811) on the card shown: logged for undo like a rating;
   // a card that leaves the session makes way for the next one.
@@ -491,7 +492,10 @@ export function FocusSession({
           } satisfies Record<CardOp, string>;
           setAnnounce(said[request.op]);
           const { id } = answer;
-          if (!id) return;
+          if (!id) {
+            undoSoon.current = false;
+            return;
+          }
           const entry: FocusDone = { reviewId: id, card: shown.card, rating: 3, wasNew: false, durationMs: 0, action: { id, op: request.op } };
           setHistory((h) => [...h, entry].slice(-UNDO_DEPTH));
           if (request.op === "flag") {
@@ -505,6 +509,7 @@ export function FocusSession({
             } else await load();
           }
         } catch (e) {
+          undoSoon.current = false;
           setError(e instanceof Error ? e.message : String(e));
         }
       };
@@ -564,7 +569,7 @@ export function FocusSession({
     busy.current = false;
   }, [backend, history, shown, phase, show, t]);
   const finishUndo = useEffectEvent(() => {
-    undo().catch(reportError);
+    undo().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   });
   useLayoutSync(() => {
     if (undoTurn && undoSoon.current && !busy.current) finishUndo();
