@@ -123084,13 +123084,14 @@
     },
     {
       "from": "app/notebook-panels.css",
-      "names": [
-        ".ink-toolbar .ink-panel .ink-swatch"
-      ],
+      "names": [],
       "to": [
         "app/notebook-panels.css"
       ],
-      "note": "Keep K-Note panel tokens and compact controls shared by the toolbar and the phone sheet."
+      "note": "Keep K-Note panel tokens and compact controls shared by the toolbar and the phone sheet.",
+      "selectors": [
+        ".ink-toolbar .ink-panel .ink-swatch"
+      ]
     },
     {
       "from": "app/notebook-text-style.css",
@@ -126668,15 +126669,15 @@
     },
     {
       "from": "app/consent-embed.css",
-      "names": [
-        ".nextcloud-embed-close",
-        ".nextcloud-embed-live .pdf-inline-head",
-        "@media (pointer: coarse) › .nextcloud-embed-live .pdf-inline-head"
-      ],
+      "names": [],
       "to": [
         "app/consent-embed.css"
       ],
-      "note": "Align the Nextcloud close and inline PDF controls by their centers. Both have 44px touch targets on coarse pointers, including hybrid devices."
+      "note": "Align the Nextcloud close and inline PDF controls by their centers. Both have 44px touch targets on coarse pointers, including hybrid devices.",
+      "selectors": [
+        ".nextcloud-embed-close",
+        ".nextcloud-embed-live .pdf-inline-head"
+      ]
     },
     {
       "from": "modules/api/record-button-server.ts",
@@ -126755,7 +126756,8 @@
     },
     {
       "names": [
-        "BAR_BUTTON"
+        "BAR_BUTTON",
+        "PdfViewerDialog"
       ],
       "to": [
         "modules/pdf/ui/pdf-viewer-dialog.tsx"
@@ -126764,15 +126766,15 @@
       "from": "modules/pdf/ui/pdf-viewer-dialog.tsx"
     },
     {
-      "from": "modules/documents/page-properties-server.ts",
+      "from": "app/mobile-ux.css",
       "names": [
-        "gitRelationEntries",
-        "relationNames"
+        "@media (pointer: coarse) › .page-nav:not(:has(> .page-select)) > button.tree-toggle::after"
       ],
       "to": [
-        "modules/documents/page-properties-server.ts"
+        "app/globals.css",
+        "app/mobile-ux.css"
       ],
-      "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
+      "note": "Show icons alongside touch fold arrows. Extend the hit area through the icon and half the fork’s gap, excluding childless pages and selection mode."
     },
     {
       "from": "modules/ui/keyboard-hints.ts",
@@ -126805,27 +126807,6 @@
       "note": "Use the subscribed map for frame titles so memoization follows shortcut changes."
     },
     {
-      "from": "app/mobile-ux.css",
-      "names": [
-        "@media (pointer: coarse) › .page-nav:not(:has(> .page-select)) > button.tree-toggle::after"
-      ],
-      "to": [
-        "app/globals.css",
-        "app/mobile-ux.css"
-      ],
-      "note": "Show icons alongside touch fold arrows. Extend the hit area through the icon and half the fork’s gap, excluding childless pages and selection mode."
-    },
-    {
-      "from": "app/mobile-ux.css",
-      "names": [
-        ".page-nav:not(:has(> .page-select)) > button.tree-toggle"
-      ],
-      "to": [
-        "app/globals.css"
-      ],
-      "note": "The shared tree toggle is already positioned in the sidebar. Extend its touch area only over a non-empty branch icon."
-    },
-    {
       "from": "modules/whiteboards/ui/timeline-item.tsx",
       "names": [
         "EDITOR_INPUT",
@@ -126837,6 +126818,27 @@
         "modules/whiteboards/ui/timeline-item.tsx"
       ],
       "note": "Fit bar titles and deletion controls on a single line in narrow editors, group dates and enlarge touch targets."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "gitRelationEntries",
+        "relationNames"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Git relation edits resolve retained titles against the linked IDs and send only new names through the database lookup. Preserve ambiguous renamed links, including newly duplicated titles, without assuming the stored IDs still follow export order. Keep hidden links through ordinary relation validation."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        ".page-nav:not(:has(> .page-select)) > button.tree-toggle"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "The shared tree toggle is already positioned in the sidebar. Extend its touch area only over a non-empty branch icon."
     }
   ]
 }
