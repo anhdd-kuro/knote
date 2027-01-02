@@ -79,3 +79,26 @@ test("removing a fully visible relation key in Git clears its value", async () =
   assert.equal(await syncMetaFromFrontmatter(editor, page, {}), true);
   assert.equal(await pageValue(page.id, customer), null);
 });
+
+test("a Git body edit preserves a renamed relation even if another record took its old name", async () => {
+  const rowId = await record("Old name");
+  const page = await linkedPage([rowId]);
+  const base = await exported(page);
+  await act({ action: "row.update", pageId: customers, rowId, version: 1, cells: { title: "New name" } });
+  await record("Old name");
+  assert.equal(await syncMetaFromFrontmatter(editor, page, { ...base }, base), false);
+  assert.deepEqual(await pageValue(page.id, customer), [rowId]);
+  assert.equal(await syncMetaFromFrontmatter(editor, page, {}, base), true);
+  assert.equal(await pageValue(page.id, customer), null);
+});
+
+test("a link omitted in both Git revisions survives a restore before import", async () => {
+  const rowId = await record("Restored before sync");
+  const page = await linkedPage([rowId]);
+  await act({ action: "row.delete", pageId: customers, rowId });
+  const base = await exported(page);
+  assert.deepEqual(base, {});
+  await act({ action: "row.trash.restore", trashId: rowId });
+  assert.equal(await syncMetaFromFrontmatter(editor, page, {}, base), false);
+  assert.deepEqual(await pageValue(page.id, customer), [rowId]);
+});

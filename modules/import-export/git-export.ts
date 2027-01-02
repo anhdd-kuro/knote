@@ -123,7 +123,7 @@ export function exportedLink(href: string, file: string, folders: Map<string, st
   return `/#page=${pageId}${block ? `&block=${block}` : ""}`;
 }
 const SUBPAGES = new RegExp(`\\n+## (?:${SUBPAGE_WORDS.join("|")})\\n[\\s\\S]*$`);
-async function updateDocument(user: Identity, pageId: string, markdown: string, link: (href: string) => string | null = (href) => (/^(https?:|mailto:|\/#page=)/i.test(href) ? href : null)) {
+async function updateDocument(user: Identity, pageId: string, markdown: string, previous: string, link: (href: string) => string | null = (href) => (/^(https?:|mailto:|\/#page=)/i.test(href) ? href : null)) {
   const page = await requirePage(user, pageId, true);
   if (page.kind !== "document" || page.locked) return false;
   // Journal days behind a PIN stay untouched.
@@ -135,7 +135,7 @@ async function updateDocument(user: Identity, pageId: string, markdown: string, 
   const thePage = eq(pagesTable.id, page.id);
   if (aliasesChanged) await orm.update(pagesTable).set({ aliases: storedAliases(aliases) }).where(thePage);
   // So do tags and property values (#70) and numbered captions (#84).
-  let metaChanged = await syncMetaFromFrontmatter(user, page, data);
+  let metaChanged = await syncMetaFromFrontmatter(user, page, data, splitFrontmatter(previous).data);
   const numbered = numberedInFrontmatter(data) ? 1 : 0;
   if (numbered !== (page.caption_numbers || 0)) {
     await orm.update(pagesTable).set({ caption_numbers: numbered }).where(thePage);
@@ -229,7 +229,10 @@ async function importChanges(user: Identity, folders: Map<string, string>, from:
       }
       const page =
         inside === "index.md" ? rootId : /^pages\/[^/]*-([0-9a-f-]{36})\.md$/.exec(inside)?.[1] || await journalDayOf(rootId, inside, text);
-      if (page && await transaction(async () => await updateDocument(user, page, text, (href) => exportedLink(href, path, folders)), user)) imported++;
+      if (!page) continue;
+      const { blob } = await git.readBlob({ fs, dir: dir(), oid: from, filepath: path });
+      const previous = Buffer.from(blob).toString("utf8");
+      if (await transaction(async () => await updateDocument(user, page, text, previous, (href) => exportedLink(href, path, folders)), user)) imported++;
     } catch (error) {
       console.error("Git import skipped", path, gitErrorMessage(error));
     }

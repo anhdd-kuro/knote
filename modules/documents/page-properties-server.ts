@@ -1196,7 +1196,7 @@ export async function memberByName(workspaceId: string) {
 
 // Git export: a file changed in the repository brings its tags and values
 // back – they replace the page's (as its aliases do). True when they changed.
-export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>): Promise<boolean> {
+export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>, base?: Record<string, JsonValue | undefined>): Promise<boolean> {
   if (await isEncryptedPage(page)) return false;
   const before = JSON.stringify(await portableMeta(page.id) ?? {});
   const { values } = await pageMeta(page.id);
@@ -1206,17 +1206,28 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
   // discard even previously linked records while they are in the trash.
   const incoming = new Map(meta.properties?.filter((p) => p.type === "relation").map((p) => [p.name, p.value]));
   const defs = (await contextProperties(page.workspace_id, page.space_id)).filter((d) => d.type === "relation" && (incoming.has(d.name) || !isEmptyValue(values[d.id])));
-  const omitted = defs.filter((d) => !incoming.has(d.name));
+  // Titles and visibility may have changed since export. A text-only edit
+  // must keep the linked ids, including a key absent from both revisions.
+  const edited = new Set<string>();
+  if (base) {
+    for (const key of new Set([...Object.keys(base), ...Object.keys(data)])) {
+      if (JSON.stringify(base[key]) !== JSON.stringify(data[key]) && !NOT_PROPERTIES.has(foldName(key)))
+        edited.add(foldName(key.replace(/ \([0-9a-f-]{36}\)$/i, "")));
+    }
+  }
+  const keep = defs.filter((d) => base && !edited.has(foldName(d.name))).map((d) => d.id);
+  const omitted = defs.filter((d) => !keep.includes(d.id) && !incoming.has(d.name));
   const shown = await pageLinks(user, page.workspace_id, omitted, [{ id: page.id, values }]);
   const relations = new Map<string, string[]>();
   for (const def of defs) {
+    if (keep.includes(def.id)) continue;
     const previous = values[def.id];
     const ids = incoming.get(def.name) ?? linkedIds(previous).filter((id) => shown?.title(def, id) === undefined);
     const value = await parseRelation(def, ids, page.workspace_id, { user, previous });
     if (value) relations.set(def.id, value);
   }
   await orm.delete(tl).where(eq(tl.page_id, page.id));
-  await orm.delete(pv).where(eq(pv.page_id, page.id));
+  await orm.delete(pv).where(and(eq(pv.page_id, page.id), notInArray(pv.property_id, keep)));
   await applyPortableMeta(user, page, { ...meta, properties: meta.properties?.filter((p) => p.type !== "relation") });
   for (const [id, value] of relations) await setPageValue(page.id, id, value);
   const changed = before !== JSON.stringify(await portableMeta(page.id) ?? {});
