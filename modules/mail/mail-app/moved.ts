@@ -1,9 +1,10 @@
 // Where moved mails are now, for "Rückgängig" (modules/mail/ui/undo-move.ts).
 import type { ResponseCode } from "@/modules/mail/imap-parser";
 
+// `count` includes messages without a Message-ID, even without UIDPLUS.
 // `uids`: in `folder`, as the server's COPYUID named them (UIDPLUS); none
 // when it did not, then their Message-IDs find them.
-export type MovedMail = { account: string; from: string; folder: string; uids: number[]; uidValidity: number | null; messageIds: string[] };
+export type MovedMail = { account: string; from: string; folder: string; count: number; uids: number[]; uidValidity: number | null; messageIds: string[] };
 
 // COPYUID <uidvalidity> <from set> <to set>
 export function copiedTo(code: ResponseCode | null): Pick<MovedMail, "uids" | "uidValidity"> {

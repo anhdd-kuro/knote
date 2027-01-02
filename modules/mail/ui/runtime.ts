@@ -1642,7 +1642,7 @@ export class MailRuntime {
       await this.exclusive(account, async (client) => {
         await this.ensureSelected(client, account, folder);
         const code = await client.move(uidSet(uids), target);
-        moved = { account, from: folder, folder: target, ...copiedTo(code), messageIds: [...new Set(removed.map((e) => e.messageId?.trim()).filter((x): x is string => !!x))] };
+        moved = { account, from: folder, folder: target, count: new Set(uids).size, ...copiedTo(code), messageIds: [...new Set(removed.map((e) => e.messageId?.trim()).filter((x): x is string => !!x))] };
       });
       const cache = await this.cacheFor(account);
       await cache.removeMessages(folder, uids);
@@ -1665,10 +1665,10 @@ export class MailRuntime {
   }
 
   // "Rückgängig" after a move: back into the folder they came from. By the
-  // UIDs the server named, else found by their Message-ID. False when they
-  // are not there any more.
-  async moveBack({ account, from, folder, uids, uidValidity, messageIds }: MovedMail): Promise<boolean> {
-    const found = await this.exclusive(
+  // UIDs the server named, else found by their Message-ID. Restore those
+  // still there and report an incomplete undo if any were missing.
+  async moveBack({ account, from, folder, count, uids, uidValidity, messageIds }: MovedMail): Promise<boolean> {
+    const { found, restored } = await this.exclusive(
       account,
       async (client) => {
         await this.ensureSelected(client, account, folder);
@@ -1676,10 +1676,11 @@ export class MailRuntime {
         if (!at.length) {
           const hits: number[] = [];
           for (const id of messageIds) hits.push(...(await client.search({ header: { name: "Message-ID", value: id } })).slice(-1));
-          at = hits;
+          at = [...new Set(hits)];
         }
-        if (at.length) await client.move(uidSet(at), from);
-        return at;
+        // A second client may remove a message between SEARCH and MOVE.
+        const code = at.length ? await client.move(uidSet(at), from) : null;
+        return { found: at, restored: copiedTo(code).uids };
       },
       { priority: true },
     );
@@ -1688,7 +1689,7 @@ export class MailRuntime {
     this.reloadList(account, folder);
     this.reloadList(account, from);
     this.set({ movedBack: this.snapshot.movedBack + 1 });
-    return true;
+    return found.length === count && (!restored.length || restored.length === count);
   }
 
   // Whether deleting there is for good: in the trash, or without one. The
