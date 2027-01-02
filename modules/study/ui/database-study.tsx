@@ -29,10 +29,11 @@ import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { Brain, CalendarCheck, ChartBar, ChatCircleText, Cards, CaretDown, Rows, DownloadSimple, GearSix, Lightning, ListBullets, Play, SlidersHorizontal, Sparkle, UploadSimple } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { DraftConflict, useStoredDraft } from "@/modules/ui/ui/settings-draft";
-import { Modal, api, needsConnection } from "@/modules/ui/ui/ui";
+import { Modal, api, needsConnection, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsRow, SettingsSection, SettingsToggle, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
 import { useAiAvailability } from "@/modules/ui/ui/ai-context";
@@ -391,7 +392,8 @@ export default function DatabaseStudy<Result>({
               await setOverview(await api<StudyOverview>("/api/command", { action: "study.prefs", pageId: page.id, zone: localZone(), ...b }));
               setPrefs(null);
             } catch (e) {
-              setError(e instanceof Error ? e.message : String(e));
+              // In the dialog, which stays open with what was entered.
+              reportError(e);
             }
           }}
           onOptimize={() => {
@@ -515,10 +517,6 @@ function StudySetup({ onClose, database, rows, onSave }: { onClose: () => void; 
       return null;
     }
   })();
-  const number = (value: string, min: number, max: number, fallback: number) => {
-    const n = Math.round(Number(value));
-    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
-  };
 
   // A property for a side of the card, or none.
   const optionalField = (key: "hint" | "extra" | "choices" | "tags" | "subdeck", label: string, none: string, types?: string[]) => (
@@ -700,37 +698,13 @@ function StudySetup({ onClose, database, rows, onSave }: { onClose: () => void; 
         >
           <SettingsGroup>
             <SettingsRow label={t("Neue Karten pro Tag", "New cards per day")} htmlFor={`${formId}-new`} inline>
-              <input
-                id={`${formId}-new`}
-                className={NUMBER}
-                type="number"
-                min={0}
-                max={9999}
-                value={draft.newPerDay}
-                onChange={(e) => setDraft({ ...draft, newPerDay: number(e.target.value, 0, 9999, 20) })}
-              />
+              <NumberInput id={`${formId}-new`} className={NUMBER} min={0} max={9999} value={draft.newPerDay} live onValue={(newPerDay) => setDraft({ ...draft, newPerDay })} />
             </SettingsRow>
             <SettingsRow label={t("Wiederholungen pro Tag", "Reviews per day")} htmlFor={`${formId}-reviews`} inline>
-              <input
-                id={`${formId}-reviews`}
-                className={NUMBER}
-                type="number"
-                min={0}
-                max={99999}
-                value={draft.reviewsPerDay}
-                onChange={(e) => setDraft({ ...draft, reviewsPerDay: number(e.target.value, 0, 99999, 200) })}
-              />
+              <NumberInput id={`${formId}-reviews`} className={NUMBER} min={0} max={99999} value={draft.reviewsPerDay} live onValue={(reviewsPerDay) => setDraft({ ...draft, reviewsPerDay })} />
             </SettingsRow>
             <SettingsRow label={t("Behaltensrate (%)", "Retention (%)")} htmlFor={`${formId}-retention`} inline>
-              <input
-                id={`${formId}-retention`}
-                className={NUMBER}
-                type="number"
-                min={70}
-                max={99}
-                value={Math.round(draft.retention * 100)}
-                onChange={(e) => setDraft({ ...draft, retention: number(e.target.value, 70, 99, 90) / 100 })}
-              />
+              <NumberInput id={`${formId}-retention`} className={NUMBER} min={70} max={99} value={Math.round(draft.retention * 100)} live onValue={(percent) => setDraft({ ...draft, retention: percent / 100 })} />
             </SettingsRow>
           </SettingsGroup>
         </SettingsSection>
@@ -877,7 +851,8 @@ function StudyPrefs({
   // Own deck options (#811): a missing key keeps the deck's.
   const [options, setOptions] = useState<Partial<DeckOptions>>(own.options ?? {}),
     [optionsValid, setOptionsValid] = useState(true),
-    [reset, setReset] = useState(0);
+    [reset, setReset] = useState(0),
+    [saving, setSaving] = useState(false);
   const unsaved = useChanged({ ...draft, options });
   const parsed = (value: string, min: number, max: number) => {
     if (!value.trim()) return null;
@@ -889,14 +864,15 @@ function StudyPrefs({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!optionsValid) return;
+          if (!optionsValid || saving) return;
           const retention = parsed(draft.retention, 70, 99);
-          return onSave({
+          setSaving(true);
+          onSave({
             newPerDay: parsed(draft.newPerDay, 0, 9999),
             reviewsPerDay: parsed(draft.reviewsPerDay, 0, 99999),
             retention: retention === null ? null : retention / 100,
             options: Object.fromEntries(DECK_OPTION_KEYS.map((key) => [key, options[key] ?? null])),
-          });
+          }).catch(reportError).finally(() => setSaving(false));
         }}
       >
         <p className="muted">{t("Nur für dich. Leer lassen übernimmt die Vorgabe des Stapels.", "Only for you. Leave empty to use the deck's default.")}</p>
@@ -967,8 +943,8 @@ function StudyPrefs({
           >
             {t("Vorgaben des Stapels", "Deck defaults")}
           </button>
-          <button className="button primary" disabled={!optionsValid}>
-            {t("Speichern", "Save")}
+          <button className="button primary" disabled={!optionsValid || saving}>
+            {saving ? t("Wird gespeichert …", "Saving …") : t("Speichern", "Save")}
           </button>
         </div>
       </form>

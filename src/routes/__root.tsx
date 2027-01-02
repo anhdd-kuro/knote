@@ -88,6 +88,10 @@ import "@/app/confirm-button.css"
 import "@/app/public-site.css"
 import "@/app/moving-date.css"
 import "@/modules/databases/ui/record-template-menu.css"
+import "@/modules/ui/ui/forced-colors.css"
+import { PublicBrandName } from "@/modules/publishing/ui/public-brand"
+import { EARLY_ADDRESS_SCRIPT } from "@/modules/shared/early-address"
+import { KeepFocus } from "@/modules/ui/ui/keep-focus"
 import { translate } from "@/modules/i18n/i18n"
 import { LocaleProvider } from "@/modules/i18n/ui/i18n"
 import { PdfViewerHost } from "@/modules/pdf/ui/pdf-viewer"
@@ -128,10 +132,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   staleTime: Infinity,
   head: ({ loaderData: data, matches }) => {
     const missing = matches.some((match) => match.status === "notFound" || match._notFound)
+    const t = translate(data?.locale ?? "en")
+    const missingTitle = matches.some((match) => match.routeId.startsWith("/book/"))
+      ? t("Hier lässt sich gerade nichts buchen", "Nothing can be booked here right now")
+      : matches.some((match) => match.routeId.startsWith("/collect/"))
+        ? t("Hier kannst du gerade nichts schicken", "You can't send anything here right now")
+        : t("Seite nicht gefunden", "Page not found")
     return {
       meta: [
         { charSet: "utf-8" },
-        { title: missing ? translate(data?.locale ?? "en")("Seite nicht gefunden · K-Note", "Page not found · K-Note") : data?.title },
+        { title: missing ? `${missingTitle} · ${data?.clientBrand?.appName || DEFAULT_CLIENT_BRAND.appName}` : data?.title },
         { name: "robots", content: missing ? "noindex" : "noindex, nofollow" },
         { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
 
@@ -192,11 +202,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function NotFound() {
   const data = Route.useLoaderData()
   const user = data?.signedIn
+  const brand = data?.clientBrand ?? DEFAULT_CLIENT_BRAND
   const t = translate(data?.locale ?? "en")
   return (
     <main className="not-found">
       <a className="not-found-brand inline-flex items-center gap-fixed-8 self-start [font-weight:650] [text-decoration:none]" href="/">
-        <BrandMark size={22} /> K-Note
+        {!brand.logo && <BrandMark size={22} />} <PublicBrandName brand={{ logo: brand.logo, name: brand.name || brand.appName }} />
       </a>
       <section className="not-found-body w-[min(theme(--spacing-fixed-560),_100%)] m-auto pt-fixed-40" aria-labelledby="not-found-title">
         <p
@@ -285,6 +296,7 @@ function Document({ children }: { children: React.ReactNode }) {
               #settings/…): a placeholder instead of the server's start page
               until the app shows that place (modules/app-shell/route-pending.ts). */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ROUTE_PENDING_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_ADDRESS_SCRIPT }} />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: UUID_POLYFILL_SCRIPT }} />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ZOD_CONFIG_SCRIPT }} />
         {/* The Android app's own bars instead of the page's safe areas
@@ -324,6 +336,7 @@ function Document({ children }: { children: React.ReactNode }) {
           <TouchFeedback />
           {/* Enter while an input method composes is no Enter (#1919). */}
           <ComposingEnter />
+          <KeepFocus />
           {children}
           <PdfViewerHost />
           {/* Images of a Files property (#928). */}

@@ -165,7 +165,7 @@ const decodeGap = (gap: string) => gap.slice(2).replace(/_([0-9a-f]+)_/g, (_, he
 function unresolvedGaps(list: Unresolved[], mapped: Record<string, string>, t: (de: string, en: string) => string): AssistantGap[] {
   const out: AssistantGap[] = [];
   for (const u of list) {
-    const name = u.title ? `„${u.title}“` : t("(ohne Titel)", "(untitled)");
+    const name = u.title ? t(`„${u.title}“`, `“${u.title}”`) : t("(ohne Titel)", "(untitled)");
     if (u.kind === "database") out.push({ id: encodeGap(u.id), kind: "database", label: t(`Datenbank ${name}`, `Database ${name}`), optional: true });
     else if (u.kind === "page") out.push({ id: encodeGap(u.id), kind: "page", label: t(`Seite ${name}`, `Page ${name}`), optional: true });
     else if (u.kind === "person") out.push({ id: encodeGap(u.id), kind: "person", label: t(`Person ${name}`, `Person ${name}`), optional: true });
@@ -210,6 +210,7 @@ function GapAssistant({
   const dbs = [...new Set(gaps.map((g) => (g.kind === "database" ? String(answers[g.id] || "") : g.of ? dbOf(g) : "")).filter(Boolean))].sort();
   const { fields } = useDatabases(dbs);
   const missing = optional ? [] : missingGaps(gaps, answers);
+  const missingId = useId();
   const set = (id: string, v: GapEdit) => setAnswers((a) => ({ ...a, [id]: v }));
   return (
     <Modal sheet open onClose={onClose} title={title} wide>
@@ -220,6 +221,11 @@ function GapAssistant({
             <GapField key={g.id} gap={g} value={answers[g.id]} answers={answers} database={dbOf(g)} fields={fields} pageId={pageId} ws={ws} onChange={(v) => set(g.id, v)} t={t} />
           ))}
         </div>
+        {missing.length > 0 && (
+          <p className="muted small" id={missingId}>
+            {t(`Noch offen: ${missing.map((m) => m.label).join(", ")}`, `Still open: ${missing.map((m) => m.label).join(", ")}`)}
+          </p>
+        )}
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
@@ -228,7 +234,7 @@ function GapAssistant({
             type="button"
             className="button primary"
             disabled={busy || missing.length > 0}
-            title={missing.length ? t(`Noch offen: ${missing.map((m) => m.label).join(", ")}`, `Still open: ${missing.map((m) => m.label).join(", ")}`) : undefined}
+            aria-describedby={missing.length ? missingId : undefined}
             onClick={async () => {
               setBusy(true);
               const work = async () => {

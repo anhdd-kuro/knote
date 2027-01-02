@@ -22,13 +22,15 @@ import { Code, ImageSquare, LinkSimple, ListBullets, ListNumbers, TextB, TextIta
 import { parseInline, safeHref, serializeInline } from "@/modules/shared/inline-markdown";
 import { FORM_IMAGES_PER_QUESTION, isFormImageMime, parseRichAnswer, serializeRichAnswer, type RichBlock } from "@/modules/database-model/form-rich-text";
 import { FORM_FILE_BYTES } from "@/modules/database-model/form-settings";
-import { formatCombo, isMacPlatform, shortcutLetter } from "@/modules/ui/keymap";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { shortcutLetter } from "@/modules/ui/keymap";
 import { contentToRuns, runsToContent } from "@/modules/databases/ui/rich-text-editor";
 import { keepPicture, pictureSrc } from "./form-rich-images";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 
 // A picture of the answer: a block with its ref (never an outside
@@ -147,8 +149,8 @@ export default function FormRichAnswerEditor({
   describedBy?: string;
 }) {
   const t = useT();
-  const mac = typeof navigator !== "undefined" && isMacPlatform();
-  const key = (combo: string) => formatCombo(combo, mac);
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
+  const keyHints = useKeyboardHints();
   const saved = useRef(value);
   const live = useLiveRef({ onChange, pictures, upload });
   const [link, setLink] = useState<string | null>(null);
@@ -319,13 +321,13 @@ export default function FormRichAnswerEditor({
   const chain = () => editor!.chain().focus();
   return (
     <div className={`form-rich-answer${disabled ? " disabled" : ""}`}>
-      <div className="flex flex-wrap gap-0.5" role="toolbar" aria-label={t(`${label}: Formatieren`, `${label}: format`)}>
-        <ToolbarButton title={`${t("Fett", "Bold")} (${key("Mod-B")})`} icon={<TextB />} active={on("bold")} disabled={off} onRun={() => chain().toggleBold().run()} />
-        <ToolbarButton title={`${t("Kursiv", "Italic")} (${key("Mod-I")})`} icon={<TextItalic />} active={on("italic")} disabled={off} onRun={() => chain().toggleItalic().run()} />
+      <div ref={toolbarKeys} className="flex flex-wrap gap-0.5" role="toolbar" aria-label={t(`${label}: Formatieren`, `${label}: format`)}>
+        <ToolbarButton title={`${t("Fett", "Bold")}${keyHints.suffix("Mod-B")}`} icon={<TextB />} active={on("bold")} disabled={off} onRun={() => chain().toggleBold().run()} />
+        <ToolbarButton title={`${t("Kursiv", "Italic")}${keyHints.suffix("Mod-I")}`} icon={<TextItalic />} active={on("italic")} disabled={off} onRun={() => chain().toggleItalic().run()} />
         <ToolbarButton title={t("Aufzählung", "Bulleted list")} icon={<ListBullets />} active={on("bulletList")} disabled={off} onRun={() => chain().toggleBulletList().run()} />
         <ToolbarButton title={t("Nummerierte Liste", "Numbered list")} icon={<ListNumbers />} active={on("orderedList")} disabled={off} onRun={() => chain().toggleOrderedList().run()} />
         <ToolbarButton
-          title={`${t("Link", "Link")} (${key("Mod-K")})`}
+          title={`${t("Link", "Link")}${keyHints.suffix("Mod-K")}`}
           icon={<LinkSimple />}
           active={on("link") || link !== null}
           disabled={off}
@@ -333,7 +335,7 @@ export default function FormRichAnswerEditor({
             if (editor) openLink(editor);
           }}
         />
-        <ToolbarButton title={`${t("Code", "Code")} (${key("Mod-E")})`} icon={<Code />} active={on("code")} disabled={off} onRun={() => chain().toggleCode().run()} />
+        <ToolbarButton title={`${t("Code", "Code")}${keyHints.suffix("Mod-E")}`} icon={<Code />} active={on("code")} disabled={off} onRun={() => chain().toggleCode().run()} />
         {pictures && (
           <>
             <ToolbarButton title={t("Bild einfügen", "Insert picture")} icon={<ImageSquare />} active={false} disabled={off} onRun={() => picker.current?.click()} />

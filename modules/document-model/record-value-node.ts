@@ -38,7 +38,8 @@ const fieldId = z.string().regex(FIELD);
 export const isRecordValueField = <T>(value: T): value is T & string => fieldId.safeParse(value).success;
 // A line of file names says little in a sentence and names files the text
 // does not carry along.
-const UNSUITABLE = new Set<Field["type"]>(["files"]);
+// A button has nothing to say at all (#2087).
+const UNSUITABLE = new Set<Field["type"]>(["files", "button"]);
 export const suitableProperty = (field: Pick<Field, "id" | "type">) => !UNSUITABLE.has(field.type) && isRecordValueField(field.id);
 
 export const recordValueHref = (ref: Pick<RecordValueRef, "pageId" | "rowId">) => `/#page=${encodeURIComponent(ref.pageId)}&row=${encodeURIComponent(ref.rowId)}`;

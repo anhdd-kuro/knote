@@ -4,7 +4,6 @@
 export const EQUIPMENT = ["screen", "camera", "whiteboard", "phone", "microphone", "accessible"] as const;
 export const SPONTANEOUS_MINUTES = [15, 30, 60] as const;
 export const EXTEND_MINUTES = [15, 30] as const;
-export const DEFAULT_CHECKIN_MIN = 10;
 
 export type RoomStatus = "free" | "busy" | "checkin";
 export type GuestQr = { id: string; title: string; text: string; qr: string };

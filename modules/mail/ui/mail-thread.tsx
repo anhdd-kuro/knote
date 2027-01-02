@@ -11,6 +11,7 @@ import { useMemo, useRef, useState } from "react";
 import { CaretDown, CaretLeft } from "@phosphor-icons/react";
 import type { ParsedMail } from "@/modules/mail/mime";
 import { envelopeKey, isUnread, senderName, type ListedEnvelope, type ThreadRow } from "@/modules/mail/mail-app/inbox";
+import { formatDateTime } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
@@ -100,7 +101,7 @@ export default function MailConversation({
                   <span className="mail-thread-from">{senderName(m) || t("(kein Absender)", "(no sender)")}</span>
                   <span className="mail-thread-snippet">{m.snippet}</span>
                   <time className="mail-thread-date" dateTime={new Date(m.date).toISOString()}>
-                    {new Date(m.date).toLocaleString(LOCALE_TAG, { dateStyle: "short", timeStyle: "short" })}
+                    {formatDateTime(new Date(m.date), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}
                   </time>
                   <CaretDown size={14} aria-hidden="true" />
                 </button>

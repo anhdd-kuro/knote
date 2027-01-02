@@ -208,7 +208,7 @@ export function RecordRow({
   // button over both lines that lays them into the row's columns (subgrid):
   // the database below the title where a task's page starts.
   const main = compact ? RECORD_MAIN_COMPACT : RECORD_MAIN;
-  const below = compact ? "row-2 col-1 justify-self-start min-w-0" : "tasks-narrow:row-2 tasks-narrow:col-1 tasks-narrow:justify-self-end tasks-narrow:min-w-0";
+  const below = compact ? "row-2 col-1 self-start justify-self-start min-w-0 min-h-fixed-23" : "tasks-narrow:row-2 tasks-narrow:col-1 tasks-narrow:justify-self-end tasks-narrow:min-w-0";
   // #969: the database's label opens "In Seite verschieben …" (click or right click).
   const pickTarget = onSource
     ? (e: MouseEvent) => {
@@ -505,7 +505,7 @@ export function RecordViews({
           </button>
           <button
             type="button"
-            className="icon-button chip-remove w-5.5 h-5.5 ml-[-0.25rem] tasks-touch:size-10 tasks-touch:ml-[-0.5rem]"
+            className="icon-button chip-remove w-5.5 h-5.5 ml-[-0.25rem] tasks-touch:size-11 tasks-touch:ml-[-0.5rem]"
             aria-label={t(`Ansicht ${v.name} löschen`, `Delete view ${v.name}`)}
             onClick={() => onDelete(v)}
           >

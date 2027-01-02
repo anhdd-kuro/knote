@@ -17,7 +17,7 @@ import type { OfficeEditorProps } from "./types";
 import Canvas, { type Editing, type Peer, boundsOf, writable } from "./slides/canvas";
 import { type Picture, packClip, packOps, packPicture, packState, unpack, unpackClip, unpackState } from "./slides/codec";
 import type { Opened } from "./slides/import";
-import { type Align, type Cell, type Deck, DeckStore, type El, type ElFields, type Layout, type Level, type LineEl, type Op, type Para, type RunStyle, type FigureEl, type Slide, type TableEl, copyEl, copySlide, isEmptyText, newId, OwnTexts, same, stacked, textIn } from "./slides/model";
+import { type Align, type Cell, DeckStore, type El, type ElFields, type Layout, type Level, type LineEl, type Op, type Para, type RunStyle, type FigureEl, type Slide, type TableEl, copyEl, copySlide, isEmptyText, newId, OwnTexts, same, stacked, textIn } from "./slides/model";
 import Present, { type Presenting } from "./slides/present";
 import { openPresenter, presenterId } from "./slides/presenter-link";
 import Rail from "./slides/rail";
@@ -850,4 +850,3 @@ function fitting(el: FigureEl, root: HTMLElement | null): ElFields {
   text.style.setProperty("--os-fit", String(was));
   return scale === was ? {} : { scale: scale === 1 ? null : scale };
 }
-export type { Deck };

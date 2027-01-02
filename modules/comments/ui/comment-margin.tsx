@@ -43,7 +43,7 @@ const CARD = cn(
   "[&[data-placed]:not([data-hidden])]:visible [&[data-placed]:not([data-hidden])]:[transition:translate_var(--motion-base,0.2s)_var(--ease-standard,ease)] motion-reduce:[&[data-placed]:not([data-hidden])]:[transition:none]",
   COMPACT_FIRST_ACTIONS,
 );
-const CARD_OPEN = "active z-2 border-comment-line px-3 pt-2.5 pb-3 shadow-raised";
+const CARD_OPEN = "active z-2 [&_.comment-compact-row]:flex-wrap [&_.comment-drop]:basis-full [&_.comment-inline-tools]:ms-auto border-comment-line px-3 pt-2.5 pb-3 shadow-raised";
 
 export default function CommentMargin({
   editor,
@@ -120,9 +120,10 @@ export default function CommentMargin({
   }, [key, editor, draft?.id, active]);
   useSubscription(() => {
     if (!key) return () => {};
+    const pendingDraft = draft?.id;
     const again = () => {
       cancelAnimationFrame(frame.current);
-      frame.current = requestAnimationFrame(() => place());
+      frame.current = requestAnimationFrame(() => place(editor, pendingDraft));
     };
     const dom = editor.view.dom;
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(again);
@@ -144,7 +145,9 @@ export default function CommentMargin({
       dom.removeEventListener("scroll", again, true);
       window.removeEventListener("resize", again);
     };
-  }, [editor, key]);
+    // A sent comment keeps the draft's id but gets a card of its own, to be
+    // watched from then on: its reply field makes it taller.
+  }, [editor, key, draft?.id]);
 
   // Clicking elsewhere in the page, or Escape in a card, closes the active
   // card again (a highlight opens its own; dialogs such as the emoji picker
@@ -219,7 +222,7 @@ export default function CommentMargin({
           >
             {open ? (
               <>
-                <button type="button" className="icon-button absolute top-1.5 right-1.5 size-6.5 text-muted-foreground" aria-label={t("Kommentar zuklappen", "Collapse comment")} title={t("Kommentar zuklappen", "Collapse comment")} onClick={() => onActivate(null)}>
+                <button type="button" className="icon-button absolute top-fixed-11 right-1.5 size-6.5 text-muted-foreground" aria-label={t("Kommentar zuklappen", "Collapse comment")} title={t("Kommentar zuklappen", "Collapse comment")} onClick={() => onActivate(null)}>
                   <CaretUp size={14} />
                 </button>
                 {renderThread(thread)}

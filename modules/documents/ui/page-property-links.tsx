@@ -12,7 +12,8 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { CellInput } from "@/modules/databases/ui/cell-input";
 import { DatabaseLabelsContext, DatabaseOptions, useDatabaseGroups } from "@/modules/database-model/ui/database-picker";
 import { LoadState } from "@/modules/ui/ui/load-state";
-import { RelatedRecord, useRelatedRecord, type DatabaseViewProps } from "@/modules/databases/ui/related-record";
+import { RelatedRecord, type DatabaseViewProps } from "@/modules/databases/ui/related-record";
+import { useRelatedRecord } from "@/modules/databases/ui/use-related-record";
 import { RollupValue } from "@/modules/databases/ui/rollup-value";
 import { Select } from "@/modules/ui/ui/select";
 import { Modal, PageIcon, api } from "@/modules/ui/ui/ui";
@@ -224,7 +225,7 @@ export function LinkSettings({
   if (!relations.length)
     return (
       <p className="muted" role="note">
-        {t("Ein Rollup rechnet über eine Relation. Lege zuerst eine Eigenschaft vom Typ Relation an.", "A rollup calculates over a relation. Add a property of the type Relation first.")}
+        {t("Ein Rollup rechnet über eine Relation. Erstelle zuerst eine Eigenschaft vom Typ Relation.", "A rollup calculates over a relation. Add a property of the type Relation first.")}
       </p>
     );
   const fields = target?.fields ?? [];

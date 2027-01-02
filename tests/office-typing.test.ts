@@ -25,7 +25,7 @@ const win = new Window({
 });
 let fine = true;
 Object.assign(win, { matchMedia: () => ({ get matches() { return fine; } }) });
-const page = { window: win, document: win.document, HTMLTextAreaElement: win.HTMLTextAreaElement, KeyboardEvent: win.KeyboardEvent, InputEvent: win.InputEvent, CompositionEvent: win.CompositionEvent, fetch: win.fetch.bind(win) };
+const page = { window: win, EventTarget: win.EventTarget, document: win.document, HTMLTextAreaElement: win.HTMLTextAreaElement, KeyboardEvent: win.KeyboardEvent, InputEvent: win.InputEvent, CompositionEvent: win.CompositionEvent, fetch: win.fetch.bind(win) };
 for (const [name, value] of Object.entries(page)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
 const { catchTyping } = await import("../modules/office/ui/sheet/typing");
 const { sameSelection } = await import("../modules/office/ui/document/view");

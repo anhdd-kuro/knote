@@ -26,7 +26,7 @@ import {
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
-import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { useT } from "@/modules/i18n/ui/i18n";
 import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
@@ -45,17 +45,19 @@ import { FILE_REPLACED_EVENT, fileContentChanged } from "@/modules/ui/ui/file-co
 import { FILE_RENAMED_EVENT, type FileRenamed } from "@/modules/files/ui/file-rename";
 import { openFileVersions, uploadFileVersion } from "@/modules/files/ui/file-version-requests";
 import { FileNameField } from "@/modules/files/ui/file-name-field";
+import { useNextRow } from "@/modules/ui/ui/focus-after";
 import { FOLDER_PICKER } from "./folder-tree-uploads";
 import { downloadZip } from "./folder-zip";
 import { FolderDrop, FolderTargetDialog } from "./folder-target-dialog";
 import { ACTIONS, FILTER, FILTERS, FOLDER, FOLDER_OVER, folderAction, folderEntry, folderLink, folderList, folderMeta, folderName, folderPerson, folderPicture, folderSelect, folderSize, LOOK_BUTTON, META_TEXT, NOTE, SEARCH, SELECTION_BAR, TOOLBAR, TOTAL } from "./folder-styles";
 import { useItemMenu } from "@/modules/ui/ui/item-menu";
-import type { MediaTargetProps } from "@/modules/files/ui/media-library";
+import type { MediaTargetProps, MediaTargetMode } from "@/modules/files/ui/media-library";
 import { Select } from "@/modules/ui/ui/select";
 import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { hasFolders, resolveDropped, takeDropped } from "@/modules/files/dropped-files";
 import { FILE_IMAGES_ATTRIBUTE, isViewableImage } from "@/modules/files/file-image-group";
 import { COLLECT_EVENT } from "@/modules/folders/collect-client";
@@ -136,7 +138,6 @@ function CollectDialog(props: { folderId: string; onClose: () => void }) {
 
 export default function FolderView({ page, editable, revision, spaces, pages, onOpenPage, onAddFolder, renderTarget }: FolderViewProps) {
   const t = useT();
-  const locale = useLocale();
   const folderId = page.id;
   const [look, setLookState] = useState<FolderLook>(() => {
     try {
@@ -164,9 +165,11 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
     [renaming, setRenaming] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [target, setTarget] = useState<Target | null>(null),
-    [insert, setInsert] = useState<FolderFile | null>(null),
+    // Into a database or a page (modules/databases/media-reuse.ts): the file stays here.
+    [place, setPlace] = useState<{ mode: MediaTargetMode; file: FolderFile } | null>(null),
     [collecting, setCollecting] = useState(false),
     [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null),
+    [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null),
     [drop, setDrop] = useState<{ files: DraggedFiles; targetId: string } | null>(null),
     [over, setOver] = useState<string | null>(null);
   // With a finger a long press opens the menu instead of starting a drag.
@@ -176,6 +179,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
   const input = useRef<HTMLInputElement>(null),
     treeInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const leave = useNextRow(() => list.current?.querySelectorAll(".folder-file-link, .folder-page-link"));
   const last = useRef<string | null>(null);
   const files = useMemo(() => listing?.files ?? [], [listing]);
   const shown = useLiveRef(files.length);
@@ -298,6 +302,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
   };
   async function trash(gone: FolderFile[]) {
     if (!gone.length || busy) return;
+    leave(list.current?.querySelector(`[data-file-id="${CSS.escape(gone[0].id)}"]`));
     setBusy(true);
     try {
       await api("/api/command", { action: "file.delete", fileIds: gone.map((f) => f.id) });
@@ -332,12 +337,13 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
     const sender = file.sentBy?.email;
     return fileMenu(t, {
       ...(many
-        ? { many: many.length }
+        ? { many: true }
         : {
             ...readableFile(file, t),
             open: () => element.querySelector<HTMLElement>(".folder-file-link")?.click(),
             office: mode ? { mode, run: () => { openOfficePage(file.id); } } : undefined,
-            insert: () => setInsert(file),
+            asRecord: renderTarget ? () => setPlace({ mode: "record", file }) : undefined,
+            insert: renderTarget ? () => setPlace({ mode: "page", file }) : undefined,
             ...(canEdit && {
               rename: () => setRenaming(file.id),
               newVersion: () => uploadFileVersion(file),
@@ -438,7 +444,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
   };
   const focusFile = (id: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-file-id="${CSS.escape(id)}"] .folder-file-link`)?.focus());
 
-  const day = (value: string) => new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString(locale);
+  const day = (value: string) => new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString(LOCALE_TAG);
   const untitled = t("Ohne Titel", "Untitled");
   const images = useMemo(() => {
     const items = files.filter((f) => isViewableImage(f.mime)).map((f) => ({ src: f.url, alt: f.name }));
@@ -450,6 +456,11 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
     if (input.current) input.current.value = "";
     input.current?.click();
   };
+  const zip = () => { downloadZip(folderZipUrl(folderId), t).catch(reportError); };
+  const more: ContextMenuItem[] = [
+    ...(publishing ? [{ icon: <TrayArrowDown />, label: t("Dateien sammeln …", "Collect files …"), run: () => setCollecting(true) }] : []),
+    ...(listing && !empty ? [{ icon: <FileZip />, label: t("Ordner als ZIP herunterladen", "Download folder as ZIP"), run: zip }] : []),
+  ];
 
   const pageEntry = (p: FolderPage) => (
     <li
@@ -555,7 +566,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
         active={menu?.item.id === file.id}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
-          setMenu({ x: box.right - 8, y: box.bottom, item: file, element: e.currentTarget.closest("li")! });
+          setMenu({ x: box.right - 8, y: box.bottom, above: box.top, item: file, element: e.currentTarget.closest("li")! });
         }}
       />
     </li>
@@ -618,19 +629,37 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
                 <CaretDown size={12} className="ms-1" aria-hidden="true" />
               </Button>
             )}
-            {canEdit && onAddFolder && (
-              <Button variant="ghost" size="sm" icon={<FolderSimplePlus aria-hidden />} onClick={onAddFolder}>
-                {t("Neuer Unterordner", "New subfolder")}
-              </Button>
-            )}
-            {/* Not last: alone in a second row it looks lost. */}
-            {listing && !empty && (
-              <IconButton size="sm" icon={<FileZip aria-hidden />} label={t("Ordner als ZIP herunterladen", "Download folder as ZIP")} onClick={() => { downloadZip(folderZipUrl(folderId), t).catch(reportError); }} />
-            )}
-            {canEdit && publishing && (
-              <Button variant="ghost" size="sm" icon={<TrayArrowDown aria-hidden />} onClick={() => setCollecting(true)}>
-                {t("Dateien sammeln …", "Collect files …")}
-              </Button>
+            {canEdit ? (
+              // Together: alone in a second row "…" looks lost.
+              <span className="ml-auto inline-flex items-center gap-1">
+                {onAddFolder && (
+                  <button type="button" className="button pointer-coarse:min-h-11" onClick={onAddFolder}>
+                    <FolderSimplePlus size={15} aria-hidden="true" />
+                    {t("Neuer Unterordner", "New subfolder")}
+                  </button>
+                )}
+                {more.length > 0 && (
+                  <button
+                    type="button"
+                    className="icon-button pointer-coarse:size-11"
+                    aria-haspopup="menu"
+                    aria-expanded={!!moreMenu}
+                    aria-label={t("Weitere Aktionen", "More actions")}
+                    title={t("Weitere Aktionen", "More actions")}
+                    onClick={(e) => {
+                      const box = e.currentTarget.getBoundingClientRect();
+                      setMoreMenu({ x: box.left, y: box.bottom + 4 });
+                    }}
+                  >
+                    <DotsThree size={18} weight="bold" />
+                  </button>
+                )}
+              </span>
+            ) : (
+              // Readers have only this one.
+              <button type="button" className="icon-button" aria-label={t("Ordner als ZIP herunterladen", "Download folder as ZIP")} title={t("Ordner als ZIP herunterladen", "Download folder as ZIP")} onClick={zip}>
+                <FileZip size={17} />
+              </button>
             )}
           </div>
         )}
@@ -697,7 +726,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
             </Button>
           )}
           <Button variant="ghost" size="sm" disabled={busy || selected.size > FILES_BULK_MAX} onClick={() => setTarget({ mode: "copy", files: chosen })}>
-            {t("Kopieren …", "Copy …")}
+            {t("In Ordner kopieren …", "Copy to folder …")}
           </Button>
           <Button variant="ghost" size="sm" disabled={selected.size > FILES_BULK_MAX} onClick={() => download(chosen)}>
             {selected.size > 1 ? t("Als ZIP herunterladen", "Download as ZIP") : t("Herunterladen", "Download")}
@@ -777,14 +806,14 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
           }}
         />
       )}
-      {insert &&
+      {place &&
         renderTarget?.({
-          mode: "page",
-          file: insert,
+          mode: place.mode,
+          file: place.file,
           workspaceId: page.workspace_id,
-          onClose: () => setInsert(null),
+          onClose: () => setPlace(null),
           onDone: (text, pageId) => {
-            setInsert(null);
+            setPlace(null);
             showToast({ text, tone: "info", action: { label: t("Öffnen", "Open"), run: () => onOpenPage(pageId) } });
           },
         })}
@@ -811,7 +840,8 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
           onClose={() => setNewMenu(null)}
         />
       )}
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={selected.size > 1 && selected.has(menu.item.id) ? t(`${selected.size} Dateien`, `${selected.size} files`) : menu.item.name} items={menuItems(menu.item, menu.element)} onClose={() => setMenu(null)} />}
+      {moreMenu && <ContextMenu x={moreMenu.x} y={moreMenu.y} label={t("Weitere Aktionen", "More actions")} items={more} onClose={() => setMoreMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} above={menu.above} label={selected.size > 1 && selected.has(menu.item.id) ? t(`${selected.size} Dateien`, `${selected.size} files`) : menu.item.name} items={menuItems(menu.item, menu.element)} onClose={() => setMenu(null)} />}
     </section>
   );
 }

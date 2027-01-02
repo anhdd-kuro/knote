@@ -213,7 +213,7 @@ export function PeoplePicker({
         {label}
       </label>
       {/* A click beside the chips puts the caret into the search. */}
-      <div className="flex min-h-10 cursor-text flex-wrap items-center gap-1 rounded-control border border-border bg-background px-1.5 py-1 focus-within:border-ring focus-within:shadow-field-focus" onMouseDown={(e) => {
+      <div className="flex min-h-10 pointer-coarse:min-h-11 cursor-text flex-wrap items-center gap-1 rounded-control border border-border bg-background px-1.5 py-1 focus-within:border-ring focus-within:shadow-field-focus" onMouseDown={(e) => {
           if (e.target !== e.currentTarget) return;
           e.preventDefault();
           input.current?.focus();

@@ -1,6 +1,7 @@
 import type { Row } from "@/modules/shared/record-types";
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
+import { spacesTable } from "@/modules/platform/db-schema/spaces";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { HttpError } from "@/modules/platform/http-error";
 import { all, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
@@ -9,9 +10,9 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { pageRole, requireMember } from "@/modules/workspaces/permissions";
 import { lockedPageIds } from "@/modules/workspaces/page-locks";
 import { isEncryptedPage } from "@/modules/workspaces/encrypted-space";
-import { isLinkProperty } from "@/modules/shared/page-properties";
+import { isInfoProperty, isLinkProperty } from "@/modules/shared/page-properties";
 import { pageLinks } from "./page-property-links";
-import { contextProperties, valuesOf } from "./page-properties-server";
+import { contextProperties, valuesOf, workspaceProperties } from "./page-properties-server";
 import { MAX_CARD_PROPERTIES, cardFieldsOf } from "@/modules/workspaces/subspace-tree";
 import { spaceProperty } from "@/modules/workspaces/subspaces";
 import type { Identity, Page, Space } from "@/modules/shared/types";
@@ -75,4 +76,25 @@ async function linkTexts(user: Identity, space: Space, properties: string[], pag
       if (text) (values[pageId] ||= {})[def.id] = text;
       else delete values[pageId]?.[def.id];
     }
+}
+
+// Read through the same page, space and property checks as the cards.
+export async function topPageValues(user: Identity, workspaceId: string, propertyId: string, spaceId?: string) {
+  const def = (await workspaceProperties(workspaceId)).find((d) => d.id === propertyId);
+  if (!def || isInfoProperty(def.type)) return {};
+  const stored = def.type === "rollup" ? def.relationField : def.id;
+  if (!stored) return {};
+  const s = spacesTable, p = pagesTable, v = pagePropertyValuesTable;
+  const spaces = await orm.selectDistinct({ id: s.id }).from(v)
+    .innerJoin(p, eq(p.id, v.page_id)).innerJoin(s, eq(s.id, p.space_id))
+    .where(and(eq(v.property_id, stored), eq(s.workspace_id, workspaceId), isNull(s.deleted_at),
+      isNull(p.parent_id), isNull(p.deleted_at), spaceId ? eq(s.id, spaceId) : undefined));
+  const out: Record<string, z.util.JSONType> = {};
+  for (const space of spaces) {
+    const { values } = await spaceCardValues(user, space.id, [def.id]);
+    for (const [pageId, fields] of Object.entries(values)) {
+      if (Object.hasOwn(fields, def.id)) out[pageId] = fields[def.id];
+    }
+  }
+  return out;
 }

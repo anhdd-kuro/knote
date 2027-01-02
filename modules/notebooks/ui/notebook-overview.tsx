@@ -33,6 +33,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { gridColumns, gridWindow, moveMany, rangeSelect, searchSheets, type OutlineEntry } from "@/modules/notebooks/notebook-organize-model";
 import type { InkDoc } from "@/modules/shared/ink/model";
@@ -41,6 +42,7 @@ import type { Paper, PaperLayout } from "@/modules/shared/notebook-paper";
 import type { NotebookSheet } from "@/modules/notebooks/notebook";
 import { BookmarkRibbon, SheetPicture } from "./sheet-thumb";
 import { NotebookOutline } from "./notebook-outline";
+import { sheetMenuAt, type SheetMenuAt } from "./sheet-menu";
 import { shortcutLetter } from "@/modules/ui/keymap";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
@@ -96,7 +98,7 @@ export function NotebookOverview({
   onTab: (tab: "pages" | "outline") => void;
   actions: OverviewActions;
   // The menu of one sheet (the same as in the side strip).
-  sheetMenu: (sheet: NotebookSheet, index: number, close: () => void) => React.ReactNode;
+  sheetMenu: (at: SheetMenuAt, close: () => void) => React.ReactNode;
   onClose: () => void;
 }) {
   const t = useT();
@@ -237,6 +239,11 @@ export function NotebookOverview({
       event.preventDefault();
       setSelecting(true);
       setSelected(new Set(shown.map((s) => s.id)));
+    } else if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) && canEdit && !selecting) {
+      event.preventDefault();
+      const cell = event.currentTarget as HTMLElement;
+      const button = cell.closest(".notebook-cell")?.querySelector<HTMLElement>(".notebook-menu-anchor button");
+      if (button) setMenu(sheetMenuAt(sheet.id, button, cell));
     }
   };
 
@@ -354,12 +361,13 @@ export function NotebookOverview({
   }, [tab]);
 
   // ---- Menus ----
-  const [menu, setMenu] = useState<string | null>(null);
+  const [menu, setMenu] = useState<SheetMenuAt | null>(null);
   useBackLayer(true, onClose);
-  // Escape: the menu, then the selection, then the overview.
+  // Escape: the menu (by itself while the focus is in it: a second level
+  // closes alone), then the selection, then the overview.
   useWindowListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest("[role=dialog]:not(.notebook-overview)")) return;
+    if (event.target instanceof Element && event.target.closest("[role=dialog]:not(.notebook-overview), [role=menu]")) return;
     event.stopPropagation();
     if (menu) setMenu(null);
     else if (selecting) endSelection();
@@ -396,6 +404,22 @@ export function NotebookOverview({
         style={{ left: at.left, top: at.top, width: cellWidth, height: rowHeight - GAP }}
         onPointerDown={(e) => onPointerDown(e, sheet)}
       >
+        {/* Beside the button, whose area covers it: what is written on the sheet is not its label. */}
+        <span className="notebook-cell-picture flex items-center justify-center w-full" style={{ height: pictureHeight }} aria-hidden="true">
+          <span style={{ width: portraitWidth, maxWidth: "100%" }} className="notebook-cell-frame relative block">
+            <SheetPicture
+              sheet={sheet}
+              size={size}
+              layout={look.layout}
+              dark={!sheet.background && look.paper.color === "dark"}
+              doc={doc}
+              width={Math.round(portraitWidth)}
+              label={t(`Vorschau von Blatt ${index + 1}`, `Preview of sheet ${index + 1}`)}
+            />
+            {sheet.bookmark && <BookmarkRibbon label={t("Lesezeichen", "Bookmark")} />}
+            {selecting && <span className="notebook-cell-check absolute bottom-fixed-6 right-fixed-6 flex rounded-[theme(--spacing-fixed-5)] [background:var(--bg)] text-primary" aria-hidden="true">{isSelected ? <CheckSquare size={22} weight="fill" /> : <Square size={22} />}</span>}
+          </span>
+        </span>
         <button
           type="button"
           className="notebook-cell-open"
@@ -425,34 +449,18 @@ export function NotebookOverview({
             onClose();
           }}
         >
-          <span className="notebook-cell-picture flex items-center justify-center w-full" style={{ height: pictureHeight }}>
-            <span style={{ width: portraitWidth, maxWidth: "100%" }} className="notebook-cell-frame relative block">
-              <SheetPicture
-                sheet={sheet}
-                size={size}
-                layout={look.layout}
-                dark={!sheet.background && look.paper.color === "dark"}
-                doc={doc}
-                width={Math.round(portraitWidth)}
-                label={t(`Vorschau von Blatt ${index + 1}`, `Preview of sheet ${index + 1}`)}
-              />
-              {sheet.bookmark && <BookmarkRibbon label={t("Lesezeichen", "Bookmark")} />}
-              {selecting && <span className="notebook-cell-check absolute bottom-fixed-6 right-fixed-6 flex rounded-[theme(--spacing-fixed-5)] [background:var(--bg)] text-primary" aria-hidden="true">{isSelected ? <CheckSquare size={22} weight="fill" /> : <Square size={22} />}</span>}
-            </span>
-          </span>
           <span className="notebook-cell-caption flex items-baseline justify-center gap-fixed-6 max-w-full [font-size:var(--text-sm)]">
-            <span className="notebook-cell-number text-secondary-text [font-variant-numeric:tabular-nums]">{index + 1}</span>
+            <span className="notebook-cell-number text-secondary-text [font-variant-numeric:tabular-nums]">{index + 1}</span>{" "}
             {sheet.title && <span className="notebook-cell-title overflow-hidden [font-weight:600] text-ellipsis whitespace-nowrap">{sheet.title}</span>}
           </span>
         </button>
         {!selecting && (
-          <div className="notebook-cell-tools">
+          <div className="notebook-cell-tools" onContextMenu={(e) => e.preventDefault()}>
             {canEdit && (
               <button
                 type="button"
                 className={`icon-button notebook-cell-mark${sheet.bookmark ? " active" : ""}`}
-                tabIndex={-1}
-                aria-pressed={!!sheet.bookmark}
+                tabIndex={i === focus ? 0 : -1}
                 aria-label={sheet.bookmark ? t(`Lesezeichen von ${name} entfernen`, `Remove bookmark of ${name}`) : t(`${name} als Lesezeichen`, `Bookmark ${name}`)}
                 title={sheet.bookmark ? t("Lesezeichen entfernen", "Remove bookmark") : t("Als Lesezeichen", "Bookmark||action")}
                 onClick={() => { actions.bookmark([sheet.id], !sheet.bookmark)?.catch(reportActionFailure); }}
@@ -465,15 +473,14 @@ export function NotebookOverview({
                 <button
                   type="button"
                   className="icon-button"
-                  tabIndex={-1}
+                  tabIndex={i === focus ? 0 : -1}
                   aria-label={t(`Aktionen für Blatt ${index + 1}`, `Actions for sheet ${index + 1}`)}
                   aria-haspopup="menu"
-                  aria-expanded={menu === sheet.id}
-                  onClick={() => setMenu(menu === sheet.id ? null : sheet.id)}
+                  aria-expanded={menu?.sheet === sheet.id}
+                  onClick={(e) => setMenu(menu?.sheet === sheet.id ? null : sheetMenuAt(sheet.id, e.currentTarget))}
                 >
                   <DotsThreeVertical size={16} weight="bold" />
                 </button>
-                {menu === sheet.id && sheetMenu(sheet, index, () => setMenu(null))}
               </div>
             )}
           </div>
@@ -495,11 +502,11 @@ export function NotebookOverview({
   return (
     <section className="notebook-overview" role="dialog" aria-modal="false" aria-label={t("Seitenübersicht", "Page overview")}>
       <header className="notebook-overview-head flex flex-wrap items-center gap-fixed-8 [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
-        <div className="notebook-tabs flex p-fixed-2 rounded-[theme(--spacing-fixed-9)] [background:var(--surface)]" role="tablist" aria-label={t("Ansicht", "View")}>
-          <button type="button" role="tab" aria-selected={tab === "pages"} className={tab === "pages" ? "active" : ""} onClick={() => onTab("pages")}>
+        <div className="notebook-tabs flex p-fixed-2 rounded-[theme(--spacing-fixed-9)] [background:var(--surface)]" role="tablist" aria-label={t("Ansicht", "View")} onKeyDown={choiceKeys}>
+          <button type="button" role="tab" aria-selected={tab === "pages"} tabIndex={tab === "pages" ? 0 : -1} className={tab === "pages" ? "active" : ""} onClick={() => onTab("pages")}>
             {t("Seiten", "Pages")}
           </button>
-          <button type="button" role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "active" : ""} onClick={() => onTab("outline")}>
+          <button type="button" role="tab" aria-selected={tab === "outline"} tabIndex={tab === "outline" ? 0 : -1} className={tab === "outline" ? "active" : ""} onClick={() => onTab("outline")}>
             {t("Inhalt", "Contents")}
           </button>
         </div>
@@ -658,6 +665,7 @@ export function NotebookOverview({
           </button>
         </form>
       )}
+      {menu && sheetMenu(menu, () => setMenu(null))}
     </section>
   );
 }

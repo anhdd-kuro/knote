@@ -32,7 +32,7 @@ In Tabelle, Liste, Feed, Board und Galerie am **Griff** (⋮⋮) ziehen, mit der
 
 - Zellen direkt bearbeiten, Einträge über den Titel als Seite öffnen.
 - Spalten an ihrer Überschrift auf eine andere Spalte ziehen – sie landen davor (blaue Linie) –, an den Rändern in der Breite ändern. Auf Touchscreens die Überschrift erst kurz halten. Ein Klick öffnet [ihr Menü](/properties-and-formulas#menue-der-spaltenueberschrift).
-- **Fußzeile** {since=0.15.0}: **Neue Zeile** legt eine Zeile zum Tippen an (**Öffnen** öffnet den Eintrag, **+** links einer Zeile fügt darunter ein), dann Anzahl und Berechnungen; ein Klick öffnet die Auswahl. {since=0.15.1}
+- **Fußzeile** {since=0.15.0}: **Neuer Eintrag** legt eine Zeile zum Tippen an (**Öffnen** öffnet den Eintrag, **+** links einer Zeile fügt darunter ein), dann Anzahl und Berechnungen; ein Klick öffnet die Auswahl. {since=0.15.1}
 - **Gruppieren:** **Ansichtseinstellungen → Gruppieren** → **Gruppieren nach** (voreingestellt **Keine Gruppierung**) gruppiert die Tabelle, **Untergruppen nach** fügt eine Ebene hinzu und **Weitere Ebenen …** bis zu fünf. Gruppen lassen sich einklappen und zeigen Zusammenfassungen.
 - **Spalten fixieren** {since=0.15.0}: Die Titelspalte bleibt beim seitlichen Scrollen stehen. **Spalte fixieren** im [Spaltenmenü](/properties-and-formulas#menue-der-spaltenueberschrift) hält weitere links fest, **Fixierung lösen** gibt sie frei; ihre Zellen bleiben bearbeitbar. Auf dem Smartphone bleibt nur die erste (höchstens 40 % breit).
 - **Seiten** {since=0.15.0} unter **Weitere Einstellungen**: 20 bis 200 Einträge pro Seite statt Nachladen beim Scrollen, Blättern in der Fußzeile („1–50 von 65.904“). Neue Suche, Filter und Sortierung beginnen auf Seite 1.
@@ -59,25 +59,26 @@ Die Kanban-Ansicht gruppiert Karten in Spalten, etwa nach Status, Auswahl, Perso
 Monat, Woche und Tag nach einem Datumsfeld.
 
 - Woche und Tag: Stundenraster mit Ganztagszeile, Überschneidungen nebeneinander.
-- Die **Wochenübersicht** ersetzt das Stundenraster durch große Tagesfelder, ganztägige Einträge zuerst, dann nach Uhrzeit. Auf dem Handy zeigt das achte Feld der zweispaltigen Übersicht den ersten Tag der Folgewoche. {since=0.17.1}
+- Die **Wochenübersicht** zeigt große Tagesfelder, Ganztägiges zuerst, dann nach Uhrzeit. Mobil zweispaltig, mit dem ersten Tag der Folgewoche. {since=0.17.1}
 - **Kalenderwochen** folgen bei Wochenbeginn am Montag ISO 8601. Bei Sonntagsbeginn enthält Woche 1 den 1. Januar. {since=0.17.1}
+- **Farbe nach** (Ansichtseinstellungen → **Allgemein**) zeigt Einträge in der [Farbe ihrer Option](/database-properties#farben-der-optionen), etwa eine pro Person. {since=0.18.0}
 - Termine in 15-Minuten-Schritten verschieben, an den Rändern verlängern oder verkürzen.
-- Ganztägige Einträge (Monatsansicht und Ganztagszeile) mit der Maus auf einen anderen Tag ziehen, auf Touchgeräten nach kurzem Halten {since=0.16.1}; <kbd>Esc</kbd> bricht ab. Mit der Tastatur verschiebt ++Alt ←/→++ einen fokussierten Eintrag um einen Tag, ++Alt ↑/↓++ in der Monatsansicht um eine Woche.
+- Ganztägige Einträge zwischen Tagen verschieben (Monat oder Ganztagszeile), mobil nach kurzem Halten {since=0.16.1}. <kbd>Esc</kbd> bricht ab. ++Alt ←/→++ verschiebt um einen Tag, ++Alt ↑/↓++ im Monat um eine Woche.
 - Pro Ansicht gilt standardmäßig die Browser-Zeitzone. Eine abweichende Zeitzone steht unter der Kopfzeile, sonst in den Optionen. {since=0.11.0}
 - **Wochenbeginn** je Ansicht wählen. Standard ist Sonntag in [English (US)](/languages), sonst Montag.
-- In Woche und Tag verschiebt ++Alt ↑/↓++ um 15 Minuten.
+- In Woche und Tag verschiebt ++Alt ↑/↓++ um 15 Minuten, ++Alt ←/→++ um einen Tag. Pfeiltasten wechseln die Stunde, <kbd>Enter</kbd> legt einen Termin an. {since=0.18.0}
 - **Kopfzeile:** links der Monat, rechts **Abonnieren** und **‹ Heute ›**. Die **Kalenderoptionen** halten Ansicht (Monat, Woche, Wochenübersicht, Tag), Kalenderwochen, Datumseigenschaft, Öffnen als, Wochenenden, Symbole, **Titel umbrechen**, Wochenbeginn, **Gehe zu Datum**, Zeitzone und **Meeting planen**. {since=0.15.1}
 - Neue Einträge: **+** eines Monatstags (beim Darüberfahren oder per Tastatur), eine Stunde oder **Ganztägig +**. Mehrtägige Einträge sind ein Balken je Woche; ein Rechtsklick öffnet ihr Menü mit **Termin bearbeiten …**. {since=0.15.1}
 - Unter dem Kalender lädt **Weitere … anzeigen** jeweils 100 undatierte Einträge. {since=0.17.1}
-- **Auf dem Smartphone** {since=0.11.0}: Der Monat zeigt alle sieben Tage mit den Titeln als kurze Balken. Ein Tipp auf einen Tag listet seine Einträge darunter – mit Griff ⋮⋮ zum Verschieben, dem Kalendersymbol für den Termin und **+ Neu**. Die Woche zeigt drei Tage auf einmal und lässt sich seitlich wischen.
+- **Auf dem Smartphone** {since=0.11.0} zeigt der Monat sieben Tage mit Titelbalken. Tippe auf einen Tag für Einträge, Verschiebegriff ⋮⋮, Terminsymbol und **+ Neu**. Die Woche zeigt drei Tage gleichzeitig. Wische seitwärts zum Blättern.
 
 ### Kalender abonnieren
 
-**Abonnieren** in Kalender oder Timeline (auch im Menü der Ansicht) erzeugt deinen persönlichen Link für Apple Kalender, Google Kalender oder Outlook. Er zeigt die Einträge dieser Ansicht mit ihren Filtern – nur, was du sehen darfst – und Wiederholungen als Serien. Der Link ist geheim und nur einmal sichtbar; **Neuen Link erzeugen** macht den alten ungültig, **Abo beenden** schaltet ihn ab. Verlierst du den Zugriff auf die Datenbank, liefert der Link nichts mehr.
+**Abonnieren** in Kalender oder Timeline (auch im Menü der Ansicht) erzeugt deinen persönlichen Link für Apple Kalender, Google Kalender oder Outlook. Er zeigt die Einträge dieser Ansicht mit ihren Filtern (nur, was du sehen darfst) und Wiederholungen als Serien. Der Link ist geheim und nur einmal sichtbar; **Neuen Link erzeugen** macht den alten ungültig, **Abo beenden** schaltet ihn ab. Ohne Zugriff auf die Datenbank liefert er nichts.
 
 ### In beide Richtungen synchronisieren (CalDAV)
 
-Im selben Dialog richtet **Zugang einrichten** eine Synchronisation für Apple Kalender, Thunderbird oder DAVx⁵ (Android) ein. Dort angelegte, verschobene, umbenannte oder gelöschte Termine landen in der Datenbank. Ein neuer Termin – hier wie beim Kalender-Sync unten – bekommt die Werte, die die Filter der Ansicht verlangen (etwa „Zuständig ist Anna“), damit er im Kalender bleibt; Titel und Datum kommen aus dem Termin. {since=0.13.0}
+Im selben Dialog richtet **Zugang einrichten** eine Synchronisation für Apple Kalender, Thunderbird oder DAVx⁵ (Android) ein. Dort angelegte, verschobene, umbenannte oder gelöschte Termine landen in der Datenbank. Ein neuer Termin (auch beim Kalender-Sync unten) bekommt die Werte, die die Filter der Ansicht verlangen (etwa „Zuständig ist Anna“), damit er im Kalender bleibt; Titel und Datum kommen aus dem Termin. {since=0.13.0}
 
 - **Zugangsdaten** umfassen Server, Benutzername und ein nur einmal sichtbares Passwort.
 - **Apple**: **In Apple Kalender einrichten** (in der App, in Safari oder auf dem Mac) lädt ein Konfigurationsprofil mit dem Account – installieren unter Einstellungen → **Profil geladen**. Mehrere Kalender auf einmal: **Einstellungen → Kalender & Issues → Auf iPhone, iPad und Mac**. Von Hand: Account hinzufügen → Andere → CalDAV-Account, Typ „Manuell“.
@@ -103,7 +104,7 @@ Mit dem **Kalender-Sync** hältst du eine Ansicht mit Datum und einen Kalender i
 
 :::
 
-Noch keine Datenbank? Wähle in **Kalender verbinden** unter **Wo** „Neue Datenbank anlegen“. {since=0.17.0}
+Noch keine Datenbank? Wähle in **Kalender verbinden** unter **Wo** „Neue Datenbank erstellen“. {since=0.17.0}
 
 Was synchronisiert wird:
 
@@ -170,9 +171,9 @@ Aufgaben groß abhaken, gruppiert: [Checkliste](/databases-on-phones#checkliste)
 Diagramme passen in die Breite; Datum und Zahlen folgen dem Format ihrer Eigenschaft. {since=0.17.0}
 
 - **Datenreihen** teilen jede Gruppe nach einer weiteren Eigenschaft auf, nebeneinander oder gestapelt.
-- **Weitere Werte** stellen bis zu vier zusätzliche Berechnungen neben den Hauptwert. Jeder Wert wird eine eigene Reihe mit Legende; beides zusammen – Datenreihen und weitere Werte – geht nicht.
+- **Weitere Werte** stellen bis zu vier zusätzliche Berechnungen neben den Hauptwert. Jeder Wert wird eine eigene Reihe mit Legende; beides zusammen (Datenreihen und weitere Werte) geht nicht.
 
-**Sankey-Diagramm (Flüsse)** lässt jeden Eintrag vom Wert seiner **Quelle** zum Wert seines **Ziels** fließen – etwa *Von* und *Nach* – mit einem Eintrag je Fluss (Anzahl) oder der Summe einer Zahl-Eigenschaft als Betrag; optional mit **Einheit** wie `€`. Gleiche Werte in Quelle und Ziel sind ein Knoten, so lassen sich Flüsse über mehrere Stufen verketten. Die Wertetabelle listet jeden Fluss; ein Klick zeigt seine Einträge. Flüsse, die einen Kreis schließen, oder negative Beträge fehlen im Bild (ein Hinweis sagt, wie viele), stehen aber in Tabelle und CSV.
+**Sankey-Diagramm (Flüsse)** lässt jeden Eintrag vom Wert seiner **Quelle** zum Wert seines **Ziels** fließen (etwa *Von* und *Nach*), mit einem Eintrag je Fluss (Anzahl) oder der Summe einer Zahl-Eigenschaft als Betrag; optional mit **Einheit** wie `€`. Gleiche Werte in Quelle und Ziel sind ein Knoten, so lassen sich Flüsse über mehrere Stufen verketten. Die Wertetabelle listet jeden Fluss; ein Klick zeigt seine Einträge. Flüsse, die einen Kreis schließen, oder negative Beträge fehlen im Bild (ein Hinweis sagt, wie viele), stehen aber in Tabelle und CSV.
 
 ## Formular
 
@@ -191,6 +192,6 @@ Zum Lesen braucht man Zugriff auf Dokument und Quelle. Die Einbettung erteilt ke
 Steht die verknüpfte Datenbank im Inhalt eines Eintrags, kann ihr Filter auf den Eintrag selbst zeigen: Wähle bei einer Relation zur Datenbank des Eintrags den Wert **Dieser Eintrag**. Im Inhalt eines Projekts zeigt eine Ansicht der Aufgaben mit *Projekt ist Dieser Eintrag* dann nur die Aufgaben dieses Projekts. Alle Aufgaben bleiben in einer gemeinsamen Datenbank.
 
 - **Neu** in dieser Ansicht verknüpft die neue Aufgabe gleich mit dem Projekt, auch wenn die Relation in der Ansicht ausgeblendet ist.
-- In einer **Datensatzvorlage** bleibt *Dieser Eintrag* ein Verweis auf den jeweiligen Eintrag: Jedes Projekt, das du aus der Vorlage anlegst, zeigt seine eigenen Aufgaben.
+- In einer **Eintragsvorlage** bleibt *Dieser Eintrag* ein Verweis auf den jeweiligen Eintrag: Jedes Projekt, das du aus der Vorlage anlegst, zeigt seine eigenen Aufgaben.
 - Beim Einfügen mit `/db` legt **Nur Einträge zeigen, die mit diesem Eintrag verknüpft sind** den Filter in einem Schritt an, mit der ersten Relation der gewählten Datenbank zu diesem Eintrag.
 - Du siehst nur Einträge, die du auch in der Quelle sehen darfst. Auf einer normalen Seite steht *Dieser Eintrag* für keinen Eintrag; ein Hinweis in der Einbettung sagt das.

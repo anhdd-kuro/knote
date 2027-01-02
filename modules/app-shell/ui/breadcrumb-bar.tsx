@@ -1,3 +1,4 @@
+import { useListBack } from "./list-back";
 import type { Dispatch, SetStateAction } from "react";
 import type { useT } from "@/modules/i18n/ui/i18n";
 import type { useWorkspaceLayout } from "./use-workspace-layout";
@@ -15,7 +16,6 @@ import { SETTINGS_DIALOG_MEDIA } from "@/modules/settings-kit/ui/settings-frame"
 import { useMediaQuery } from "@/modules/ui/ui/use-media-query";
 import { SidebarSimple, ListDashes } from "@phosphor-icons/react";
 import { PageBreadcrumb } from "@/modules/documents/ui/page-breadcrumb";
-import { pageLocationHash } from "@/modules/ui/page-location";
 import { structuralPath } from "@/modules/document-model/page-path";
 export function BreadcrumbBar({
   t,
@@ -78,6 +78,12 @@ export function BreadcrumbBar({
   const settingsDialog = useMediaQuery(SETTINGS_DIALOG_MEDIA, "immediate") && screen === "settings";
   // Phones: in the settings the one back arrow says where it leads.
   const settingsBack = useSettingsBack(describeStep);
+  const listBack = useListBack();
+  function officePath(page: { id: string; title: string }) {
+    const known = titledPages.find((p) => p.id === page.id);
+    const path = structuralPath(titledPages, known ?? { ...page, parent_id: null, icon: "", kind: "document" }, null, boot.recordParents);
+    return [...(known ? spaceCrumbs(known.space_id) : []), ...path.map((segment) => ({ ...segment, current: false }))];
+  }
   return (
     <>
     <div className="breadcrumb">
@@ -97,7 +103,7 @@ export function BreadcrumbBar({
           backHint={backHint}
           forwardHint={forwardHint}
           describe={describeStep}
-          named={phone && screen === "settings" ? settingsBack : undefined}
+          named={!phone ? undefined : screen === "settings" ? settingsBack : listBack}
         />
       )}
       {/* The document list (#1010): on or off; on phones, where it is a
@@ -157,7 +163,7 @@ export function BreadcrumbBar({
           )}
         </span>
       ) : screen === "office" && officeShown?.page ? (
-        <a href={pageLocationHash({ pageId: officeShown.page.id })}>{officeShown.page.title || t("Ohne Titel", "Untitled")}</a>
+        <PageBreadcrumb segments={officePath(officeShown.page)} room={phone ? 2 : 4} />
       ) : (
         <span className={screen === "home" ? "breadcrumb-home" : screen === "settings" ? "breadcrumb-settings" : undefined}>
           {

@@ -1,5 +1,6 @@
 "use client";
 import { useHydrated } from "@tanstack/react-router";
+import { serverFetch } from "@/modules/platform/server-fetch";
 import { isFormattedText } from "@/modules/shared/inline-markdown";
 import { checkShareResponse, publishingError, usePublishingAction } from "./publishing-action";
 import { titleInField } from "@/modules/shared/untitled";
@@ -14,6 +15,7 @@ import { CellInput, FieldLabel, type CellFile } from "@/modules/databases/ui/cel
 import type { SharedComment } from "@/modules/publishing/shared-content";
 import type { Field, Row } from "@/modules/shared/types";
 import { compressImage } from "@/modules/files/image-compress";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 const SharedEditor = dynamic(() => loadView(() => import("./shared-editor")), { ssr: false });
 type Content = {
   pageId: string;
@@ -105,6 +107,8 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
     [body, setBody, bodyRef, bodyInput] = useGuestField(),
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
+    // What the message is about: it stands there, not below all comments.
+    [about, setAbout] = useState("save"),
     [newTitle, setNewTitle, newTitleRef, newTitleInput] = useGuestField(),
     [creating, setCreating] = useState(false),
     [uploaded, setUploaded] = useState<CellFile[]>([]);
@@ -140,6 +144,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       // Unavailable or invalid session data must not block the saved page.
     }
   };
+  const inline = useInlineForm(editing);
   // Content is edited live together with members and other guests.
   const versionRef = useRef(data.version);
   const related = Object.fromEntries(
@@ -162,14 +167,16 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       setData((d) => (d.version === version ? d : { ...d, version }));
     },
   });
+  const saved = t("Live · Inhalt gespeichert, Änderungen anderer erscheinen automatisch", "Live · content saved, changes by others appear automatically");
   async function upload(original: File) {
+    setAbout("save");
     setError("");
     try {
       const file = await compressImage(original);
       const form = new FormData();
       form.set("pageId", data.pageId);
       form.set("file", file);
-      const response = await fetch(`/api/share/${token}/files`, {
+      const response = await serverFetch(t, `/api/share/${token}/files`, {
         method: "POST",
         body: form,
       });
@@ -190,11 +197,12 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
   async function send(payload: GuestAction): Promise<Content | null> {
     const signal = begin();
     if (!signal) return null;
+    setAbout(payload.action);
     setError("");
     setStatus("");
     const work = async () => {
       try {
-        const response = await fetch(`/api/share/${token}`, {
+        const response = await serverFetch(t, `/api/share/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -225,6 +233,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
   async function startEdit() {
     const signal = begin();
     if (!signal) return null;
+    setAbout("save");
     setError("");
     setStatus("");
     const work = async () => {
@@ -233,7 +242,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
           pageId: data.pageId,
           ...(!!data.rowId && { rowId: data.rowId }),
         });
-        const response = await fetch(`/api/share/${token}?${query}`, {
+        const response = await serverFetch(t, `/api/share/${token}?${query}`, {
           cache: "no-store", signal,
         });
         const result = await response.json();
@@ -259,6 +268,17 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       finish(signal);
     });
   }
+  const message = (action: string) =>
+    about === action && (
+      <>
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+        {status && <p role="status">{status}</p>}
+      </>
+    );
   const cellsChanged = () =>
     Object.fromEntries(
       data.fields
@@ -277,6 +297,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       if (live.unsent() ? !(await confirmDiscard()) : left && !(await confirmDiscard(t("Änderungen an Titel und Eigenschaften verwerfen? Der Inhalt ist schon gespeichert.", "Discard the changes to the title and the properties? The content is already saved."))))
         return;
       if (signal.aborted) return;
+      setError("");
       setEditing(false);
       location.reload();
     } finally {
@@ -297,12 +318,12 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
         {data.locked && t(" Die Seite ist schreibgeschützt.", " The page is read-only.")}
       </p>
       {data.role === "editor" && !data.locked && !editing && (
-        <button className="button" disabled={!hydrated || busy} onClick={startEdit}>
+        <button ref={inline.opener} className="button" disabled={!hydrated || busy} onClick={startEdit}>
           {data.canEditContent || data.rowId ? t("Inhalt bearbeiten", "Edit content") : t("Titel bearbeiten", "Edit title")}
         </button>
       )}
       {editing && (
-        <div className="shared-edit-form">
+        <div ref={inline.form} className="shared-edit-form">
           {!data.rowId && (
             <label>
               {t("Seitentitel", "Page title")}
@@ -352,14 +373,10 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
                   disabled={busy}
                   upload={upload}
                 />
-                <p className="shared-live-status m-[theme(--spacing-fixed-8)_0_0] text-secondary-text [font-size:var(--text-md)]" aria-live="polite">
-                  {live.resetRequired
+                <p className="shared-live-status display-grid [&>span]:[grid-area:1/1] after:[grid-area:1/1] after:invisible after:content-[attr(data-room)] m-[theme(--spacing-fixed-8)_0_0] text-secondary-text [font-size:var(--text-md)]" aria-live="polite" data-room={saved}>
+                  <span>{live.resetRequired
                     ? t("Die Seite wurde ersetzt. Kopiere ungespeicherte Inhalte, Titel und Eigenschaften vor dem Neuladen.", "This page was replaced. Copy unsaved content, title and properties before loading the latest version.")
-                    : live.state === "error"
-                    ? t(`Live-Bearbeitung: ${live.error}`, `Live editing: ${live.error}`)
-                    : live.state === "saving"
-                      ? t("Live · wird gespeichert …", "Live · saving …")
-                      : t("Live · Inhalt gespeichert, Änderungen anderer erscheinen automatisch", "Live · content saved, changes by others appear automatically")}
+                    : live.state === "error" ? t(`Live-Bearbeitung: ${live.error}`, `Live editing: ${live.error}`) : live.state === "saving" ? t("Live · wird gespeichert …", "Live · saving …") : saved}</span>
                 </p>
               </>
             ) : (
@@ -373,6 +390,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
               disabled={busy || live.resetRequired}
               onClick={async () => {
                 if (data.canEditContent) {
+                  setAbout("save");
                   const signal = begin();
                   if (!signal) return;
                   setError("");
@@ -420,7 +438,11 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
             <button
               className="button"
               disabled={busy}
-              onClick={live.resetRequired ? startEdit : () => (data.canEditContent ? close().catch(() => console.warn("Shared editor close failed")) : setEditing(false))}
+              onClick={live.resetRequired ? startEdit : () => {
+                if (data.canEditContent) return close().catch(() => console.warn("Shared editor close failed"));
+                setError("");
+                setEditing(false);
+              }}
             >
               {live.resetRequired
                 ? t("Entwürfe verwerfen und neu laden", "Discard drafts and load latest")
@@ -429,6 +451,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
           </div>
         </div>
       )}
+      {message("save")}
       {data.role === "editor" && !data.locked && data.titleField && (
         <form
           className="shared-new-record"
@@ -468,6 +491,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
           </button>
         </form>
       )}
+      {message("create")}
       {guestComments && !data.commentsOff && (
         <>
           <h2>{t("Kommentare zur Freigabe", "Comments on this share")}</h2>
@@ -500,6 +524,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
             {t("Dein Name", "Your name")}
             <input
               aria-label={t("Dein Name", "Your name")}
+              autoComplete="name"
               required
               maxLength={80}
               ref={nameRef}
@@ -526,12 +551,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
           </button>
         </form>
       )}
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      )}
-      {status && <p role="status">{status}</p>}
+      {message("comment")}
     </section>
   );
 }

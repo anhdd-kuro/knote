@@ -41,7 +41,9 @@ test("the compact header puts the title beside the view tabs and saves room (#10
   // (modules/documents/ui/page-menu.tsx Sub).
   await searchPageMenu(page, "Kompakter Kopf");
   await menuLevel(page, "Darstellung & Layout");
-  await page.getByRole("menuitemcheckbox", { name: /Kompakter Kopf/ }).click();
+  const compact = page.getByRole("menuitemcheckbox", { name: /Kompakter Kopf/ });
+  await compact.click();
+  await expect(compact).toBeChecked();
   await page.keyboard.press("Escape");
 
   await expect(page.locator("article.compact-header")).toBeVisible();

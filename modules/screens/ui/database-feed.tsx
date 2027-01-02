@@ -21,12 +21,12 @@ import { defaultFeed, feedExcerpt } from "@/modules/database-model/database-feed
 import { isFeedRowFolded, withFeedAllFolded, withFeedRowFolded, type FeedViewFolds } from "@/modules/database-model/feed-folds";
 import { useFeedFolds } from "@/modules/databases/ui/feed-folds";
 import { useMasonry } from "@/modules/home/ui/use-masonry";
-import { cellText } from "@/modules/shared/cell-text";
 import type { Comment, Field, Row, MemberProfile, View } from "@/modules/shared/types";
 import { Avatar } from "@/modules/ui/ui/ui";
 function FeedEntry<CommentResult>({
   databaseId,
   row,
+  title,
   titleField,
   properties,
   view,
@@ -54,6 +54,7 @@ function FeedEntry<CommentResult>({
   editor?: { property: (field: Field) => ReactNode; document: ReactNode };
   onComment?: (body: string) => Promise<CommentResult>;
   row: Row;
+  title: string;
   titleField: Field;
   properties: Field[];
   view: View;
@@ -70,7 +71,6 @@ function FeedEntry<CommentResult>({
     [sending, setSending] = useState(false);
   const name =
     members.find((m) => m.id === row.created_by)?.name || t("Unbekannte Person", "Unknown person");
-  const title = cellText(row.cells[titleField.id]) || t("Ohne Titel", "Untitled");
   const date = new Date(
     row.created_at.includes("T")
       ? row.created_at
@@ -168,7 +168,7 @@ function FeedEntry<CommentResult>({
           </button>
         )}
         {onEdit && (
-          <button onClick={() => onEdit(!editing)} aria-pressed={editing}>
+          <button onClick={() => onEdit(!editing)}>
             <PencilSimple size={16} />
             {editing ? t("Fertig", "Done") : t("Bearbeiten", "Edit")}
           </button>
@@ -211,6 +211,7 @@ function FeedEntry<CommentResult>({
   );
 }
 export default function DatabaseFeed<CommentResult>({
+  titleText,
   rows,
   fields,
   visibleFields,
@@ -229,6 +230,7 @@ export default function DatabaseFeed<CommentResult>({
   folds: storedFolds,
 }: {
   databaseId: string;
+  titleText: (row: Row) => string;
   // This person's folded records in this view (#981; none: all open).
   folds?: FeedViewFolds;
   // Comments hidden (#794): no count and no comment field.
@@ -299,6 +301,7 @@ export default function DatabaseFeed<CommentResult>({
           databaseId={databaseId}
           row={row}
           rowEvents={rowEvents(row)}
+          title={titleText(row) || t("Ohne Titel", "Untitled")}
           titleField={fields[0]}
           properties={properties}
           view={commentsShown ? view : { ...view, feed: { ...(view.feed || defaultFeed), showComments: false } }}

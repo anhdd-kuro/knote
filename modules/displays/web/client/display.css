@@ -153,12 +153,10 @@ p {
 .scene > :last-child,
 .scene > .pages,
 .scene > .flow,
+.scene > .room,
 .scene > .calendar {
   flex: 1 1 0;
   min-height: 0;
-}
-.scene > .page-note {
-  flex: none;
 }
 .enter {
   animation: enter 0.45s ease-out;
@@ -196,10 +194,11 @@ p {
   object-fit: contain;
   object-position: left center;
 }
-.page-note {
-  position: absolute;
-  right: calc(var(--u) * 3);
-  bottom: calc(var(--u) * 0.5);
+/* Below the content, half in the scene's padding. */
+.scene > .page-note {
+  flex: none;
+  align-self: flex-end;
+  margin: calc(var(--u) * 0.4) 0 calc(var(--u) * -1.3);
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -280,14 +279,15 @@ p {
 .with-banner .transcribed {
   bottom: calc(var(--u) * 6 + var(--space-1));
 }
+/* In line with the page's own buttons at the bottom; a button has a margin. */
 .offer {
   position: absolute;
   z-index: 2;
-  right: calc(var(--u) * 3);
-  bottom: calc(var(--u) * 3);
+  right: calc(var(--u) * 3 - var(--space-1));
+  bottom: calc(var(--space-3) - var(--space-1));
 }
 .with-banner > .offer {
-  bottom: calc(var(--u) * 7.5);
+  bottom: calc(var(--u) * 6 + var(--space-3) - var(--space-1));
 }
 .toast {
   top: var(--space-4);
@@ -1279,10 +1279,18 @@ td {
 .tile .in-tile {
   font-size: var(--text-s);
 }
-.number {
+/* The value in the middle whatever is below it, so neighbouring tiles have
+   theirs on one height (the tile itself is named "number" too). */
+.tile > .number {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+}
+.tile > .number::before {
+  content: "";
+}
+.tile > .number::before,
+.tile > .number > .under {
+  flex: 1 1 0;
 }
 .number .value {
   overflow: hidden;
@@ -1347,6 +1355,8 @@ td {
 }
 .cell:first-child {
   flex-grow: 1.8;
+}
+.body .cell:first-child {
   font-weight: 600;
 }
 .cell.end {
@@ -1597,9 +1607,6 @@ td {
   flex: none;
   width: calc(var(--u) * 20);
 }
-.portrait .share-code {
-  font-size: var(--text-l);
-}
 .share-how {
   flex: 1 1 0;
   min-width: 0;
@@ -1612,13 +1619,13 @@ td {
   font-size: var(--text-s);
   overflow-wrap: break-word;
 }
-/* The code fits its column in wide system fonts too (macOS, Apple TV). */
+/* Whole beside the QR code: larger, its end was cut off. One of wide letters
+   breaks between its halves. */
 .share-code {
-  font-size: calc(var(--u) * 3);
-  font-weight: 600;
+  font-size: var(--text-l);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  white-space: nowrap;
 }
 .call,
 .watch {
@@ -1674,6 +1681,9 @@ td {
   border: calc(var(--u) * 0.3) solid transparent;
   border-radius: var(--radius);
   background: var(--surface);
+  /* The edge of a tile without a camera, inside the frame of who speaks. */
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 calc(var(--u) * 0.1) var(--line);
   overflow: hidden;
 }
 .speaking .seat-in {
@@ -1697,6 +1707,14 @@ td {
   left: 0;
   width: 100%;
   height: 100%;
+}
+/* Beside a shared screen the tiles are low: the initials above the name. */
+.shared .seat.more,
+.shared .face {
+  font-size: var(--text-l);
+}
+.shared .face {
+  padding-bottom: calc(var(--u) * 2.6);
 }
 .camera {
   background: #000000;
@@ -1760,7 +1778,7 @@ td {
   content: "";
 }
 /* What is said in a call; a number tile has a caption of its own. */
-.call-stage > .caption {
+.call-stage > .call-caption {
   position: absolute;
   bottom: var(--space-2);
   left: 10%;

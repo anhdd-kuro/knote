@@ -18,6 +18,7 @@ import { tr } from "@/modules/i18n/locale-tag";
 import { serverMessage } from "@/modules/i18n/server-message";
 import type { Page } from "@/modules/shared/types";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { reportError, api, friendlyError } from "@/modules/ui/ui/ui";
@@ -128,6 +129,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
     }
   }
   const unexpectedError = () => liveErrorRef.current?.(friendlyError(null));
+  const inline = useInlineForm<HTMLFormElement>(adding && (editing?.id ?? "new"));
   const reset = () => {
     setLabel("");
     setSenders("");
@@ -155,6 +157,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
   const emailFields = editing && editing.pageId === pageId ? editing.emailFields || [] : [];
   const form = (
     <form
+      ref={inline.form}
       method="post"
       action="/api/auth/no-script"
       className="ws-form display-grid gap-fixed-14"
@@ -191,7 +194,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
       </div>
       <div className="ws-field display-grid gap-fixed-6 min-w-0">
         <label htmlFor="inbound-senders">{t("Erlaubte Absender", "Allowed senders")}</label>
-        <input disabled={busy} id="inbound-senders" required={!everyone} value={senders} onChange={(e) => setSenders(e.target.value)} placeholder="@firma.de, ada@example.org" aria-describedby="inbound-senders-hint" />
+        <input disabled={busy} id="inbound-senders" required={!everyone} value={senders} onChange={(e) => setSenders(e.target.value)} placeholder={t("@firma.de, ada@example.org", "@company.com, ada@example.org")} aria-describedby="inbound-senders-hint" />
         <small id="inbound-senders-hint">{t("Adressen oder ganze Domains (@firma.de), durch Komma getrennt.", "Addresses or whole domains (@company.com), separated by commas.")}</small>
       </div>
       <label className="ws-check">
@@ -302,6 +305,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
         <ul className="ws-list display-grid m-0 p-0 list-none" aria-label={t("Adressen", "Addresses")}>
           {data.addresses.map((a) => {
             const address = data.imap && a.email ? a.email : a.webhookUrl;
+            const name = a.label || a.target.title || t("Ohne Titel", "Untitled");
             return (
               <li key={a.id} className="ws-item border-t border-t-border">
                 <span className="ws-item-icon display-grid place-items-center rounded-fixed-10 bg-surface text-secondary-text" aria-hidden>
@@ -309,7 +313,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                 </span>
                 <div className="ws-item-text display-grid gap-fixed-3 min-w-0 text-md-plus wrap-anywhere">
                   <strong>
-                    {a.label || a.target.title || t("Ohne Titel", "Untitled")}
+                    {name}
                     {a.target.deleted && <StatusBadge tone="warn">{t("Ziel im Papierkorb", "target in the trash")}</StatusBadge>}
                     {a.lastError && <StatusBadge tone="error">{t("Fehler", "Error")}</StatusBadge>}
                   </strong>
@@ -328,18 +332,18 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                   </small>
                 </div>
                 <span className="ws-item-controls min-w-0">
-                  <button type="button" className="icon-button" title={t("Bearbeiten", "Edit")} aria-label={t("E-Mail-Eingang bearbeiten", "Edit inbound address")} disabled={busy} onClick={() => edit(a)}>
+                  <button type="button" className="icon-button" title={t("Bearbeiten", "Edit")} aria-label={`${t("E-Mail-Eingang bearbeiten", "Edit inbound address")}: ${name}`} disabled={busy} onClick={() => edit(a)}>
                     <PencilSimple size={18} />
                   </button>
-                  <CopyButton className="icon-button" label={t("Adresse kopieren", "Copy address")} icon={<Copy size={18} />} disabled={busy} value={address} onRefused={(message) => liveErrorRef.current?.(message)} />
+                  <CopyButton className="icon-button" aria-label={`${t("Adresse kopieren", "Copy address")}: ${name}`} label={t("Adresse kopieren", "Copy address")} icon={<Copy size={18} />} disabled={busy} value={address} onRefused={(message) => liveErrorRef.current?.(message)} />
                   <button
                     type="button"
                     className="icon-button"
                     title={t("Neues Token erzeugen", "Generate a new token")}
-                    aria-label={t("Neues Token erzeugen", "Generate a new token")}
+                    aria-label={`${t("Neues Token erzeugen", "Generate a new token")}: ${name}`}
                     disabled={busy}
                     onClick={() => {
-                      confirmDanger(t("Die bisherige Adresse funktioniert danach nicht mehr. Fortfahren?", "The current address stops working. Continue?"), t("Neu erzeugen", "Regenerate"))
+                      confirmDanger(t(`Neues Token für „${name}“ erzeugen? Die bisherige Adresse funktioniert danach nicht mehr.`, `Generate a new token for “${name}”? The current address stops working.`), t("Neu erzeugen", "Regenerate"))
                         .then((ok) => { if (ok) return act({ action: "inbound.rotate", id: a.id }); })
                         .catch(unexpectedError);
                     }}
@@ -350,10 +354,10 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                     type="button"
                     className="icon-button ws-danger-icon"
                     title={t("Löschen", "Delete")}
-                    aria-label={t("E-Mail-Eingang löschen", "Delete inbound address")}
+                    aria-label={`${t("E-Mail-Eingang löschen", "Delete inbound address")}: ${name}`}
                     disabled={busy}
                     onClick={() => {
-                      confirmDanger(t("Diesen E-Mail-Eingang löschen?", "Delete this inbound address?"), t("Löschen", "Delete"))
+                      confirmDanger(t(`Den E-Mail-Eingang „${name}“ löschen?`, `Delete the inbound address “${name}”?`), t("Löschen", "Delete"))
                         .then((ok) => { if (ok) return act({ action: "inbound.delete", id: a.id }); })
                         .catch(unexpectedError);
                     }}
@@ -379,10 +383,10 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                                   : t("Absenderprüfung nicht bestanden", "Sender check not passed")}
                             </small>
                           </span>
-                          <button type="button" className="button compact" disabled={busy} onClick={() => act({ action: "inbound.review", id: a.id, review: r.id, decision: "approve" }).catch(unexpectedError)}>
+                          <button type="button" className="button compact" aria-label={`${t("Annehmen", "Approve")}: ${r.subject || r.sender}`} onClick={() => act({ action: "inbound.review", id: a.id, review: r.id, decision: "approve" })}>
                             <Check aria-hidden /> {t("Annehmen", "Approve")}
                           </button>
-                          <button type="button" className="button compact" onClick={async () => {
+                          <button type="button" className="button compact" aria-label={`${t("Ablehnen", "Reject")}: ${r.subject || r.sender}`} onClick={async () => {
                             if (await confirmDanger(t(`E-Mail von ${r.sender} ablehnen? Sie wird verworfen.`, `Reject the e-mail from ${r.sender}? It is dropped.`), t("Ablehnen", "Reject"))) act({ action: "inbound.review", id: a.id, review: r.id, decision: "reject" }).catch(reportError);
                           }}>
                             <X aria-hidden /> {t("Ablehnen", "Reject")}

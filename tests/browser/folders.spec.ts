@@ -104,6 +104,23 @@ test("files are renamed, selected with the keyboard and moved; their address sta
   await page.keyboard.press("Shift+Space");
   const bar = page.getByRole("toolbar", { name: "Dateiauswahl" });
   await expect(bar).toContainText("3 ausgewählt");
+  // The bar and the menu of a selected file name the actions alike, and at
+  // the window's lower edge the menu stands above its button.
+  const more = page.getByRole("button", { name: "Aktionen für c.txt" });
+  const size = page.viewportSize()!;
+  const at = (await more.boundingBox())!;
+  await page.setViewportSize({ width: size.width, height: Math.ceil(at.y + at.height) + 24 });
+  await more.click();
+  const menu = page.getByRole("menu", { name: "3 Dateien" });
+  for (const name of ["Als ZIP herunterladen", "In Ordner kopieren …"]) {
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name, exact: true })).toBeAttached();
+  }
+  const box = (await menu.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual((await more.boundingBox())!.y + 1);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.setViewportSize(size);
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
 
@@ -111,6 +128,9 @@ test("files are renamed, selected with the keyboard and moved; their address sta
   await page.getByRole("button", { name: "Aktionen für Anfang.txt" }).click();
   await page.getByRole("menuitem", { name: "Verschieben …" }).click();
   const dialog = page.getByRole("dialog", { name: "In einen Ordner verschieben" });
+  // A long list scrolls; its rows keep the height of their two lines.
+  await expect(dialog.getByRole("option").first()).toBeVisible();
+  expect(await dialog.getByRole("option").evaluateAll((rows) => rows.filter((row) => row.scrollHeight > row.clientHeight + 1).length)).toBe(0);
   await dialog.getByLabel("Ordner suchen").fill(`Ziel ${tag}`);
   await dialog.getByRole("option", { name: new RegExp(`Ziel ${tag}`) }).first().click();
   await expect(dialog).toContainText("Links zu den Dateien bleiben gleich.");
@@ -133,6 +153,90 @@ test("files are renamed, selected with the keyboard and moved; their address sta
   await expect(list(page).getByRole("link", { name: "neu.txt" })).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
   for (const id of [root, other]) await command({ action: "page.delete", pageId: id });
+});
+
+test("a file of a folder becomes a record in a database, from the same menu as in Medien (#2099)", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const mobile = testInfo.project.name === "mobile";
+  const { boot, command, folder, upload, names } = await setup(page);
+  const tag = `${testInfo.project.name}${Date.now()}`;
+  const root = await folder(`Belege ${tag}`);
+  const file = await upload(root, `Quittung ${tag}.txt`);
+  await upload(root, `Zweite ${tag}.txt`);
+  const database = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "database", title: `Ausgaben ${tag}` })).id as string;
+  const read = async () => (await page.request.get(`/api/pages/${database}`)).json();
+  await command({
+    action: "database.update",
+    pageId: database,
+    version: (await read()).database.version,
+    fields: [
+      { id: "title", name: "Name", type: "text" },
+      { id: "scan", name: "Scan", type: "files" },
+    ],
+    views: [{ id: "table", name: "Tabelle", type: "table", filters: [], sorts: [] }],
+  });
+  await page.goto(`/#page=${root}`);
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+
+  await page.getByRole("button", { name: `Aktionen für Quittung ${tag}.txt` }).click();
+  await menuLevel(page);
+  const more = page.getByRole("menu", { name: "Mehr", exact: true });
+  await expect(more.getByRole("menuitem")).toHaveText([...(mobile ? ["Zurück"] : []), "Neue Version hochladen …", "Versionen …", "In Ordner kopieren …", "Als Eintrag in Datenbank …", "In Seite einfügen …"]);
+  await more.getByRole("menuitem", { name: "Als Eintrag in Datenbank …", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Als Eintrag in Datenbank" });
+  await expect(dialog).toContainText(`Quittung ${tag}.txt`);
+  await dialog.getByLabel("Datenbank suchen").fill(`Ausgaben ${tag}`);
+  await dialog.getByRole("option", { name: new RegExp(`Ausgaben ${tag}`) }).first().click();
+  await expect(dialog).toContainText("Die Datei kommt in die Eigenschaft „Scan“.");
+  await dialog.getByRole("button", { name: "Eintrag erstellen", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The same file, still in the folder; the message leads to the database.
+  const toast = page.locator(".toast", { hasText: `„Quittung ${tag}.txt“ ist jetzt ein Eintrag in „Ausgaben ${tag}“.` });
+  await expect(toast).toBeVisible();
+  expect((await names(root)).sort()).toEqual([`Quittung ${tag}.txt`, `Zweite ${tag}.txt`]);
+  const made = ((await read()).rows as { cells: Record<string, unknown> }[]).filter((row) => row.cells.title === `Quittung ${tag}`);
+  expect(made.map((row) => row.cells.scan)).toEqual([[file.url]]);
+  await toast.getByRole("button", { name: "Öffnen", exact: true }).click();
+  await expect.poll(() => page.url()).toContain(`#page=${database}`);
+  await expect(page.locator(".database").first()).toContainText(`Quittung ${tag}`);
+
+  // Several files at once: one record per file is not offered, as in Medien.
+  if (!mobile) {
+    await page.goto(`/#page=${root}`);
+    await list(page).getByRole("link", { name: `Quittung ${tag}.txt` }).focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+Space");
+    await page.getByRole("button", { name: `Aktionen für Zweite ${tag}.txt` }).click();
+    const many = page.getByRole("menu", { name: "2 Dateien" });
+    await expect(many.getByRole("menuitem", { name: "In Ordner kopieren …", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Als Eintrag in Datenbank …" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  expect(errors).toEqual([]);
+  for (const id of [database, root]) await command({ action: "page.delete", pageId: id });
+});
+
+test("on a phone the folder's tools are of one height, and a dialog's title cuts the file name alone", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  const { command, folder, upload } = await setup(page);
+  const root = await folder(`Langer Name ${Date.now()}`);
+  const name = "Patientenverfuegung-und-Vorsorgevollmacht-2031.txt";
+  await upload(root, name);
+  await page.goto(`/#page=${root}`);
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
+  const height = async (selector: string) => (await page.locator(selector).first().boundingBox())!.height;
+  expect(Math.abs((await height(".folder-look")) - (await height(".folder-filters .fp-select")))).toBeLessThanOrEqual(2);
+  await page.getByRole("button", { name: `Aktionen für ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Verschieben …" }).click();
+  const heading = page.getByRole("dialog", { name: "In einen Ordner verschieben" }).locator(".modal-heading");
+  const cut = (selector: string) => heading.locator(selector).evaluate((el) => el.scrollWidth > el.clientWidth);
+  await expect(heading.locator(".modal-subtitle")).toHaveText(name);
+  expect(await cut(".modal-title")).toBe(false);
+  expect(await cut(".modal-subtitle")).toBe(true);
+  await command({ action: "page.delete", pageId: root });
 });
 
 test("a published folder shows its files read-only", async ({ page, browser }, testInfo) => {
@@ -184,6 +288,7 @@ test("full width for a folder and its subfolders, also a new one (#1899)", async
   await expect(below).not.toBeChecked();
   await below.click();
   await expect(content).toHaveClass(/full-width/);
+  await expect(below).toBeChecked();
 
   const later = await folder(`Neu ${tag}`, sub);
   await page.goto("about:blank");

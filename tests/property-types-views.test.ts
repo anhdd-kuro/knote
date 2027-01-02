@@ -40,6 +40,7 @@ const TYPES = {
   sla: [{}, "risk", /Gefährdet/],
   last_contact: [{}, "2026-12-01", /2026-12-01/],
   next_step: [{}, "2026-12-01", /2026-12-01/],
+  button: [{ buttonLabel: "Freigeben" }, undefined, /Freigeben/],
 } satisfies Record<Exclude<FieldType, "text">, Sample>;
 const title: Field = { id: "title", name: "Name", type: "text" };
 const day: Field = { id: "day0", name: "Beginn", type: "date" };

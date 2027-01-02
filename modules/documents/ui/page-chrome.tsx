@@ -154,12 +154,15 @@ export function PageHeader({
   const shownTitle = applied?.pageId === page.id ? applied.title : page.title;
   const hintable = titles && !!aiTitle?.hasContent && !page.journal_date && looksLikeFileName(shownTitle);
   const storedDismissed = useSyncExternalStore(noSubscription, () => hintable && titleHintDismissed(page.id), () => true);
+  const pageIcon = <PageIcon name={shownPageIcon(page.icon, page.kind)} size={iconPixels[page.icon_size || ""]} />;
   const chip = hintable && !suggest && !storedDismissed && dismissedPage !== page.id;
   return (
     <div className={`document-header relative grid-cols-[auto_minmax(0,_1fr)]${iconPlace === "inline" ? " icon-inline" : ""}`}>
-      <button className="large-page-icon" title={t("Seitensymbol ändern", "Change page icon")} onClick={() => onIcon?.()}>
-        <PageIcon name={shownPageIcon(page.icon, page.kind)} size={iconPixels[page.icon_size || ""]} />
-      </button>
+      {onIcon ? (
+        <button className="large-page-icon" title={t("Seitensymbol ändern", "Change page icon")} onClick={onIcon}>{pageIcon}</button>
+      ) : (
+        <span className="large-page-icon">{pageIcon}</span>
+      )}
       {/* Above the title, on hovering the header or with the focus in it: what
           the page can still be given, as in Notion. */}
       {((onIcon && !page.icon) || (onAddCover && !page.cover) || onAddComment) && (

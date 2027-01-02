@@ -1,3 +1,6 @@
+import { trashQuestion } from "@/modules/shared/trash-question";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import type { PageDataState } from "../shell-data/use-page-data";
 import { z } from "zod";
 import { useCallback, useRef, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Page, Bootstrap } from "@/modules/shared/types";
@@ -9,14 +12,17 @@ import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { runWorkspaceAction } from "../background-tasks";
 import { Lock, LockOpen, Star, Archive, Link as LinkIcon } from "@phosphor-icons/react";
 import { pageLocationHash } from "@/modules/ui/page-location";
-import { api } from "@/modules/ui/ui/ui";
+import { api, deviceOffline } from "@/modules/ui/ui/ui";
 import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { allowedTargets, moveTargets, withDescendants, rememberMoveTarget } from "@/modules/database-model/move-targets";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { toastSerial, undoShownSince } from "@/modules/ui/ui/toast";
 import type { Command } from "@/modules/app-shell/optimistic-commands";
 import type { Screen } from "../screen";
-export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelectedPages, lastSelected, boot, setSelecting, t, selectedPages, bulkTarget, activePages, canCreate, bulkBusy, notify, notifyError, setMetaMove, bulkDialog, recordItems, setBulkTarget, bulkAsRecords, setBulkDialog, setToRecords, setBulkBusy, act }: {
+export function usePageSelection({ core, leaveDeleted, openPage, screen, pageId, treeRoot, treeIndex, setSelectedPages, lastSelected, boot, setSelecting, t, selectedPages, bulkTarget, activePages, canCreate, bulkBusy, notify, notifyError, setMetaMove, bulkDialog, recordItems, setBulkTarget, bulkAsRecords, setBulkDialog, setToRecords, setBulkBusy, act }: {
+  core: PageDataState;
+  leaveDeleted: (id: string) => void;
+  openPage: (id: string) => Promise<void>;
   screen: Screen;
   pageId: string | null;
   treeRoot: RefObject<HTMLElement | null>;
@@ -236,6 +242,37 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
     }
     runWorkspaceAction(bulkPages("move", target));
   }
+  const { localWaiting, bootRef, screenRef, currentId } = core;
+  // Before pages go to the trash (page menu, page tree, selection): the
+  // question when public links or forms end with them, asked once for all of them. A
+  // page made offline has none, and offline the command itself says so.
+  // A second click while the server is asked does nothing.
+  const askingTrash = useRef(false);
+  async function mayTrash(pageIds: string[]) {
+    if (askingTrash.current) return false;
+    const ids = pageIds.filter((id) => !localWaiting(id));
+    if (!ids.length || deviceOffline()) return true;
+    askingTrash.current = true;
+    try {
+      const { linked, forms } = await api<{ linked: string[]; forms: string[] }>("/api/command", { action: "page.trashCheck", pageIds: ids });
+      const pages = bootRef.current.pages;
+      const question = trashQuestion(pageIds.map((id) => pages.find((p) => p.id === id) ?? { id }), linked, forms);
+      return !question || (await confirmDanger(question, t("In den Papierkorb", "Move to trash")));
+    } catch (e) {
+      notifyError(e);
+      return false;
+    } finally {
+      askingTrash.current = false;
+    }
+  }
+  // One page: gone at once; a refusal opens it again.
+  async function trashPage(id: string) {
+    if (!(await mayTrash([id]))) return;
+    const open = screenRef.current === "page" && currentId.current === id;
+    const pending = act({ action: "page.delete", pageId: id });
+    if (open) leaveDeleted(id);
+    if (!(await pending) && open) runWorkspaceAction(openPage(id));
+  }
   async function bulkPages(
     operation: "delete" | "duplicate" | "move" | "lock" | "unlock" | "favorite" | "unfavorite" | "archive",
     destination?: string,
@@ -245,6 +282,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
       notifyError(t(`Höchstens ${PAGES_BULK_MAX} Seiten auf einmal.`, `At most ${PAGES_BULK_MAX} pages at a time.`));
       return;
     }
+    if (operation === "delete" && !(await mayTrash(selectedPages))) return;
     if (operation === "move" && destination && meta === undefined) {
       const ids = selectedPages;
       return movingChecked(
@@ -283,7 +321,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});
         clearSelection();
         const done = t(`${pagesLabel(count)} archiviert.`, `${pagesLabel(count)} archived.`);
-        if (skipped || !undoShownSince(since)) notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} übersprungen (schreibgeschützt oder ohne Bearbeitungsrechte).`, `${pagesLabel(skipped)} skipped (read-only or without edit rights).`)}` : done);
+        if (!undoShownSince(since)) notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} übersprungen (schreibgeschützt oder ohne Bearbeitungsrechte).`, `${pagesLabel(skipped)} skipped (read-only or without edit rights).`)}` : done);
       } else if (result && ["lock", "unlock", "favorite", "unfavorite"].includes(operation)) {
         // The selection stays: another action for the same pages may follow.
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});
@@ -328,6 +366,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
     bulkIntoDatabase,
     selectionMenuItems,
     bulkPages,
+    trashPage,
     movingChecked,
     bulkSearch,
     bulkTargets,

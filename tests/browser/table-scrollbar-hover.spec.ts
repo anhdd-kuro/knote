@@ -114,6 +114,8 @@ for (const half of [0, 1]) {
     // Classic scrollbars take room here: the table's horizontal one does.
     const scrollbar = await page.locator(".data-table-scroll").evaluate((el: HTMLElement) => el.offsetHeight - el.clientHeight);
     expect(scrollbar, "a classic horizontal scrollbar under the table").toBeGreaterThan(0);
+  // No room for a vertical one, which never comes (#2060).
+  expect(await page.locator(".data-table-scroll").evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth)).toBe(0);
 
     // The window heights around the one where the page just fits: the room of
     // the table's horizontal scrollbar and a few pixels to either side.

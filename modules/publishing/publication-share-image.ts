@@ -51,8 +51,8 @@ export async function publicationShareImage(token: string, context: Context, sho
   // title: the place alone.
   if (!title) return { title: meta ?? DEFAULT_APP_NAME };
   const text = drawable(shown.description);
-  // Many pages begin with their title once more.
-  const rest = text?.startsWith(`${title} `) ? text.slice(title.length + 1) : text;
+  // Many pages begin with their title once more; the dot after it goes too.
+  const rest = text?.startsWith(`${title} `) ? text.slice(title.length + 1).replace(/^· /, "") : text;
   const image: ShareImage = { title };
   if (rest && rest !== title) image.text = rest;
   if (meta) image.meta = meta;

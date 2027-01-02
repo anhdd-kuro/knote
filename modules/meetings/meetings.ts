@@ -343,7 +343,7 @@ async function storedDocument(pageId: string, rowId: string | null) {
   if (rowId) {
     // Raw: the whole record row, which ensureRowDocument takes.
     const row = await one<Row>("SELECT * FROM rows WHERE id=? AND page_id=?", rowId, pageId);
-    if (!row) throw new HttpError(404, "Datensatz nicht gefunden.");
+    if (!row) throw new HttpError(404, "Eintrag nicht gefunden.");
     return await ensureRowDocument(row);
   }
   const stored = await storedPageDocument(pageId);

@@ -175,6 +175,22 @@ export const shortcutCards = {
     },
     {
       "cells": {
+        "title": "Eingehenden Anruf annehmen",
+        "mac": "⌥ ⇧ ⌘ A",
+        "pc": "Ctrl + Alt + Shift + A",
+        "area": "App"
+      }
+    },
+    {
+      "cells": {
+        "title": "Eingehenden Anruf ablehnen",
+        "mac": "⌥ ⇧ ⌘ D",
+        "pc": "Ctrl + Alt + Shift + D",
+        "area": "App"
+      }
+    },
+    {
+      "cells": {
         "title": "Blöcke und Befehle",
         "mac": "/",
         "pc": "/",
@@ -290,6 +306,14 @@ export const shortcutCards = {
         "title": "Block verschieben",
         "mac": "⇧ ⌘ ↑ / ⇧ ⌘ ↓",
         "pc": "Ctrl + Shift + ↑ / Ctrl + Shift + ↓",
+        "area": "Editor"
+      }
+    },
+    {
+      "cells": {
+        "title": "Den Text verlassen",
+        "mac": "Esc, Esc, Tab",
+        "pc": "Esc, Esc, Tab",
         "area": "Editor"
       }
     },
@@ -585,6 +609,22 @@ export const shortcutCards = {
     },
     {
       "cells": {
+        "title": "Accept an incoming call",
+        "mac": "⌥ ⇧ ⌘ A",
+        "pc": "Ctrl + Alt + Shift + A",
+        "area": "App"
+      }
+    },
+    {
+      "cells": {
+        "title": "Decline an incoming call",
+        "mac": "⌥ ⇧ ⌘ D",
+        "pc": "Ctrl + Alt + Shift + D",
+        "area": "App"
+      }
+    },
+    {
+      "cells": {
         "title": "Blocks and commands",
         "mac": "/",
         "pc": "/",
@@ -700,6 +740,14 @@ export const shortcutCards = {
         "title": "Move the block",
         "mac": "⇧ ⌘ ↑ / ⇧ ⌘ ↓",
         "pc": "Ctrl + Shift + ↑ / Ctrl + Shift + ↓",
+        "area": "Editor"
+      }
+    },
+    {
+      "cells": {
+        "title": "Leave the text",
+        "mac": "Esc, Esc, Tab",
+        "pc": "Esc, Esc, Tab",
         "area": "Editor"
       }
     },

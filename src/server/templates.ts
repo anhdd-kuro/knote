@@ -1,3 +1,6 @@
+import { brandedTitle } from "@/modules/publishing/branding"
+import { brandHead } from "@/modules/publishing/publication-meta"
+import { legalLinks } from "@/modules/platform/legal-links"
 import { readPair } from "@/modules/platform/read-pair"
 import { translatorFor } from "@/modules/i18n/i18n-labels"
 import { requestClockHours, requestLocale, serverT } from "@/modules/auth/i18n-server"
@@ -37,21 +40,22 @@ export async function loadGallery() {
         ] as const,
     )
   const head = metadata(
-    t("Vorlagen · K-Note", "Templates · K-Note"),
+    await brandedTitle(t("Vorlagen", "Templates")),
     t(
       "Fertige Seiten und Datenbanken für K-Note: Projektplanung, Meeting-Notizen, Team-Wiki, OKRs, Kontakte und mehr – ansehen ohne Konto, mit einem Klick übernehmen.",
       "Ready-made pages and databases for K-Note: project plans, meeting notes, a team wiki, OKRs, contacts and more – view without an account, take over in one click.",
     ),
     "/templates",
   )
-  return { head, list, active, builtIn }
+  return { head, list, active, builtIn, brand: await brandHead(), footer: { links: legalLinks(), locale: await requestLocale() } }
 }
 export async function loadTemplate(id: string) {
   const locale = await requestLocale()
   const t = translatorFor(locale)
-  const preview = (name: string, description?: string) =>
+  const page = { brand: await brandHead(), footer: { links: legalLinks(), locale } }
+  const preview = async (name: string, description?: string) =>
     metadata(
-      `${name} · ${t("Vorlage", "Template")} · K-Note`,
+      await brandedTitle(`${name} · ${t("Vorlage", "Template")}`),
       description || t(`Vorlage „${name}“ für K-Note – ansehen und übernehmen.`, `Template “${name}” for K-Note – view it and take it over.`),
       "/templates/" + encodeURIComponent(id),
     )
@@ -62,7 +66,7 @@ export async function loadTemplate(id: string) {
     const builtIn = catalog[key]
     const fields = builtIn.fields || []
     const rows = catalogRows(key, builtIn, locale).map((r) => computedCells({ cells: resolveCatalogDates(r.cells) }, fields))
-    return { head: preview(builtIn.name, builtIn.description), builtIn, rows, hours: await requestClockHours(locale) }
+    return { ...page, head: await preview(builtIn.name, builtIn.description), builtIn, rows, hours: await requestClockHours(locale) }
   }
   const [hours, template] = await readPair(
     () => requestClockHours(locale),
@@ -76,5 +80,5 @@ export async function loadTemplate(id: string) {
   const reader = { t, tag: localeTag(locale), hours }
   // Serialize only the text of displayed cells. The stored payload can include private fields.
   const rows = template.rows.map(({ cells }) => fields.map((f) => (f.type === "text" ? cellText(cells[f.id]) : publicText(f, cells[f.id], reader))))
-  return { head: preview(name), template: { id, name, kind, categoryLabel, html, rows, fields: fields.map(({ id, name }) => ({ id, name })) } }
+  return { ...page, head: await preview(name), template: { id, name, kind, categoryLabel, html, rows, fields: fields.map(({ id, name }) => ({ id, name })) } }
 }

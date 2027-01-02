@@ -148,7 +148,7 @@ jobs:
   shard:
     # Desktop and phone, split over 12 runners (public repository: GitHub's
     # runners cost nothing; 4 took up to 30 min, 8 about 15 – the slowest
-    # shard deciding). Each runner takes the one build of the job "build".
+    # shard deciding, so scripts/test-split.mjs gives each about the same time). Each runner takes the one build of the job "build".
     # On each runner Playwright starts 2 servers of the build, one per
     # worker, each with its own port (3000, 3001) and data directory
     # (/tmp/flowplan-inline-e2e.ciw0, …w1): the specs share the demo account
@@ -195,8 +195,14 @@ jobs:
         run: |
           repeat=""
           if [ "$NIGHTLY" = true ]; then repeat="--repeat-each=2"; fi
-          pnpm exec playwright test $(ls tests/browser/*.spec.ts | grep -v -e '/e2ee\.spec\.ts$' -e '/mobile-drawer-smooth\.spec\.ts$') \
-            --shard="$SHARD/$SHARDS" --retries=1 $repeat --trace=retain-on-failure --reporter=list,json
+          files=$(node scripts/test-split.mjs browser "$SHARD/$SHARDS")
+          mapfile -t specs <<< "$files"
+          pnpm exec playwright test "${specs[@]}" --retries=1 $repeat --trace=retain-on-failure --reporter=list,json
+      # For scripts/test-times.json.
+      - name: Time per spec file
+        if: ${{ !cancelled() && env.NIGHTLY != 'true' }}
+        continue-on-error: true
+        run: node scripts/test-split.mjs times browser "$RUNNER_TEMP/reports/browser-${{ matrix.shard }}.json"
       - name: Failed specs in the summary
         if: failure()
         run: node scripts/playwright-summary.mjs "$RUNNER_TEMP/reports/browser-${{ matrix.shard }}.json" "Browser specs, shard ${{ matrix.shard }}/$SHARDS" >> "$GITHUB_STEP_SUMMARY"
@@ -397,13 +403,17 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           git diff --name-only "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
-          # A changed scenes.ts: both versions, for the scenes whose own
-          # definition changed (pr-scenes.ts compares them).
+          # Changed scene files: both versions, one file after the other,
+          # for the scenes whose own definition changed (pr-scenes.ts
+          # compares them).
           sources=""
-          if grep -qx 'scripts/gallery/scenes.ts' "$RUNNER_TEMP/changed.txt"; then
+          if grep -qE '^scripts/gallery/(scenes|helpers)(\.ts$|/)' "$RUNNER_TEMP/changed.txt"; then
             base=$(git merge-base "$BASE" "$HEAD")
-            git show "$base:scripts/gallery/scenes.ts" > "$RUNNER_TEMP/scenes-before.ts" 2>/dev/null || : > "$RUNNER_TEMP/scenes-before.ts"
-            git show "$HEAD:scripts/gallery/scenes.ts" > "$RUNNER_TEMP/scenes-after.ts"
+            scene_files() {
+              git ls-tree -r --name-only "$1" scripts/gallery/helpers.ts scripts/gallery/scenes.ts scripts/gallery/scenes/ | while read -r file; do git show "$1:$file"; done
+            }
+            scene_files "$base" > "$RUNNER_TEMP/scenes-before.ts"
+            scene_files "$HEAD" > "$RUNNER_TEMP/scenes-after.ts"
             sources="--scenes-before $RUNNER_TEMP/scenes-before.ts --scenes-after $RUNNER_TEMP/scenes-after.ts"
           fi
           node --import tsx scripts/gallery/pr-scenes.ts $sources < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/scenes.json"

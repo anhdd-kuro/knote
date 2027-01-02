@@ -11,6 +11,7 @@ const win = new Window({ url: "https://flowplan.test/" });
 Object.assign(globalThis, {
   window: win,
   IS_REACT_ACT_ENVIRONMENT: true,
+  EventTarget: win.EventTarget,
   document: win.document,
   location: win.location,
   localStorage: win.localStorage,

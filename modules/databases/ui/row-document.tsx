@@ -252,8 +252,8 @@ export default function RowDocument({
         </span>
         <button
           className="icon-button"
-          title={notYet ?? t("Datensatz-Versionen", "Record versions")}
-          aria-label={t("Datensatz-Versionen", "Record versions")}
+          title={notYet ?? t("Versionen des Eintrags", "Record versions")}
+          aria-label={t("Versionen des Eintrags", "Record versions")}
           disabled={pending || creating || gone}
           onClick={() => setHistory(true)}
         >
@@ -331,7 +331,7 @@ export default function RowDocument({
       <Modal sheet
         open={history && !gone}
         onClose={() => setHistory(false)}
-        title={t("Datensatz-Versionen", "Record versions")}
+        title={t("Versionen des Eintrags", "Record versions")}
       >
         {editable && (
           <button
@@ -399,7 +399,7 @@ export default function RowDocument({
       <Modal sheet
         open={saveTemplate && !gone && editable}
         onClose={() => !busy && setSaveTemplate(false)}
-        title={t("Datensatzvorlage speichern", "Save record template")}
+        title={t("Eintragsvorlage speichern", "Save record template")}
       >
         <form
           onSubmit={async (e) => {
@@ -440,7 +440,7 @@ export default function RowDocument({
               disabled={busy}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="z. B. Projektbriefing"
+              placeholder={t("z. B. Projektbriefing", "e.g. Project briefing")}
             />
           </label>
           <p className="muted">

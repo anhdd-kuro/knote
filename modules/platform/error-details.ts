@@ -67,8 +67,8 @@ const MAX_PENDING = 1000;
 // Rows of upstream failures at most (the least recent go first).
 const MAX_UPSTREAM = 200;
 
-export type { ErrorKind, StackFrame, ErrorOccurrence, ErrorGroupView, UpstreamFailureView } from "./error-report";
-export { frameText, issueReport, publicReport } from "./error-report";
+export type { ErrorKind, StackFrame, ErrorOccurrence, ErrorGroupView } from "./error-report";
+export { frameText, issueReport } from "./error-report";
 type Pending = {
   at: number;
   kind: ErrorKind;
@@ -565,16 +565,25 @@ export type ErrorDetails = {
 };
 // The groups seen in the last 14 days, most recent first (at most `limit`).
 export async function errorDetails(now = Date.now(), range: ErrorRange = "24h", limit = 100): Promise<ErrorDetails> {
-  await flushBestEffort(now);
-  const since = now - RANGE_MS[range];
-  const step = range === "7d" ? HOUR : FIVE;
+  const { since, step, groups } = await errorGroups(now, RANGE_MS[range], now - ERROR_DETAILS_KEEP.days * DAY, limit);
   const kept = gte(groupsT.last_seen, now - ERROR_DETAILS_KEEP.days * DAY);
   const [counted] = await orm.select({ n: count() }).from(groupsT).where(kept);
   const total = Number(counted?.n || 0);
+  const build = buildInfo();
+  return { range, since, step, total, groups, keep: { ...ERROR_DETAILS_KEEP }, build: { version: build.version, commit: build.commit }, digest: null as { enabled: boolean } | null };
+}
+// The 5-minute counts as far as they reach back, the hourly ones beyond.
+const stepFor = (windowMs: number) => (windowMs <= ERROR_DETAILS_KEEP.fineHours * HOUR ? FIVE : HOUR);
+// The groups last seen since `seenSince`, most recent first, counted over
+// the last `windowMs` (also modules/platform/server-errors.ts).
+export async function errorGroups(now: number, windowMs: number, seenSince: number, limit: number) {
+  await flushBestEffort(now);
+  const since = now - windowMs;
+  const step = stepFor(windowMs);
   const rows = await orm
     .select({ ...getTableColumns(groupsT), kind: sql<ErrorKind>`${groupsT.kind}` })
     .from(groupsT)
-    .where(kept)
+    .where(gte(groupsT.last_seen, seenSince))
     .orderBy(desc(groupsT.last_seen))
     .limit(limit);
   const groups: ErrorGroupView[] = rows.map((r) => {
@@ -604,8 +613,7 @@ export async function errorDetails(now = Date.now(), range: ErrorRange = "24h", 
       occurrences: parse<ErrorOccurrence[]>(r.occurrences, []).reverse(),
     };
   });
-  const build = buildInfo();
-  return { range, since, step, total, groups, keep: { ...ERROR_DETAILS_KEEP }, build: { version: build.version, commit: build.commit }, digest: null };
+  return { since, step, groups };
 }
 
 /* ---------- Upstream failures (#514) ---------- */
@@ -684,13 +692,18 @@ export type UpstreamFailures = Awaited<ReturnType<typeof upstreamFailures>>;
 // The failing third-party services of the last 14 days, most recent first,
 // with their count in the range.
 export async function upstreamFailures(now = Date.now(), range: ErrorRange = "24h", limit = 100) {
+  const { since, items } = await upstreamRows(now, RANGE_MS[range], now - ERROR_DETAILS_KEEP.days * DAY, limit);
+  return { range, since, items, keep: { days: ERROR_DETAILS_KEEP.days, max: MAX_UPSTREAM } };
+}
+// As errorGroups, for the third-party services.
+export async function upstreamRows(now: number, windowMs: number, seenSince: number, limit: number) {
   await flushBestEffort(now);
-  const since = now - RANGE_MS[range];
-  const step = range === "7d" ? HOUR : FIVE;
+  const since = now - windowMs;
+  const step = stepFor(windowMs);
   const rows = await orm
     .select({ ...getTableColumns(upstreamT), kind: sql<ErrorKind>`${upstreamT.kind}` })
     .from(upstreamT)
-    .where(gte(upstreamT.last_seen, now - ERROR_DETAILS_KEEP.days * DAY))
+    .where(gte(upstreamT.last_seen, seenSince))
     .orderBy(desc(upstreamT.last_seen))
     .limit(limit);
   const items: UpstreamFailureView[] = rows.map((r) => {
@@ -711,5 +724,5 @@ export async function upstreamFailures(now = Date.now(), range: ErrorRange = "24
       lastSeen: Number(r.last_seen),
     };
   });
-  return { range, since, items, keep: { days: ERROR_DETAILS_KEEP.days, max: MAX_UPSTREAM } };
+  return { since, items };
 }

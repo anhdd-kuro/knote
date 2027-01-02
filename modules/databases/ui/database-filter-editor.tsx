@@ -54,6 +54,7 @@ import type {
   View,
 } from "@/modules/shared/types";
 import { comparesText, conditionOperators, recordTitle, rollupChoices, rollupDatabase } from "@/modules/database-model/rollup-records";
+import { withoutButtons } from "@/modules/shared/record-button";
 // A fresh condition on the first property (or the one named), with its first
 // operator.
 export function newFilterCondition(fields: Field[], schemas?: Record<string, Field[]>, fieldId?: string): Filter & { kind: "condition" } {
@@ -219,7 +220,7 @@ export function FilterConditionFields({
           {!field && (
             <option value={node.field}>{t("Gelöschte Eigenschaft", "Deleted property")}</option>
           )}
-          {fields.map((f) => (
+          {withoutButtons(fields).map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
             </option>
@@ -589,7 +590,7 @@ export default function DatabaseFilterEditor<SaveResult>({
         <legend>{label}</legend>
         <div className="filter-group-header flex items-end gap-fixed-8">
           <label>
-            {t("Verknüpfung", "Link")}
+            {t("Verknüpfung der Bedingungen", "How conditions combine")}
             <Select
               aria-label={t(`${label}: Verknüpfung`, `${label}: combination`)}
               value={node.join}
@@ -598,8 +599,8 @@ export default function DatabaseFilterEditor<SaveResult>({
                 if (join === "and" || join === "or") update(path, (n) => ({ ...n, join }));
               }}
             >
-              <option value="and">{t("UND – alle Bedingungen", "AND – all conditions")}</option>
-              <option value="or">{t("ODER – mindestens eine", "OR – at least one")}</option>
+              <option value="and">{t("Alle Bedingungen (UND)", "All conditions (AND)")}</option>
+              <option value="or">{t("Mindestens eine (ODER)", "Any condition (OR)")}</option>
             </Select>
           </label>
           {path.length > 0 && (
@@ -684,7 +685,9 @@ export default function DatabaseFilterEditor<SaveResult>({
           : t("Bedingungen und Gruppen kombinieren. Änderungen werden mit „Anwenden“ gespeichert.", "Combine conditions and groups. Changes are saved with “Apply”.")}
       </p>
       <div className="filter-preview p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] [background:var(--blue-light)] rounded-[theme(--spacing-fixed-6)] text-primary" role="status">
-        {rows.length === 1 ? t(`${preview} von 1 Eintrag passt`, `${preview} of 1 record matches`) : t(`${preview} von ${rows.length} Einträgen passen`, `${preview} of ${rows.length} records match`)} · {counted(t, "conditions", count)}
+        {partial
+          ? t(`${preview} von ${rows.length} geladenen Einträgen passen`, `${preview} of ${rows.length} loaded records match`)
+          : rows.length === 1 ? t(`${preview} von 1 Eintrag passt`, `${preview} of 1 record matches`) : t(`${preview} von ${rows.length} Einträgen passen`, `${preview} of ${rows.length} records match`)} · {counted(t, "conditions", count)}
       </div>
       {stale && (
         <div className="filter-conflict p-fixed-12 m-[theme(--spacing-fixed-12)_0]" role="alert">

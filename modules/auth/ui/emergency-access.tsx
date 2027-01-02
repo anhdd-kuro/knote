@@ -7,18 +7,18 @@
 // private spaces with the Markdown/ZIP export. Encrypted pages are
 // decrypted in this tab with the keys the holder's browser sealed for us.
 import { AuthNotice } from "./auth-action";
-import { accountMessage } from "./account-message";
+import { accountMessage, readAccount } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { DownloadSimple, LockKey } from "@phosphor-icons/react";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, download, downloadBlob, Modal } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
+import { GroupLoading, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { openEmergencyKeys, sealEmergencyKeys, useE2ee, loadIdentity } from "./e2ee-store";
 import * as e2ee from "@/modules/auth/e2ee";
@@ -40,36 +40,22 @@ const when = (ms: number | null) => (ms ? displayDateTime(ms) : "");
 export function EmergencyAccessSettings({ userId, onError }: { userId: string; onError: (message: string) => void }) {
   const t = useT();
   const e2eeState = useE2ee();
-  const [data, setData] = useState<EmergencyOverview | null>(null),
-    [email, setEmail] = useState(""),
+  const { data, error, reload: load } = useLoad(() => readAccount<EmergencyOverview>("/api/emergency"), { onError });
+  const [email, setEmail] = useState(""),
     [wait, setWait] = useState(EMERGENCY_DEFAULT_WAIT),
     [access, setAccess] = useState<number | null>(null),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState<EmergencyHolderView | null>(null),
     [viewing, setViewing] = useState<EmergencyHolderView | null>(null);
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const result = await api<EmergencyOverview>("/api/emergency", undefined, {}, signal);
-    if (!signal?.aborted) setData(result);
-  }, []);
-  const refresh = useCallback((signal: AbortSignal) => {
-    const failed = (cause: Error) => {
-      if (!signal.aborted) onError(accountMessage(cause));
-    };
-    load(signal).catch(failed);
-    loadIdentity(userId).catch(failed);
-  }, [load, userId, onError]);
-  useSubscription(() => {
-    const controller = new AbortController();
-    refresh(controller.signal);
-    return () => controller.abort();
-  }, [refresh]);
+  const identity = useCallback(() => loadIdentity(userId), [userId]);
+  useAbortableTask(identity, { onError: (cause) => onError(accountMessage(cause)) });
   // Keys my contacts still wait for: sealed while I am unlocked.
   const pending = data?.rewrap.length || 0;
   const contactsRef = useLiveRef(data?.rewrap);
   const seal = useCallback(async (signal: AbortSignal) => {
     if (!pending || !e2eeState.unlocked || !contactsRef.current) return;
     const count = await sealEmergencyKeys(contactsRef.current);
-    if (count && !signal.aborted) await load(signal);
+    if (count && !signal.aborted) await load();
   }, [pending, e2eeState.unlocked, contactsRef, load]);
   useAbortableTask(seal, { onError: (cause) => onError(accountMessage(cause)) });
   type Command =
@@ -94,11 +80,7 @@ export function EmergencyAccessSettings({ userId, onError }: { userId: string; o
   if (!data)
     return (
       <SettingGroup id="emergency" title={t("Notfallzugriff", "Emergency access")}>
-        <SettingRow label={t("Status", "Status")}>
-          <span className="settings-loading" role="status">
-            {t("Wird geladen …", "Loading …")}
-          </span>
-        </SettingRow>
+        <GroupLoading error={error} onRetry={load} />
       </SettingGroup>
     );
   const contactStatus = (c: EmergencyContactView) =>
@@ -267,7 +249,7 @@ export function EmergencyAccessSettings({ userId, onError }: { userId: string; o
         open={!!confirm}
         onClose={() => setConfirm(null)}
         title={t("Notfallzugriff anfragen?", "Request emergency access?")}
-        actions={
+        footer={
           <>
             <button className="button" onClick={() => setConfirm(null)}>
               {t("Abbrechen", "Cancel")}
@@ -306,15 +288,13 @@ type Shown = { page: EmergencyPage; markdown: string; title: string };
 function EmergencyViewer({ link, onClose, onError }: { link: EmergencyHolderView; onClose: () => void; onError: (message: string) => void }) {
   const t = useT();
   const e2eeState = useE2ee();
-  const [content, setContent] = useState<EmergencyContent | null>(null),
-    [keys, setKeys] = useState<Map<string, Map<number, e2ee.SpaceKey>> | null>(null),
+  const [keys, setKeys] = useState<Map<string, Map<number, e2ee.SpaceKey>> | null>(null),
     [titles, setTitles] = useState<Map<string, string>>(new Map()),
     [shown, setShown] = useState<Shown | null>(null),
     [loading, setLoading] = useState(false);
   const base = `/api/emergency/${link.id}`;
-  const loadContent = useCallback((signal: AbortSignal) => api<EmergencyContent>(`${base}/content`, undefined, {}, signal), [base]);
-  useAbortableTask(loadContent, { onSuccess: setContent, onError: (cause) => onError(accountMessage(cause)) });
-  const encrypted = new Set(content?.spaces.filter((s) => s.encrypted).map((s) => s.id) || []);
+  const { data: content, error, reload } = useLoad(() => readAccount<EmergencyContent>(`${base}/content`), { key: base });
+  const encrypted = useMemo(() => new Set(content?.spaces.filter((s) => s.encrypted).map((s) => s.id) || []), [content]);
   // Encrypted spaces: the keys sealed for me, once I am unlocked.
   const readKeys = useCallback(async (signal: AbortSignal) => {
     if (!encrypted.size || !e2eeState.unlocked || keys) return;
@@ -413,7 +393,7 @@ function EmergencyViewer({ link, onClose, onError }: { link: EmergencyHolderView
         )}
       </p>
       {!content ? (
-        <p role="status">{t("Wird geladen …", "Loading …")}</p>
+        <GroupLoading error={error} onRetry={reload} />
       ) : (
         <div className="emergency-viewer display-grid gap-fixed-16 min-h-fixed-320">
           <nav className="emergency-tree display-grid [align-content:start] gap-fixed-14 overflow-auto max-h-[65vh]" aria-label={t("Seiten", "Pages")}>

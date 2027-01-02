@@ -4,9 +4,8 @@
 // cards (modules/settings-kit/ui/settings-ui.tsx). The authenticator app is in
 // modules/auth/ui/two-factor.tsx; SSO accounts are managed by their provider.
 import { reportError } from "@/modules/ui/ui/ui";
-import { AuthNotice, authMessage, authRefusal } from "./auth-action";
+import { AuthNotice, authMessage } from "./auth-action";
 import { displayDate, displayDateTime } from "@/modules/shared/display-date";
-import { serverMessage } from "@/modules/i18n/server-message";
 import { appPasskeysInBrowser, desktopApp, desktopPasskeyLink, desktopPasskeysInBrowser, desktopPasskeysInWindow, nativeApp } from "@/modules/ui/native-app";
 import { APP_PASSKEY_WAIT_MS, appAddsPasskey, passkeyName, waitForAppPasskey, waitForDesktopPasskey, type DesktopPasskeyPoll } from "@/modules/auth/app-passkey";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -14,8 +13,11 @@ import { useHydrated } from "@tanstack/react-router";
 import { useRef, useState, type FormEvent } from "react";
 import { Fingerprint, Plus, Trash } from "@phosphor-icons/react";
 import { browserSupportsWebAuthn, startRegistration, type RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { PasswordInput } from "@/modules/ui/ui/password-input";
@@ -29,17 +31,7 @@ type AccountFields =
   | { token: string | null }
   | { id: string }
   | { confirm: Confirm };
-async function post<T = { ok: true; passkeys: Passkey[]; confirm?: StepUpMethods }>(path: string, body?: AccountFields, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/auth/${path}`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new AuthNotice(authRefusal(response.status, serverMessage(data?.error), body));
-  return data;
-}
+const post = <T extends object = { ok: true; passkeys: Passkey[]; confirm?: StepUpMethods }>(path: string, body?: AccountFields) => postStep<T>(path, body);
 
 // A short note next to a control: what just happened or what went wrong.
 function Note({ text, error }: { text: string; error?: boolean }) {
@@ -67,7 +59,9 @@ export function ProfileNameRow<Refresh>({ name, onRenamed }: { name: string; onR
   }
   const save = () => {
     const next = value.trim();
-    if (!next || next === name) return;
+    // A name is needed: an emptied field shows the one that still counts.
+    if (!next) return setValue(name);
+    if (next === name) return;
     run(async () => {
       try {
         await post("profile", { name: next });
@@ -106,13 +100,21 @@ export function PasswordRow() {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [differ, setDiffer] = useState(false),
     [done, setDone] = useState("");
+  const inline = useInlineForm<HTMLFormElement>(open);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     setError("");
-    if (data.get("next") !== data.get("repeat")) return setError(t("Die beiden neuen Passwörter sind nicht gleich.", "The two new passwords differ."));
+    const differing = data.get("next") !== data.get("repeat");
+    setDiffer(differing);
+    if (differing) {
+      setError(t("Die beiden neuen Passwörter sind nicht gleich.", "The two new passwords differ."));
+      form.querySelector<HTMLInputElement>('[name="repeat"]')?.focus();
+      return;
+    }
     setBusy(true);
     try {
       await post("password-change", { current: data.get("current"), next: data.get("next") });
@@ -135,9 +137,11 @@ export function PasswordRow() {
             className="button"
             aria-expanded={false}
             aria-controls="password-form"
+            ref={inline.opener}
             onClick={() => {
               setDone("");
               setError("");
+              setDiffer(false);
               setOpen(true);
             }}
           >
@@ -146,7 +150,7 @@ export function PasswordRow() {
         )}
       </SettingRow>
       {open && (
-        <form method="post" action="/api/auth/no-script" id="password-form" className="setting-row wide account-form" onSubmit={submit}>
+        <form method="post" action="/api/auth/no-script" id="password-form" ref={inline.form} className="setting-row wide account-form" onSubmit={submit}>
           <label>
             {t("Bisheriges Passwort", "Current password")}
             <PasswordInput className={CONTROL.lg} name="current" autoComplete="current-password" required maxLength={200} autoFocus />
@@ -157,10 +161,10 @@ export function PasswordRow() {
           </label>
           <label>
             {t("Neues Passwort wiederholen", "Repeat new password")}
-            <PasswordInput className={CONTROL.lg} name="repeat" autoComplete="new-password" required minLength={10} maxLength={200} />
+            <PasswordInput className={CONTROL.lg} name="repeat" autoComplete="new-password" required minLength={10} maxLength={200} aria-invalid={differ || undefined} aria-describedby={differ ? "password-error" : undefined} />
           </label>
           {error && (
-            <p role="alert" className="error">
+            <p id="password-error" role="alert" className="error">
               {error}
             </p>
           )}
@@ -179,10 +183,8 @@ export function PasswordRow() {
 }
 
 // Passkeys: how many, "add", and the list under the row.
-const loadPasskeys = (signal: AbortSignal) => post("passkeys", undefined, signal);
 export function PasskeysRow() {
   const t = useT();
-  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
   const hydrated = useHydrated();
   const supported = !hydrated || browserSupportsWebAuthn();
   // The desktop app on macOS and Linux: its window has no authenticator, so
@@ -206,14 +208,15 @@ export function PasskeysRow() {
   // (modules/auth/step-up.ts): what the account confirms with, and the open dialog.
   const [methods, setMethods] = useState<StepUpMethods | null>(null),
     [confirming, setConfirming] = useState<((confirm: Confirm) => Promise<string>) | null>(null);
+  const { data: passkeys, error: failed, reload, set: setPasskeys } = useLoad(async () => {
+    const r = await post("passkeys");
+    if (r.confirm) setMethods(r.confirm);
+    return r.passkeys;
+  });
   const listed = (r: { passkeys: Passkey[]; confirm?: StepUpMethods }) => {
     setPasskeys(r.passkeys);
     if (r.confirm) setMethods(r.confirm);
   };
-  useAbortableTask(loadPasskeys, {
-    onSuccess: listed,
-    onError: (cause) => setNote({ text: authMessage(cause), error: true }),
-  });
   const run = async (key: string, action: () => Promise<string>) => {
     setBusy(key);
     setNote({ text: "" });
@@ -426,6 +429,11 @@ export function PasskeysRow() {
               {t("Nur in dieser App (Touch ID)", "Only in this app (Touch ID)")}
             </button>
           </div>
+        </div>
+      )}
+      {!passkeys && failed !== null && (
+        <div className="setting-row wide">
+          <LoadFailed size="sm" error={failed} name={t("Deine Passkeys", "Your passkeys")} onRetry={reload} />
         </div>
       )}
       {count > 0 && (

@@ -58,7 +58,7 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 export const BUNDLE_PATH = /^(?!.*(^|\/)\.\.?(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}(\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}){0,7}$/;
 const bundlePath = z.string().trim().regex(BUNDLE_PATH, "Der Einstieg muss ein Pfad im Paket sein.");
 // Where a block type can be used (docs/specs/flowlets.md "Surfaces").
-export const FLOWLET_SURFACES = ["page", "home", "dashboard", "database", "whiteboard"] as const;
+export const FLOWLET_SURFACES = ["page", "home", "dashboard", "database", "record", "whiteboard"] as const;
 export type FlowletSurface = (typeof FLOWLET_SURFACES)[number];
 // A live message (modules/flowlets/flowlet-live.ts): its size as JSON, and how many one
 // frame sends per second.
@@ -143,7 +143,7 @@ export const flowletManifestSchema = z
       for (const source of block.dataSources || [])
         if (!manifest.dataSources[source]) ctx.addIssue({ code: "custom", path: ["blocks"], message: `Unbekannte Datenquelle: ${source}` });
     if (manifest.grants.some((g) => g.startsWith("records.")) && !Object.keys(manifest.dataSources).length)
-      ctx.addIssue({ code: "custom", path: ["dataSources"], message: "Datensatz-Berechtigungen brauchen eine Datenquelle." });
+      ctx.addIssue({ code: "custom", path: ["dataSources"], message: "Berechtigungen für Einträge brauchen eine Datenquelle." });
     for (const [id, action] of Object.entries(manifest.actions)) {
       const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["actions", id], message });
       const properties = manifest.dataSources[action.source]?.properties;

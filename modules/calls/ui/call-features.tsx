@@ -31,6 +31,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { chunkStep, newChunk, rms } from "@/modules/calls/caption-chunker";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { Select } from "@/modules/ui/ui/select";
 import { activeCall, serverActiveCall, subscribeActiveCall } from "./call-store";
 import type { CallSession, SessionView } from "./call-session";
 import { cn } from "@/modules/ui/cn";
@@ -128,7 +129,6 @@ export function CallFeatures({ view, session }: { view: SessionView; session: Ca
           <button
             type="button"
             className="button compact"
-            aria-pressed={hidden}
             onClick={() => {
               writeFlag(HIDDEN_KEY, !hidden);
               setHidden(!hidden);
@@ -331,7 +331,7 @@ function Polls({ view, session }: { view: SessionView; session: CallSession }) {
             <p className="m-0 flex flex-col gap-0.5 wrap-anywhere">
               <strong>{p.question}</strong>
               <span className={SUBTLE}>
-                {[p.closed ? t("beendet", "ended") : null, p.anonymous ? t("anonym", "anonymous") : null, p.multiple ? t("Mehrfachauswahl", "multiple choice") : null, t(`${p.voters} Stimme(n)`, `${p.voters} vote(s)`)].filter(Boolean).join(" · ")}
+                {[p.closed ? t("beendet", "ended") : null, p.anonymous ? t("anonym", "anonymous") : null, p.multiple ? t("Mehrfachauswahl", "multiple choice") : null, p.voters === 1 ? t("1 Stimme", "1 vote") : t(`${p.voters} Stimmen`, `${p.voters} votes`)].filter(Boolean).join(" · ")}
               </span>
             </p>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -584,22 +584,22 @@ function ShareForm({ session, run }: { session: CallSession; run: RunFeature }) 
       <input type="text" className={FIELD} value={q} maxLength={100} placeholder={t("Seite suchen", "Search a page")} aria-label={t("Seite suchen", "Search a page")} onChange={(e) => setQ(e.target.value)} />
       <label className={DEVICE}>
         <span>{t("Seite", "Page")}</span>
-        <select className={DEVICE_SELECT} value={page} onChange={(e) => setPage(e.target.value)} disabled={!pages?.length}>
-          {!pages?.length && <option value="">{pages ? t("Keine Seite gefunden", "No page found") : t("Lädt …", "Loading …")}</option>}
+        <Select className={DEVICE_SELECT} value={page} onChange={(e) => setPage(e.target.value)} disabled={!pages?.length}>
+          {!pages?.length && <option value="">{pages ? t("Keine Seite gefunden", "No page found") : t("Wird geladen …", "Loading …")}</option>}
           {pages?.map((p) => (
             <option key={p.id} value={p.id}>
               {(p.title || t("Ohne Titel", "Untitled")) + (p.current ? t(" (geöffnet)", " (open)") : "")}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className={DEVICE}>
         <span>{t("Recht für alle im Anruf", "Right for everyone in the call")}</span>
-        <select className={DEVICE_SELECT} value={role} onChange={(e) => setRole(PAGE_SHARE_ROLES.find((item) => item === e.target.value) ?? "viewer")}>
+        <Select className={DEVICE_SELECT} value={role} onChange={(e) => setRole(PAGE_SHARE_ROLES.find((item) => item === e.target.value) ?? "viewer")}>
           <option value="viewer">{roleText(t, "viewer")}</option>
           <option value="commenter">{roleText(t, "commenter")}</option>
           <option value="editor">{roleText(t, "editor")}</option>
-        </select>
+        </Select>
       </label>
       <button type="button" className="button compact" disabled={!page} onClick={() => run("page-share", { page, role })}>
         <ShareFat size={14} aria-hidden /> {t("Freigeben", "Share")}

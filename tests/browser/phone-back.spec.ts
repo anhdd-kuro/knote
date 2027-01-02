@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { JsonMembers } from "../../modules/shared/json-value";
 import { menuLevel, openPageMenu } from "./page-top-bar";
 import { onPhone } from "./phone-record";
+import { switchOn } from "./workspace-modules";
 
 // The browser's back (modules/settings-kit/phone-back.ts): on phones it closes what lies on
 // top – a sheet, a level of a menu, the navigation, the search and its
@@ -28,7 +29,7 @@ async function setup(page: Page) {
   };
   await command({ action: "profile.onboarded" });
   const create = async (title: string) => created.parse(await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind: "document" })).id;
-  return { command, create };
+  return { boot, command, create };
 }
 const title = (page: Page) => page.getByLabel("Seitentitel", { exact: true });
 const goTo = (page: Page, id: string) =>
@@ -104,6 +105,28 @@ test("phones: back closes the topmost thing first, the page stays; then it goes 
   await page.goBack();
   await expect(title(page)).toHaveValue("Zurück A", { timeout: LOAD });
   expect(errors).toEqual([]);
+});
+
+let restore: (() => Promise<void>) | null = null;
+test.afterEach(async () => {
+  await restore?.();
+  restore = null;
+});
+test("phones: back closes the card that announces a call, the conversation stays", async ({ page }) => {
+  test.skip(!onPhone(page), "Phones only.");
+  const { boot, command } = await setup(page);
+  restore = await switchOn(page.request, boot.workspace.id, ["chat", "calls"]);
+  const space = (boot.spaces as { id: string; deleted_at?: string | null; private?: number }[]).find((s) => !s.deleted_at && !s.private)!;
+  const channelId = (await command({ action: "chat.channel.create", spaceId: space.id, name: `rueckruf-${Date.now()}` })).id as string;
+  await page.goto(`/#chat/${channelId}`);
+  const start = page.locator(".chat-header").getByRole("button", { name: "Anruf starten" });
+  await start.tap({ timeout: LOAD });
+  const card = page.getByRole("dialog", { name: "Anruf im Kanal starten" });
+  await expect(card).toBeVisible();
+  await page.goBack();
+  await expect(card).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#chat/${channelId}`));
+  await expect(start).toBeVisible();
 });
 
 // In the apps the same layers close through their own back (modules/settings-kit/app-back.ts).

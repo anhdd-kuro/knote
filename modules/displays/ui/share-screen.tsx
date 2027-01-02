@@ -4,9 +4,10 @@
 // display, a name, the browser's own choice of screen, and then this page
 // stays open while the screen is shown: it keeps the share alive and follows
 // it into a call the room joins. The ticket lives in this tab's memory only.
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CheckCircle, MonitorArrowUp, XCircle } from "@phosphor-icons/react";
-import { serverMessage } from "@/modules/i18n/server-message";
+import { tr } from "@/modules/i18n/locale-tag";
+import { jsonPost, serverJson } from "@/modules/platform/server-fetch";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { errorText } from "@/modules/platform/error-message";
 import { MEET_CARD, MEET_PUBLIC, MEET_TITLE } from "@/modules/scheduling/ui/meet-page";
@@ -15,15 +16,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import type { ScreenMedia, ScreenTransport } from "./screen-transport";
 
 type Step = "code" | "ready" | "starting" | "sharing" | "ended";
-// The server said no, with its HTTP status.
-class Refused extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
+const refusedByServer = (error: Error) => "status" in error ? error : null;
 const ALIVE_MS = 5000;
 
 // As the other pages without an account (modules/scheduling/ui/guest-meeting.tsx).
@@ -41,16 +34,12 @@ const ERROR = cn("m-0 rounded-[0.5rem] bg-danger-soft px-3 py-2 text-md text-dan
 const canShare = () => !!navigator.mediaDevices?.getDisplayMedia;
 const unchanging = () => () => {};
 
-async function ask<T>(action: string, body: { code?: string; ticket?: string; name?: string; room?: string }): Promise<T> {
-  const r = await fetch(`/api/share-screen/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data: T & { error?: string } = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Refused(serverMessage(data.error) || `HTTP ${r.status}`, r.status);
-  return data;
-}
+const ask = <T extends object>(action: string, body: { code?: string; ticket?: string; name?: string; room?: string }) =>
+  serverJson<T>(tr, `/api/share-screen/${action}`, jsonPost(body));
 const letters = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 const spaced = (code: string) => letters(code).replace(/^(.{4})(.+)$/, "$1 $2");
 
-export function ShareScreen({ initial }: { initial: string }) {
+export function ShareScreen({ initial, footer }: { initial: string; footer?: ReactNode }) {
   const t = useT();
   const [step, setStep] = useState<Step>("code");
   const [code, setCode] = useState(spaced(initial));
@@ -139,7 +128,7 @@ export function ShareScreen({ initial }: { initial: string }) {
         } catch (e) {
           // Stopped at the display, or not allowed any more; a hiccup of the
           // network is tried again.
-          if (e instanceof Refused && (e.status === 410 || e.status === 403)) finish(false);
+          if (e instanceof Error && "status" in e && (e.status === 410 || e.status === 403)) finish(false);
         } finally {
           running = false;
         }
@@ -149,7 +138,7 @@ export function ShareScreen({ initial }: { initial: string }) {
       }, ALIVE_MS);
       setStep("sharing");
     } catch (e) {
-      const refused = e instanceof Refused ? e : null;
+      const refused = e instanceof Error ? refusedByServer(e) : null;
       for (const x of stream.getTracks()) x.stop();
       s.stream = null;
       if (refused?.status === 410) return finish(false);
@@ -211,7 +200,7 @@ export function ShareScreen({ initial }: { initial: string }) {
             >
               {step === "code" ? (
                 <>
-                  <label className={NAME}>
+                  <label key="code" className={NAME}>
                     <span>{t("Code auf dem Display", "Code on the display")}</span>
                     <input className={CODE} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" required placeholder="7K4M 2QXP" value={code} onChange={(e) => setCode(spaced(e.target.value))} />
                   </label>
@@ -219,7 +208,8 @@ export function ShareScreen({ initial }: { initial: string }) {
                 </>
               ) : (
                 <>
-                  <label className={NAME}>
+                  {/* Keys: the name is a field of its own and takes the focus. */}
+                  <label key="name" className={NAME}>
                     <span>{t("Dein Name", "Your name")}</span>
                     <input className={FIELD} value={name} maxLength={60} required autoComplete="name" autoFocus placeholder={t("So steht er auf dem Display", "As the display shows it")} onChange={(e) => setName(e.target.value)} />
                   </label>
@@ -238,6 +228,7 @@ export function ShareScreen({ initial }: { initial: string }) {
           </>
         )}
       </section>
+      {footer}
     </main>
   );
 }

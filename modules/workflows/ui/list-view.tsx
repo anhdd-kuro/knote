@@ -12,7 +12,7 @@ import { displayContext, issuesOf, nodeSummary, outline, portLabel, typeName, wo
 import { NodeIcon } from "./node-icon";
 import { stepStatus } from "./node-panel";
 import type { NodeStatus } from "./canvas";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
 import { cn } from "@/modules/ui/cn";
 
 export function ListView({
@@ -33,7 +33,8 @@ export function ListView({
   statuses: Map<string, NodeStatus>;
   selected: string | null;
   editable: boolean;
-  onSelect: (id: string) => void;
+  // Without it the nodes are only looked at: plain rows, no buttons.
+  onSelect?: (id: string) => void;
   onDelete?: (id: string) => void;
   onAppend?: (id: string) => void;
   onConnect?: (id: string) => void;
@@ -54,6 +55,7 @@ export function ListView({
     else if (e.key === "Home") move(e.currentTarget, -1000);
     else if (e.key === "End") move(e.currentTarget, 1000);
     else if (editable && (e.key === "Delete" || e.key === "Backspace") && onDelete) onDelete(id);
+    else if (singleKeyOff(e)) return;
     else if (editable && shortcutLetter(e) === "a" && !e.metaKey && !e.ctrlKey && onAppend) onAppend(id);
     else if (editable && shortcutLetter(e) === "c" && !e.metaKey && !e.ctrlKey && onConnect) onConnect(id);
     else return;
@@ -61,11 +63,40 @@ export function ListView({
   };
   if (!rows.length) return <p className="muted px-0 py-6">{t("Noch keine Knoten.", "No nodes yet.")}</p>;
   return (
-    <ol className="m-0 flex list-none flex-col gap-1.5 p-3 [.wf-run-graph_&]:p-0 [.workflow-page.phone_&]:p-0" ref={list} aria-label={t("Ablauf als Liste", "The flow as a list")}>
+    <ol className="wf-list-view m-0 flex list-none flex-col gap-1.5 p-3 [.wf-run-graph_&]:p-0 [.workflow-page.phone_&]:p-0" ref={list} aria-label={t("Ablauf als Liste", "The flow as a list")}>
       {rows.map(({ node, depth, port, via }) => {
         const level = worstLevel(issuesOf(issues, node.id));
         const st = statuses.get(node.id);
         const summary = nodeSummary(node, ws, ctx, t);
+        const className = cn(
+          "wf-list-node flex w-full items-center gap-2.5 rounded-control border border-border [background:var(--bg)] px-3 py-2.25 text-start",
+          onSelect && "hover:[background:var(--hover)]",
+          // selected: the global .selected rule (app/globals.css) colours the text.
+          node.id === selected && "selected border-primary shadow-wf-ring hover:[background:var(--bg)]",
+          st?.status === "succeeded" && "border-wf-ok",
+          st?.status === "failed" && "border-wf-fail",
+        );
+        const content = (
+          <>
+            <NodeIcon type={node.type} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <strong className="font-semibold wrap-anywhere">{node.label}</strong>
+              <span className="text-sm-plus wrap-anywhere text-secondary-text">
+                {typeName(node.type, t)}
+                {summary && ` · ${summary}`}
+                {node.disabled && ` · ${t("abgeschaltet", "switched off")}`}
+              </span>
+            </span>
+            {st && (
+              <span className="text-sm whitespace-nowrap text-secondary-text">
+                {stepStatus(st.status, t)}
+                {st.duration && ` · ${st.duration}`}
+              </span>
+            )}
+            {level === "error" && <WarningCircle weight="fill" className="selectable text-wf-fail" aria-label={t("Fehler", "Error")} />}
+            {level === "warning" && <Warning className="text-wf-warn" aria-label={t("Warnung", "Warning")} />}
+          </>
+        );
         return (
           <li key={node.id} style={{ marginInlineStart: depth * 22 }}>
             {port && via && (
@@ -73,38 +104,13 @@ export function ListView({
                 <ArrowElbowDownRight aria-hidden /> {`${labels.get(via)}: ${portLabel(port, t)}`}
               </span>
             )}
-            <button
-              type="button"
-              data-node={node.id}
-              className={cn(
-                "wf-list-node flex w-full items-center gap-2.5 rounded-control border border-border [background:var(--bg)] px-3 py-2.25 text-start hover:[background:var(--hover)]",
-                // selected: the global .selected rule (app/globals.css) colours the text.
-                node.id === selected && "selected border-primary shadow-wf-ring hover:[background:var(--bg)]",
-                st?.status === "succeeded" && "border-wf-ok",
-                st?.status === "failed" && "border-wf-fail",
-              )}
-              aria-current={node.id === selected || undefined}
-              onClick={() => onSelect(node.id)}
-              onKeyDown={(e) => key(e, node.id)}
-            >
-              <NodeIcon type={node.type} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <strong className="font-semibold wrap-anywhere">{node.label}</strong>
-                <span className="text-sm-plus wrap-anywhere text-secondary-text">
-                  {typeName(node.type, t)}
-                  {summary && ` · ${summary}`}
-                  {node.disabled && ` · ${t("abgeschaltet", "switched off")}`}
-                </span>
-              </span>
-              {st && (
-                <span className="text-sm whitespace-nowrap text-secondary-text">
-                  {stepStatus(st.status, t)}
-                  {st.duration && ` · ${st.duration}`}
-                </span>
-              )}
-              {level === "error" && <WarningCircle weight="fill" className="selectable text-wf-fail" aria-label={t("Fehler", "Error")} />}
-              {level === "warning" && <Warning className="text-wf-warn" aria-label={t("Warnung", "Warning")} />}
-            </button>
+            {onSelect ? (
+              <button type="button" data-node={node.id} className={className} aria-current={node.id === selected || undefined} onClick={() => onSelect(node.id)} onKeyDown={(e) => key(e, node.id)}>
+                {content}
+              </button>
+            ) : (
+              <div className={className}>{content}</div>
+            )}
           </li>
         );
       })}

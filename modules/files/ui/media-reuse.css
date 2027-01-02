@@ -37,9 +37,17 @@
 .media-picker-query {
   color: var(--secondary);
 }
+.media-picker-query:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
 .media-picker-query input {
   flex: 1;
   min-width: 0;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 .media-picker-grid[aria-busy="true"] {
   opacity: 0.6;
@@ -106,6 +114,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-bottom: 0;
   font-size: var(--text-sm);
 }
 .media-duplicate-note {

@@ -5,7 +5,8 @@ import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DotsThree } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { layerHost } from "@/modules/ui/ui/layer-host";
+import { Select } from "@/modules/ui/ui/select";
+import { escapeForLayer, layerHost } from "@/modules/ui/ui/layer-host";
 import { scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
 import {
   COLLAPSED_LINE_CHOICES,
@@ -16,7 +17,9 @@ import {
   startLine,
   type CodeBlockOptions,
 } from "@/modules/document-model/code-block-options";
+import { Modal, SHEET_MEDIA } from "@/modules/ui/ui/ui";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { useMedia } from "@/modules/ui/ui/use-media";
 
 // The options of a code block (#93, #94): line numbers with their start,
 // highlighted lines and the collapsed height. A small dialog below the
@@ -46,10 +49,12 @@ export function CodeBlockMenu({
   const button = useRef<HTMLButtonElement>(null),
     panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const sheet = useMedia(SHEET_MEDIA);
+  const floating = open && !sheet;
   // `scroll`: the containers around the button when it was measured; the
   // panel moves with them from there in the same frame (#1189).
   const [place, setPlace] = useState<{ top: number; left: number; up: boolean; host: HTMLElement; scroll: ScrollSnapshot } | null>(null);
-  useFollowScroll(panel, open ? place?.scroll : null);
+  useFollowScroll(panel, floating ? place?.scroll : null);
   const start = startLine(attrs.startLine);
   // Highlighted lines as shown (from the start number), stored from 1.
   const shown = formatLineRanges(parseLineRanges(attrs.highlightLines || ""), start - 1);
@@ -86,10 +91,12 @@ export function CodeBlockMenu({
     if (focus) button.current?.focus({ preventScroll: true });
   };
   useSubscription(() => {
-    if (!open) return () => {};
+    if (!floating) return () => {};
+    // Again: the phone turned with the sheet open.
+    position();
     panel.current?.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
-      if (!panel.current?.contains(nodeOf(e.target)) && !button.current?.contains(nodeOf(e.target))) close(false);
+      if (!panel.current?.contains(nodeOf(e.target)) && !button.current?.contains(nodeOf(e.target)) && !(e.target instanceof Element && e.target.closest(".fp-select-list"))) close(false);
     };
     const reposition = (e: Event) => {
       if (!panel.current?.contains(nodeOf(e.target))) position();
@@ -102,9 +109,9 @@ export function CodeBlockMenu({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", reposition, true);
     };
-  }, [open]);
+  }, [floating]);
 
-  useBackLayer(open, close);
+  useBackLayer(floating, close);
 
   const saveLines = () => {
     const next = normalizeLineRanges(lines, start);
@@ -123,6 +130,57 @@ export function CodeBlockMenu({
     }
   };
 
+  const fields = (
+    <>
+      <label className="code-option-check">
+        <input type="checkbox" checked={numbered} onChange={(e) => onChange({ lineNumbers: e.target.checked })} />
+        {t("Zeilennummern", "Line numbers")}
+      </label>
+      <label className="code-option-field">
+        <span>{t("Erste Zeilennummer", "First line number")}</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={1000000}
+          value={first}
+          onChange={(e) => setFirst(e.target.value)}
+          onBlur={saveStart}
+          onKeyDown={enter(saveStart)}
+        />
+      </label>
+      <label className="code-option-field">
+        <span>{t("Zeilen hervorheben", "Highlight lines")}</span>
+        <input
+          type="text"
+          inputMode="text"
+          placeholder={t("z. B. 3-5, 8", "e.g. 3-5, 8")}
+          value={lines}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => setLines(e.target.value)}
+          onBlur={saveLines}
+          onKeyDown={enter(saveLines)}
+        />
+      </label>
+      <hr />
+      <label className="code-option-check">
+        <input type="checkbox" checked={collapsed} disabled={!collapsible} onChange={(e) => onChange({ collapsed: e.target.checked })} />
+        {t("Eingeklappt", "Collapsed")}
+      </label>
+      <label className="code-option-field">
+        <span>{t("Höhe eingeklappt", "Collapsed height")}</span>
+        <Select value={collapsedLines(attrs.collapsedLines)} onChange={(e) => onChange({ collapsedLines: Number(e.target.value) })}>
+          {COLLAPSED_LINE_CHOICES.map((n) => (
+            <option key={n} value={n}>
+              {t(`${n} Zeilen`, `${n} lines`)}
+            </option>
+          ))}
+        </Select>
+      </label>
+    </>
+  );
+
   return (
     <>
       <button
@@ -133,7 +191,7 @@ export function CodeBlockMenu({
         title={t("Codeblock-Optionen", "Code block options")}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={open ? `${id}-panel` : undefined}
+        aria-controls={floating ? `${id}-panel` : undefined}
         onClick={() => {
           if (open) return close();
           position();
@@ -142,7 +200,22 @@ export function CodeBlockMenu({
       >
         <DotsThree size={16} weight="bold" aria-hidden="true" />
       </button>
-      {open &&
+      {sheet && (
+        <Modal
+          open={open}
+          title={t("Codeblock-Optionen", "Code block options")}
+          className="code-block-sheet"
+          onClose={() => {
+            // Swiped away, a field never loses the focus.
+            saveStart();
+            saveLines();
+            setOpen(false);
+          }}
+        >
+          {fields}
+        </Modal>
+      )}
+      {floating &&
         place &&
         createPortal(
           <div
@@ -154,76 +227,76 @@ export function CodeBlockMenu({
             className={`code-block-options${place.up ? " up" : ""}`}
             style={{ top: place.top, left: place.left }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                close();
-              }
+              // The open list of the select in here closes first.
+              if (e.key !== "Escape" || (e.defaultPrevented && !escapeForLayer(e.nativeEvent))) return;
+              e.preventDefault();
+              e.stopPropagation();
+              close();
             }}
           >
-            <button
-              type="button"
-              className="code-option-action"
-              onClick={() => {
-                onCopy();
-                close();
-              }}
-            >
-              {t("Code kopieren", "Copy code")}
-            </button>
-            {wrap !== null && (
-              <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
-                <input type="checkbox" checked={wrap} onChange={(e) => onChange({ wrap: e.target.checked })} />
-                {t("Zeilenumbruch", "Line wrap")}
-              </label>
-            )}
-            <hr />
-            <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
-              <input type="checkbox" checked={numbered} onChange={(e) => onChange({ lineNumbers: e.target.checked })} />
-              {t("Zeilennummern", "Line numbers")}
-            </label>
-            <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
-              <span>{t("Erste Zeilennummer", "First line number")}</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={1000000}
-                value={first}
-                onChange={(e) => setFirst(e.target.value)}
-                onBlur={saveStart}
-                onKeyDown={enter(saveStart)}
-              />
-            </label>
-            <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
-              <span>{t("Zeilen hervorheben", "Highlight lines")}</span>
-              <input
-                type="text"
-                inputMode="text"
-                placeholder={t("z. B. 3-5, 8", "e.g. 3-5, 8")}
-                value={lines}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(e) => setLines(e.target.value)}
-                onBlur={saveLines}
-                onKeyDown={enter(saveLines)}
-              />
-            </label>
-            <hr />
-            <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
-              <input type="checkbox" checked={collapsed} disabled={!collapsible} onChange={(e) => onChange({ collapsed: e.target.checked })} />
-              {t("Eingeklappt", "Collapsed")}
-            </label>
-            <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
-              <span>{t("Höhe eingeklappt", "Collapsed height")}</span>
-              <select value={collapsedLines(attrs.collapsedLines)} onChange={(e) => onChange({ collapsedLines: Number(e.target.value) })}>
-                {COLLAPSED_LINE_CHOICES.map((n) => (
-                  <option key={n} value={n}>
-                    {t(`${n} Zeilen`, `${n} lines`)}
-                  </option>
-                ))}
-              </select>
-            </label>
+      <button
+        type="button"
+        className="code-option-action"
+        onClick={() => {
+          onCopy();
+          close();
+        }}
+      >
+        {t("Code kopieren", "Copy code")}
+      </button>
+      {wrap !== null && (
+        <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
+          <input type="checkbox" checked={wrap} onChange={(e) => onChange({ wrap: e.target.checked })} />
+          {t("Zeilenumbruch", "Line wrap")}
+        </label>
+      )}
+      <hr />
+      <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
+        <input type="checkbox" checked={numbered} onChange={(e) => onChange({ lineNumbers: e.target.checked })} />
+        {t("Zeilennummern", "Line numbers")}
+      </label>
+      <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
+        <span>{t("Erste Zeilennummer", "First line number")}</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={1000000}
+          value={first}
+          onChange={(e) => setFirst(e.target.value)}
+          onBlur={saveStart}
+          onKeyDown={enter(saveStart)}
+        />
+      </label>
+      <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
+        <span>{t("Zeilen hervorheben", "Highlight lines")}</span>
+        <input
+          type="text"
+          inputMode="text"
+          placeholder={t("z. B. 3-5, 8", "e.g. 3-5, 8")}
+          value={lines}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(e) => setLines(e.target.value)}
+          onBlur={saveLines}
+          onKeyDown={enter(saveLines)}
+        />
+      </label>
+      <hr />
+      <label className="code-option-check flex flex-row items-center gap-fixed-8 m-[0] [font-weight:400]">
+        <input type="checkbox" checked={collapsed} disabled={!collapsible} onChange={(e) => onChange({ collapsed: e.target.checked })} />
+        {t("Eingeklappt", "Collapsed")}
+      </label>
+      <label className="code-option-field display-grid gap-fixed-4 m-[0] [font-weight:400]">
+        <span>{t("Höhe eingeklappt", "Collapsed height")}</span>
+        <Select value={collapsedLines(attrs.collapsedLines)} onChange={(e) => onChange({ collapsedLines: Number(e.target.value) })}>
+          {COLLAPSED_LINE_CHOICES.map((n) => (
+            <option key={n} value={n}>
+              {t(`${n} Zeilen`, `${n} lines`)}
+            </option>
+          ))}
+        </Select>
+      </label>
           </div>,
           // In a record's dialog the panel stays in the dialog (#232).
           place.host,

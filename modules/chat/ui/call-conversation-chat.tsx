@@ -12,12 +12,15 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { PaperPlaneRight } from "@phosphor-icons/react";
 import type { ChannelSummary } from "@/modules/chat/chat";
 import type { ChatMessage } from "@/modules/chat/chat-client";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { CHAT, CHAT_FIELD, CHAT_FORM, CHAT_LINE, CHAT_LIST, CHAT_TEXT, chatName, hint } from "@/modules/calls/ui/call-parts";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { api, reportError } from "@/modules/ui/ui/ui";
 import { CHAT_CHANGED_EVENT } from "@/modules/ui/ui/use-workspace-signals";
 import { useComposerDraft } from "./chat-composer";
 import { ChatText, NO_REFS, type ChatRefs } from "./chat-text";
+import { useLiveWhen } from "@/modules/ui/ui/focus-after";
 
 const SHOWN = 40;
 const NO_PEOPLE: ReadonlyMap<string, string> = new Map();
@@ -33,6 +36,7 @@ export function ConversationCallChat(props: CallChatProps) {
 function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
   const t = useT();
   const [page, setPage] = useState<Page | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   const { draft: { text, refs }, inputProps, edit, beginSend, clearSent, endSend } = useComposerDraft();
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLOListElement | null>(null);
@@ -45,9 +49,9 @@ function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
     const request = ++latest.current;
     try {
       const next = await api<Page>(`/api/chat/messages?channel=${encodeURIComponent(channelId)}&limit=${SHOWN}`, undefined, {}, signal);
-      if (!signal.aborted && request === latest.current) setPage(next);
-    } catch {
-      // The next signal tries again.
+      if (!signal.aborted && request === latest.current) { setPage(next); setFailed(null); }
+    } catch (error) {
+      if (!signal.aborted && request === latest.current) setFailed(error);
     }
   }, [channelId]);
   useAbortableTask(load, { onError: reportError });
@@ -55,6 +59,7 @@ function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
     const ids: string[] | null = event instanceof CustomEvent ? event.detail : null;
     if (!ids || ids.includes(channelId)) load().catch(reportError);
   });
+  const live = useLiveWhen(!!page);
   const shown = (page?.messages ?? []).filter((m) => !m.deleted && (m.text || m.attachments.length));
   // By its id: a full page (SHOWN) keeps its length.
   const newest = shown.at(-1)?.id;
@@ -84,17 +89,30 @@ function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
   return (
     <section className={CHAT} aria-label={t("Chat im Anruf", "Chat in the call")}>
       <p className={hint("subtle")}>{t("Geht in die Unterhaltung – alle, die sie lesen dürfen, sehen es.", "Goes into the conversation – everyone who may read it sees it.")}</p>
+      <div className="contents" role="log" aria-live={live} aria-label={t("Nachrichten", "Messages")}>
       <ol ref={list} className={CHAT_LIST}>
         {shown.map((m) => (
           <li key={m.id} className={CHAT_LINE}>
             <span className={chatName(m.author?.id === self.id)}>{m.author?.id === self.id ? t("Du", "You") : (m.author?.name ?? t("Gelöschtes Konto", "Deleted account"))}</span>
             <span className={CHAT_TEXT}>
-              {m.text ? <ChatText text={m.text} refs={page?.refs ?? NO_REFS} me={self.id} people={NO_PEOPLE} pages={NO_PAGES} /> : t(`${m.attachments.length} Datei(en)`, `${m.attachments.length} file(s)`)}
+              {m.text ? <ChatText text={m.text} refs={page?.refs ?? NO_REFS} me={self.id} people={NO_PEOPLE} pages={NO_PAGES} /> : counted(t, "files", m.attachments.length)}
             </span>
           </li>
         ))}
       </ol>
-      {mayWrite && page?.channel.mayPost ? (
+      </div>
+      {!page ? (
+        <LoadState
+          error={failed}
+          onRetry={() => {
+            setFailed(null);
+            load().catch(reportError);
+          }}
+          size="sm"
+        >
+          <p className="m-0 text-sm text-muted-foreground">{t("Wird geladen …", "Loading …")}</p>
+        </LoadState>
+      ) : mayWrite && page.channel.mayPost ? (
         <form
           className={CHAT_FORM}
           onSubmit={(e) => {

@@ -356,7 +356,7 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
         <Collapse open={!spaceClosed} className="space-tree">
           {!spaceClosed ? (
             <div id={`space-tree-${space.id}`}>
-              <div role="tree" aria-label={t(`Seiten in ${space.name}`, `Pages in ${space.name}`)}>
+              <div role="tree" aria-multiselectable={selecting || selectedPages.length > 0 || undefined} aria-label={t(`Seiten in ${space.name}`, `Pages in ${space.name}`)}>
                 {tree(null, space.id, 0, stop, 0, pageLimit)}
                 {subspaceRows(space.id, 0, stop, pageLimit)}
               </div>

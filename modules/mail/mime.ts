@@ -3,7 +3,7 @@
 // headers as RFC 2047 encoded words, replies and forwards), parsing with
 // postal-mime into a typed result, and grouping messages into threads.
 
-import PostalMime, { decodeWords } from "postal-mime";
+import PostalMime from "postal-mime";
 import { escapeHtml } from "./plain-text";
 import { utf8 } from "./transport";
 
@@ -89,8 +89,6 @@ export function encodeWords(text: string): string {
   if (chunk) words.push(chunk);
   return words.map((word) => `=?UTF-8?B?${bytesToBase64(utf8(word))}?=`).join(" ");
 }
-
-export { decodeWords };
 
 /** One address for a header: Name <addr>, the name quoted or encoded as needed. */
 export function formatAddress({ name, address }: MailAddress): string {

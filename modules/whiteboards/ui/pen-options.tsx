@@ -6,6 +6,7 @@
 // this device (modules/whiteboards/whiteboard-pen.ts).
 import { Highlighter } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { colorName } from "@/modules/shared/color-names";
 import { strokeColors } from "@/modules/whiteboards/whiteboard-model";
 import { HIGHLIGHTER_COLORS, HIGHLIGHTER_OPACITY, HIGHLIGHTER_WIDTHS, MIN_OPACITY, OPACITY_STEP, PEN_WIDTHS, cleanOpacity, strokeLook, type PenSettings, type PenStyle } from "@/modules/whiteboards/whiteboard-pen";
 import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
@@ -35,7 +36,7 @@ export function PenOptions({ settings, onChange }: { settings: PenSettings; onCh
             key={c}
             className={`wb-swatch line place-self-center pointer-coarse:size-6.5 ${style.color === c ? "active" : ""}`}
             style={{ borderColor: c }}
-            aria-label={highlighter ? t(`Textmarkerfarbe ${c}`, `Highlighter colour ${c}`) : t(`Stiftfarbe ${c}`, `Pen colour ${c}`)}
+            aria-label={highlighter ? t(`Textmarkerfarbe ${colorName(c, t)}`, `Highlighter colour ${colorName(c, t)}`) : t(`Stiftfarbe ${colorName(c, t)}`, `Pen colour ${colorName(c, t)}`)}
             aria-pressed={style.color === c}
             onClick={() => set({ color: c })}
           />

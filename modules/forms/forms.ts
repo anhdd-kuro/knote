@@ -14,7 +14,7 @@ import { one, id, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { filesTable } from "@/modules/platform/db-schema/files";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { formDraftsTable } from "@/modules/platform/db-schema/form-drafts";
 import { formsTable } from "@/modules/platform/db-schema/forms";
 import { membersTable } from "@/modules/platform/db-schema/members";

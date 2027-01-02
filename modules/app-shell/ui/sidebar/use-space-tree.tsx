@@ -1,3 +1,5 @@
+import { pageSteps } from "@/modules/shared/page-steps";
+import { announce } from "@/modules/ui/announce";
 import { libraryHash } from "@/modules/document-model/library";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { SpaceIcon, SubspaceIcon } from "@/modules/workspaces/ui/space-appearance";
@@ -64,7 +66,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
   const { selectedPages, selecting } = selection;
   const { setTouchHandles, touchHandles } = sidebarTabState;
   const { reorderSubspaces, setSubspaceDrop, subspaceDragSource, subspaceDrop } = spaceOrder;
-  const { setTreeBranch } = treeBranchState;
+  const { setTreeBranch, branchRef } = treeBranchState;
   const { draggedPages, dropOnDatabase, markTreeMove, markTreeRow, moveInTree, pressOpen, startTreeHandleDrag, treeItems, treeLayout, treeMove: treeMoveRef } = treeDrag;
   const { foldPage, foldRecord, folds, journalFolders, pageOpen, recordDrop, recordOpen, setRecordDrop } = treeFolds;
   const { rowPressedByTouch: rowPressedByTouchRef } = treeHandle;
@@ -75,12 +77,12 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
   const treeRowActions = useStableActions({
     focus: (id) => setTreeFocus(id),
     key: (e, p, children, closed, parentTree, root) => treeKey(e, p, children, closed, parentTree, root),
-    menu: (page, x, y, focusBack) => setPageMenu({ page, x, y, focusBack }),
+    menu: (page, x, y, focusBack) => setPageMenu({ page, x, y, focusBack, tree: true }),
     // On a touch screen – a phone (#1082) or a tablet (#1607) – a held row
     // also shows its handle and "+", hidden until then for longer titles.
     press: (p) =>
       pressOpen((x, y) => {
-        setPageMenu({ page: p, x, y });
+        setPageMenu({ page: p, x, y, tree: true });
         if (coarsePointer) setTouchHandles(p.id);
       }),
     pointerDownCapture: (e) => {
@@ -349,6 +351,32 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
     if (screen === "page" && shown(pageId)) return pageId;
     return root ?? treeLevel(null, sid)[0]?.id ?? null;
   }
+  // The page's place among its siblings, for "Nach oben"/"Nach unten" in its
+  // menu and Alt/⌥ + ↑/↓ on its row (#2033); null where it cannot be
+  // reordered, as with sub-spaces also while filtering.
+  const pagePlace = (p: Page) =>
+    p.locked || !writesIn(p.space_id) || filterMatches || branchRef.current === p.id || draggedPages(p.id).length > 1 ? null : pageSteps(activePages, p.id);
+  function stepPage(p: Page, delta: -1 | 1) {
+    const place = pagePlace(p),
+      sibling = delta < 0 ? place?.up : place?.down;
+    if (!place || !sibling) return;
+    const row = () => treeRoot.current?.querySelector<HTMLElement>(`.page-nav[data-page-id="${p.id}"]`);
+    const title = p.title || t("Ohne Titel", "Untitled"),
+      at = place.at + 1 + delta;
+    moveInTree(p.id, sibling, delta < 0 ? "before" : "after", () =>
+      announce(t(`„${title}“ ist jetzt an Position ${at} von ${place.of}.`, `“${title}” is now at position ${at} of ${place.of}.`), row()),
+    );
+    // On the moved page, also once its menu has closed; in view once it has
+    // glided to its place.
+    requestAnimationFrame(() => {
+      const el = row();
+      if (!el) return;
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {
+        if (el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest" });
+      }).catch(console.error);
+    });
+  }
   // Arrow keys in the tree (WAI-ARIA tree pattern): up and down move, right
   // unfolds or enters, left folds or goes to the parent, Enter opens.
   function treeKey(e: React.KeyboardEvent<HTMLDivElement>, p: Page, children: boolean, closed: boolean, parentTree = p.parent_id, root = false) {
@@ -358,12 +386,14 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
       parentTree,
       // The root of a focused branch stays unfolded.
       fold: (fold) => !root && foldPage(p.id, fold),
-      activate: () => runWorkspaceAction(openPage(p.id)),
+      activate: () => selecting ? toggleSelected(p.id, e.shiftKey) : runWorkspaceAction(openPage(p.id)),
+      space: selecting,
+      step: (delta) => stepPage(p, delta),
     });
   }
   function treeNavKey(
     e: React.KeyboardEvent<HTMLElement>,
-    item: { children: boolean; closed: boolean; parentTree?: string | null; fold: (fold: boolean) => void; activate: () => void },
+    item: { children: boolean; closed: boolean; parentTree?: string | null; fold: (fold: boolean) => void; activate: () => void; space?: boolean; step?: (delta: -1 | 1) => void },
   ) {
     const row = e.currentTarget,
       items = [...(row.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]') || [])],
@@ -373,6 +403,12 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
     const step = (el: HTMLElement | undefined, key: "ArrowDown" | "ArrowUp" | "Home" | "End") => {
       if (!virtualStep(row, el, key)) focusItem(el);
     };
+    if (item.step && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      item.step(e.key === "ArrowUp" ? -1 : 1);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     switch (e.key) {
       case "ArrowDown":
         step(items[at + 1], e.key);
@@ -396,8 +432,9 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         else focusItem(items.find((el) => el.dataset.treeId === item.parentTree));
         break;
       case "Enter":
+      case " ":
         // A button inside the row (title, chevron, +) handles its own Enter.
-        if (e.target !== row) return;
+        if (e.target !== row || (e.key === " " && !item.space)) return;
         item.activate();
         break;
       default:
@@ -939,6 +976,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         </div>
         <div
           role="tree"
+          aria-multiselectable={selecting || selectedPages.length > 0 || undefined}
           aria-label={t(`Seiten unter ${root.title || untitled}`, `Pages under ${root.title || untitled}`)}
           onKeyDown={(e) => {
             // Rows handle arrows and Enter; an Esc no row, menu or field
@@ -954,6 +992,6 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
       </section>
     );
   }
-  return { filterMatches, treeStop, tree, previewLevel, previewCut, subspaceRows, subspaceMenuView, spaceMatches, spaceCrumbs, openSubspace, treeBranchView };
+  return { pagePlace, stepPage, filterMatches, treeStop, tree, previewLevel, previewCut, subspaceRows, subspaceMenuView, spaceMatches, spaceCrumbs, openSubspace, treeBranchView };
 }
 export type SpaceTree = ReturnType<typeof useSpaceTree>;

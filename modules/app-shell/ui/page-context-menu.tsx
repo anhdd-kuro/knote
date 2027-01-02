@@ -21,7 +21,7 @@ import {
   CalendarDot,
   Notebook,
   X,
-  ArrowRight,
+  ArrowRight, ArrowUp, ArrowDown,
   Copy,
   Trash,
   ArrowSquareOut,
@@ -110,7 +110,7 @@ export function PageContextMenu({
   setMove,
   setPageExport,
   downloadFolder,
-  leaveDeleted,
+  trashPage, pagePlace, stepPage,
   sheetMenus,
   titledPages,
   commentsShown,
@@ -124,8 +124,8 @@ export function PageContextMenu({
   protectPage,
 }: {
   safePadding: ReturnType<typeof safeCollisionPadding>;
-  pageMenu: { page: Page; x: number; y: number; today?: boolean; favorite?: boolean; focusBack?: HTMLElement } | null;
-  setPageMenu: Dispatch<SetStateAction<{ page: Page; x: number; y: number; today?: boolean; favorite?: boolean; focusBack?: HTMLElement } | null>>;
+  pageMenu: { page: Page; x: number; y: number; today?: boolean; favorite?: boolean; tree?: boolean; focusBack?: HTMLElement } | null;
+  setPageMenu: Dispatch<SetStateAction<{ page: Page; x: number; y: number; today?: boolean; favorite?: boolean; tree?: boolean; focusBack?: HTMLElement } | null>>;
   t: ReturnType<typeof useT>;
   todayFavoriteLabel: (journal: Page) => string;
   selectedPages: string[];
@@ -160,7 +160,9 @@ export function PageContextMenu({
   setIconPicker: Dispatch<SetStateAction<boolean>>;
   setMove: Dispatch<SetStateAction<boolean>>;
   setPageExport: Dispatch<SetStateAction<boolean>>;
-  leaveDeleted: (id: string | null) => void;
+  trashPage: (id: string) => Promise<void>;
+  pagePlace: (page: Page) => { up?: string; down?: string } | null;
+  stepPage: (page: Page, delta: -1 | 1) => void;
   // Phones: the menu is a sheet with levels ("Mehr …", "Darstellung & Layout …").
   sheetMenus: boolean;
   // The titles as shown (decrypted), for "Umbenennen …".
@@ -196,6 +198,7 @@ export function PageContextMenu({
         <Dropdown.Portal>
           <PageMenu.Content
             sheet={sheetMenus}
+            onClose={() => setPageMenu(null)}
             className="dropdown page-context-menu"
             onCloseAutoFocus={(event) => {
               const from = pageMenu.focusBack;
@@ -219,7 +222,8 @@ export function PageContextMenu({
             }
           >
             {(() => {
-              const target = pageMenu.page;
+              const target = boot.pages.find((p) => p.id === pageMenu.page.id) ?? pageMenu.page;
+              const place = pageMenu.tree ? pagePlace(target) : null;
               // A journal's "Heute" favourite (#537).
               if (pageMenu.today)
                 return (
@@ -401,12 +405,7 @@ export function PageContextMenu({
                     <Dropdown.Item
                       className="dropdown-item danger"
                       disabled={!!target.locked}
-                      onSelect={async () => {
-                        const open = screen === "page" && pageId === target.id;
-                        const pending = act({ action: "page.delete", pageId: target.id });
-                        if (open) leaveDeleted(target.id);
-                        if (!(await pending) && open) runWorkspaceAction(openPage(target.id));
-                      }}
+                      onSelect={() => trashPage(target.id)}
                     >
                       <Trash />
                       {t("In den Papierkorb", "Move to trash")}
@@ -460,6 +459,20 @@ export function PageContextMenu({
                   )}
                   {/* A submenu beside the menu; on phones a level of its own. */}
                   <PageMenu.Sub label={t("Mehr", "More")} icon={<DotsThree />}>
+                    {place && (
+                      <>
+                        <Dropdown.Item className="dropdown-item" disabled={!!target.locked || !place.up} onSelect={() => stepPage(target, -1)}>
+                          <ArrowUp />
+                          {t("Nach oben", "Move up")}
+                          {readOnlyHint(target, t)}
+                        </Dropdown.Item>
+                        <Dropdown.Item className="dropdown-item" disabled={!!target.locked || !place.down} onSelect={() => stepPage(target, 1)}>
+                          <ArrowDown />
+                          {t("Nach unten", "Move down")}
+                          {readOnlyHint(target, t)}
+                        </Dropdown.Item>
+                      </>
+                    )}
                     {sheetMenus && openEntries}
                     <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setShare(true))}>
                       <ShareNetwork />

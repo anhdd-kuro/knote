@@ -29,7 +29,6 @@ import { NOTIFICATION_FIELDS, NOTIFICATION_FIELD_VALUES, notificationFields } fr
 export const MAX_REMINDERS_PER_USER = 1000;
 export {
   reminderLabel,
-  reminderOffsets,
   reminderTarget,
   type DateReminder,
 } from "@/modules/database-model/date-reminder-options";

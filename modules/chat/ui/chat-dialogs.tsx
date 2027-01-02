@@ -7,7 +7,7 @@ import { DatePart } from "@/modules/ui/ui/date-part";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatClockTime } from "@/modules/ui/clock";
-import { useState } from "react";
+import { useState, useId, useRef } from "react";
 import { UsersThree } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
@@ -73,7 +73,7 @@ export function NewChannelDialog({ ctx, onClose }: { ctx: ChatContext; onClose: 
     setBusy(false);
   };
   return (
-    <Modal open onClose={onClose} title={t("Neuer Kanal", "New channel")} sheet>
+    <Modal open onClose={onClose} dirty={!busy && (!!name.trim() || !!topic.trim() || members.length > 0)} title={t("Neuer Kanal", "New channel")} sheet>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -163,7 +163,7 @@ export function NewDirectDialog({ ctx, onClose }: { ctx: ChatContext; onClose: (
     setBusy(false);
   };
   return (
-    <Modal open onClose={onClose} title={t("Neue Direktnachricht", "New direct message")} sheet>
+    <Modal open onClose={onClose} dirty={!busy && people.length > 1} title={t("Neue Direktnachricht", "New direct message")} sheet>
       {fullMembers(ctx).length === 0 ? (
         // Nobody else in the workspace yet: an explanation instead of an
         // empty search.
@@ -338,6 +338,10 @@ function WorkspaceStatus({ workspaceId, onClose }: StatusProps) {
   const [quietOn, setQuietOn] = useState(false);
   const [quietFrom, setQuietFrom] = useState("22:00");
   const [quietTo, setQuietTo] = useState("07:00");
+  // Whether saving was tried with times that make no quiet hours.
+  const [quietAsked, setQuietAsked] = useState(false);
+  const quietField = useRef<HTMLInputElement>(null);
+  const quietId = useId();
   const [busy, setBusy] = useState(false);
   useAbortableTask(loadStatus, {
     onSuccess(s) {
@@ -378,7 +382,15 @@ function WorkspaceStatus({ workspaceId, onClose }: StatusProps) {
     }
     return null;
   };
+  const from = minutesOf(quietFrom),
+    to = minutesOf(quietTo);
+  const quietWrong = quietOn && (from === null || to === null || from === to);
   const save = async () => {
+    // Nothing is saved without the times: the hours would be off unnoticed.
+    if (quietWrong) {
+      setQuietAsked(true);
+      return quietField.current?.focus();
+    }
     setBusy(true);
     try {
       const cleared = !emoji.trim() && !text.trim();
@@ -389,10 +401,8 @@ function WorkspaceStatus({ workspaceId, onClose }: StatusProps) {
         ...(!cleared && (ends === "keep" ? (own?.expiresAt ? { expiresAt: own.expiresAt } : {}) : { expiresAt: until(ends) })),
       });
       if (dnd !== "keep") await api("/api/command", { action: "chat.dnd", until: dnd === "off" ? null : until(dnd) });
-      const from = minutesOf(quietFrom),
-        to = minutesOf(quietTo);
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      await api("/api/command", { action: "chat.quiet", quiet: quietOn && from !== null && to !== null && from !== to ? { from, to, timeZone } : null });
+      await api("/api/command", { action: "chat.quiet", quiet: quietOn && from !== null && to !== null ? { from, to, timeZone } : null });
       refreshPresence(workspaceId);
       // The desktop app's rail shows do-not-disturb by the tile (modules/app-shell/ui/desktop-identity.tsx).
       window.dispatchEvent(new Event(OWN_STATUS_EVENT));
@@ -479,13 +489,18 @@ function WorkspaceStatus({ workspaceId, onClose }: StatusProps) {
             <div className={STATUS_ROW}>
               <label className="display-grid gap-1 text-sm">
                 <span>{t("Beginn", "Start")}</span>
-                <DatePart type="time" className="input" value={quietFrom} onChange={(e) => setQuietFrom(e.target.value)} />
+                <DatePart ref={quietField} type="time" className="input" value={quietFrom} aria-invalid={(quietAsked && quietWrong) || undefined} aria-describedby={quietAsked && quietWrong ? quietId : undefined} onChange={(e) => setQuietFrom(e.target.value)} />
               </label>
               <label className="display-grid gap-1 text-sm">
                 <span>{t("Ende", "End")}</span>
-                <DatePart type="time" className="input" value={quietTo} onChange={(e) => setQuietTo(e.target.value)} />
+                <DatePart type="time" className="input" value={quietTo} aria-invalid={(quietAsked && quietWrong) || undefined} aria-describedby={quietAsked && quietWrong ? quietId : undefined} onChange={(e) => setQuietTo(e.target.value)} />
               </label>
             </div>
+          )}
+          {quietAsked && quietWrong && (
+            <p id={quietId} className="field-error" role="alert">
+              {from !== null && from === to ? t("Beginn und Ende müssen sich unterscheiden.", "Start and end must differ.") : t("Bitte Beginn und Ende angeben.", "Please enter a start and an end.")}
+            </p>
           )}
           {own?.silenced && <p className="m-0 text-sm text-danger">{t("Gerade aktiv.", "Active right now.")}</p>}
         </fieldset>

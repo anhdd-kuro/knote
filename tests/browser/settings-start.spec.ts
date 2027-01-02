@@ -180,7 +180,7 @@ test("an admin: instance at a glance, its tiles lead into the sections, #admin r
   await open(page, "#settings/instance/ai");
   await expect(page.getByRole("heading", { name: "KI", level: 1 })).toBeVisible({ timeout: 30_000 });
   // (The dialog has no breadcrumb; its list marks the section.)
-  if (info.project.name === "mobile") await expect(page.locator(".settings-breadcrumb")).toContainText("Instanz › Dienste");
+  if (info.project.name === "mobile") await expect(page.locator(".settings-breadcrumb > span")).toHaveText(["Instanz", "Dienste", "KI"]);
 
   // Old addresses: replaced in place, no step of their own.
   // On desktop a fresh #home load restores the last active tab.

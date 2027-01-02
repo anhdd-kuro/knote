@@ -21,6 +21,7 @@ const { searchBoard, fold } = await import("../modules/whiteboards/whiteboard-se
 const links = await import("../modules/whiteboards/whiteboard-links");
 const rich = await import("../modules/whiteboards/whiteboard-richtext");
 const tags = await import("../modules/whiteboards/whiteboard-tags");
+const { contrastRatio } = await import("../modules/whiteboards/whiteboard-display-colors");
 const embeds = await import("../modules/whiteboards/whiteboard-embeds");
 const pdf = await import("../modules/whiteboards/whiteboard-pdf");
 const gallery = await import("../modules/whiteboards/whiteboard-template-gallery");
@@ -269,6 +270,7 @@ test("tags: normalized, unique, coloured and counted", () => {
   assert.deepEqual(tags.addTag(["A"], "a"), ["A"]);
   assert.deepEqual(tags.removeTag(["A", "B"], "a"), ["B"]);
   assert.deepEqual(tags.tagColor("Idee"), tags.tagColor("idee"));
+  for (const [chip, text] of tags.tagPalette) assert.ok(contrastRatio(text, chip) >= 4.5, `${text} on ${chip}`);
   assert.deepEqual(tags.boardTags([{ tags: ["x", "y"] }, { tags: ["Y"] }]).map((e) => [e.tag, e.count]), [["y", 2], ["x", 1]]);
   assert.ok(tags.hasTag({ tags: ["Idee"] }, "IDEE"));
   assert.match(itemText({ text: "Zettel", tags: ["Rot"] }), /Rot/);
@@ -386,6 +388,10 @@ test("template gallery: many templates, all valid, searchable, in both languages
   assert.deepEqual(gallery.findTemplates("", de, "meetings").map((t) => t.id).sort(), ["agenda", "icebreaker"]);
   const english = gallery.galleryTemplates.find((t) => t.id === "lean")!.items(en);
   assert.ok(english.some((d) => d.text === "Customer segments"));
+  // The classic boards too: no text stays German for an English reader.
+  for (const template of gallery.galleryTemplates)
+    for (const d of template.items(en)) assert.doesNotMatch(`${d.text ?? ""}`, /[äöüßÄÖÜ]|\b(Was|Aufgabe|Offen|Idee|Schritt|Risiken|Ende)\b/, `${template.id}: ${d.text}`);
+  assert.ok(gallery.galleryTemplates.find((t) => t.id === "swot")!.items(en).some((d) => d.text === "Weaknesses"));
 });
 
 test("own templates: saved from a selection, listed, inserted with new ids, deleted; guests and viewers", async () => {

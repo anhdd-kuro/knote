@@ -61,6 +61,7 @@ import { CHOICE_KEYS, ChoiceOptions, Side, TypedVerdict, choiceOrder } from "./c
 import { FLAG_COLOR, flagOf } from "./flag-color";
 import { OcclusionImage } from "./occlusion-image";
 import type { ShownCard, ShownSide } from "@/modules/study/study-content";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { compareTyped, type TypedResult } from "@/modules/study/study-compare";
 import { fsrsCardId, intervalOf, preview, type FsrsParams, type Memory, type StudyRating } from "@/modules/study/fsrs";
 import { intervalText, minutesText } from "@/modules/study/study-interval";
@@ -100,15 +101,15 @@ const DueDateDialog = dynamic(() => loadView(() => import("./card-dialogs").then
 const COUNT_COLOR = { new: "text-study-new", learning: "text-study-learning", review: "text-study-review" } as const;
 const RATING_BORDER = { 1: "border-study-again", 2: "border-study-hard", 3: "border-study-good", 4: "border-study-easy" } as const;
 // The sizes of a side's text by where it sits (front, back, an example under the answer).
-const FRONT_TEXT = "[&>.study-text]:text-[1.625rem] [&>.study-text]:leading-[1.35] study-phone:[&>.study-text]:text-[1.375rem]";
-const SIDE = "outline-none text-center wrap-anywhere focus-visible:[outline:0.125rem_solid_var(--blue)] focus-visible:outline-offset-4 focus-visible:rounded-[0.5rem]";
+const FRONT_TEXT = "[&>:is(.study-text,[data-study-speak])]:text-[1.625rem] [&>:is(.study-text,[data-study-speak])]:leading-[1.35] study-phone:[&>:is(.study-text,[data-study-speak])]:text-[1.375rem]";
+const SIDE = "relative outline-none [&>[data-study-speak]+.study-text]:px-[2.375rem] [&>[data-study-speak]:has(>:nth-child(2))+.study-text]:px-18 text-center wrap-anywhere focus-visible:[outline:0.125rem_solid_var(--blue)] focus-visible:outline-offset-4 focus-visible:rounded-[0.5rem]";
 const FRONT = `study-front ${SIDE} ${FRONT_TEXT}`;
 // .study-back hr of the old CSS: every rule in the answer, also in a document side (it beat .document-editor hr).
 const BACK_HR = "[&_hr]:[border-style:solid_none_none] [&_hr]:[border-width:0.0625rem_0_0] [&_hr]:border-t-border [&_hr]:m-0 [&_hr]:mb-4";
-const BACK = `study-back ${SIDE} [&>.study-text]:text-[1.3125rem] [&>.study-text]:leading-[1.45] study-phone:[&>.study-text]:text-[1.125rem] ${BACK_HR}`;
+const BACK = `study-back ${SIDE} [&>:is(.study-text,[data-study-speak])]:text-[1.3125rem] [&>:is(.study-text,[data-study-speak])]:leading-[1.45] study-phone:[&>:is(.study-text,[data-study-speak])]:text-[1.125rem] ${BACK_HR}`;
 const CONTEXT = "study-context text-center text-secondary-text text-lg";
 const EXTRA = "study-extra mt-3.5 text-secondary-text";
-const EXTRA_IN_BACK = `${EXTRA} [&>.study-text]:text-lg [&>.study-text]:leading-[1.45] study-phone:[&>.study-text]:text-[1.125rem]`;
+const EXTRA_IN_BACK = `${EXTRA} [&>:is(.study-text,[data-study-speak])]:text-lg [&>:is(.study-text,[data-study-speak])]:leading-[1.45] study-phone:[&>:is(.study-text,[data-study-speak])]:text-[1.125rem]`;
 const KBD = "study-phone:[&_kbd]:hidden";
 const SUMMARY_MAIN = "justify-center text-center";
 const SUMMARY_ACTIONS = "no-select display-grid flex-wrap gap-2.25 justify-center mt-2 grid-cols-[repeat(auto-fit,minmax(12.5rem,1fr))] w-[min(40rem,100%)]";
@@ -266,8 +267,12 @@ export function FocusSession({
     [menuOpen, setMenuOpen] = useState(false),
     sheetMenu = useMedia(SHEET_MEDIA),
     // The scratchpad (#812): open until closed, blank with every card.
-    [scratch, setScratch] = useState(false);
-  const busy = useRef(false),
+    [scratch, setScratch] = useState(false),
+    [undoTurn, setUndoTurn] = useState(0);
+  const busy = useRef<false | "save" | "undo">(false),
+    // Undo asked for while a rating or an action is still being saved: done
+    // as soon as it is (`undoTurn`), not dropped.
+    undoSoon = useRef(false),
     root = useRef<HTMLDivElement>(null),
     cardRef = useRef<HTMLDivElement>(null),
     backRef = useRef<HTMLDivElement>(null),
@@ -278,7 +283,9 @@ export function FocusSession({
   const [zone] = useState(localZone);
   const [started] = useState(() => Date.now());
   const [clockNow, setClockNow] = useState(started);
-  const show = useCallback((card: StudyCard | undefined, waiting = false) => {
+  const lead = useRef("");
+  const show = useCallback((card: StudyCard | undefined, waiting = false, said = "") => {
+    lead.current = said;
     setClockNow(Date.now());
     if (!card) {
       setShown(null);
@@ -351,12 +358,13 @@ export function FocusSession({
     };
   }, []);
   // Revealing checks a typed answer and keeps what it suggests.
+  const speechOf = (side: ShownSide) => speechText(side, (html) => new DOMParser().parseFromString(html, "text/html").body.textContent || "");
   const showAnswer = useCallback((next: Shown) => {
     setClockNow(Date.now());
     setShown({ ...next, revealed: true });
     // Image occlusion: the labels of the masks asked, else which area opened.
     const occlusion = next.card.occlusion;
-    const answer = sidePlain(next.card.back) || (occlusion ? t(`Bereich ${occlusion.index} von ${occlusion.total} aufgedeckt`, `Area ${occlusion.index} of ${occlusion.total} revealed`) : "");
+    const answer = speechOf(next.card.back) || (occlusion ? t(`Bereich ${occlusion.index} von ${occlusion.total} aufgedeckt`, `Area ${occlusion.index} of ${occlusion.total} revealed`) : "");
     setAnnounce(t(`Antwort: ${answer}`, `Answer: ${answer}`).slice(0, 400));
   }, [t]);
   const compare = deck?.settings?.typedCompare;
@@ -376,17 +384,26 @@ export function FocusSession({
   // Reading aloud (#815, ./speak.tsx): each side in its language; the deck
   // options control automatic speech. A fresh side key restarts its audio.
   const uiLang = localeTag(locale);
-  const speechOf = (side: ShownSide) => speechText(side, (html) => new DOMParser().parseFromString(html, "text/html").body.textContent || "");
   const readSide = useEffectEvent(() => {
     if (!shown || !deck) return;
     const side = shown.revealed ? "back" : "front";
     if (speaksAuto(deck.options, side)) speak(speechOf(side === "back" ? shown.card.back : shown.card.front), speechLang(deck.options, side, uiLang));
   });
+  const focusSide = useEffectEvent(() => {
+    if (shown && !shown.revealed) {
+      const { card } = shown;
+      const question = speechOf(card.front) || (card.occlusion ? t(`Bereich ${card.occlusion.index} von ${card.occlusion.total} verdeckt`, `Area ${card.occlusion.index} of ${card.occlusion.total} covered`) : "");
+      setAnnounce(`${lead.current} ${t(`Frage: ${question}`, `Question: ${question}`)}`.trim().slice(0, 400));
+      const now = document.activeElement;
+      if (card.typed) typedRef.current?.focus();
+      else if (!now || now === document.body || now === root.current || now.closest(".study-focus-main")) cardRef.current?.focus({ preventScroll: true });
+    }
+    readSide();
+  });
   useLayoutSync(() => {
     if (!reviewId) return;
     if (shown?.revealed) backRef.current?.focus();
-    else typedRef.current?.focus();
-    readSide();
+    focusSide();
   }, [reviewId, shown?.revealed]);
   const sideTools = (which: "front" | "back", side: ShownSide, holder: React.RefObject<HTMLDivElement | null>) =>
     deck && shown ? (
@@ -410,7 +427,7 @@ export function FocusSession({
   }, [card, params, practice, clockNow, clock]);
   const rate = useCallback(async (rating: StudyRating) => {
       if (!shown?.revealed || busy.current || !deck) return;
-      busy.current = true;
+      busy.current = "save";
       const state = timer.current;
       const durationMs = Math.min(MAX_DURATION_MS, Math.round(state.spent + (state.since === null ? 0 : performance.now() - state.since)));
       try {
@@ -437,7 +454,9 @@ export function FocusSession({
           setQueue(queue.slice(1));
         } else await load();
       } catch (e) {
+        undoSoon.current = false;
         setError(e instanceof Error ? e.message : String(e));
+        if (undoSoon.current) setUndoTurn((n) => n + 1);
       }
       busy.current = false;
     }, [backend, shown, deck, queue, show, load, t]);
@@ -450,7 +469,7 @@ export function FocusSession({
         setError(t("Kartenaktionen brauchen eine Verbindung.", "Card actions need a connection."));
         return;
       }
-      busy.current = true;
+      busy.current = "save";
       const run = async () => {
         try {
           const answer = await actions.run(shown.card, request);
@@ -491,13 +510,20 @@ export function FocusSession({
       };
       await run().finally(() => {
         busy.current = false;
+        if (undoSoon.current) setUndoTurn((n) => n + 1);
       });
     }, [backend, shown, queue, show, load, t]);
   const undo = useCallback(async () => {
+    if (busy.current) {
+      if (busy.current === "save") undoSoon.current = true;
+      return;
+    }
+    undoSoon.current = false;
     const last = history.at(-1);
-    if (!last || busy.current) return;
-    busy.current = true;
+    if (!last) return;
+    busy.current = "undo";
     if (last.action) {
+      const undone = t("Letzte Aktion rückgängig gemacht.", "Last action undone.");
       try {
         const answer = await backend.actions!.undo(last.action.id);
         if (answer.deck) {
@@ -508,11 +534,11 @@ export function FocusSession({
         if (last.action.op === "flag") {
           // The flag before: the card as it was when flagged.
           setShown((s) => (s && s.card.rowId === last.card.rowId && s.card.sub === last.card.sub ? { ...s, card: { ...s.card, flag: last.card.flag } } : s));
+          setAnnounce(undone);
         } else {
           if (shown && phase === "card") setQueue((q) => [shown.card, ...q.filter((c) => !(c.rowId === shown.card.rowId && c.sub === shown.card.sub))]);
-          show(last.card);
+          show(last.card, false, undone);
         }
-        setAnnounce(t("Letzte Aktion rückgängig gemacht.", "Last action undone."));
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -531,13 +557,18 @@ export function FocusSession({
       // The card again, unrated; the one shown waits behind it (unless it
       // is that card itself, back in the session – #814).
       if (shown && phase === "card" && !(shown.card.rowId === last.card.rowId && shown.card.sub === last.card.sub)) setQueue((q) => [shown.card, ...q.filter((c) => !(c.rowId === shown.card.rowId && c.sub === shown.card.sub))]);
-      show(answer.card ?? last.card);
-      setAnnounce(t("Letzte Wertung rückgängig gemacht.", "Last rating undone."));
+      show(answer.card ?? last.card, false, t("Letzte Wertung rückgängig gemacht.", "Last rating undone."));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
     busy.current = false;
   }, [backend, history, shown, phase, show, t]);
+  const finishUndo = useEffectEvent(() => {
+    undo().catch(reportError);
+  });
+  useLayoutSync(() => {
+    if (undoTurn && undoSoon.current && !busy.current) finishUndo();
+  }, [undoTurn]);
   // Keys win over the app's shortcuts while the session is open.
   const actions = backend.actions;
   // Switching from touch to keyboard can re-render the shell during the
@@ -557,6 +588,7 @@ export function FocusSession({
       } else onClose();
       return;
     }
+    if (singleKeyOff(e)) return;
     if ((e.key === "s" || e.key === "S") && !e.metaKey && !e.ctrlKey && !e.altKey && phase === "card") {
       e.preventDefault();
       e.stopPropagation();
@@ -730,6 +762,8 @@ export function FocusSession({
   const spread = RATINGS.map((r) => ({ rating: r, n: rated.filter((x) => x.rating === r).length }));
   const percent = new Intl.NumberFormat(localeTag(locale), { style: "percent", maximumFractionDigits: 0 });
   const repeats = shown ? backRepeats(shown.card) : false;
+  const ownBack = !!shown && shown.card.kind !== "cloze" && !shown.card.occlusion && !repeats;
+  const maskText = shown?.card.occlusion && "text" in shown.card.back ? shown.card.back.text : "";
   const flag = flagOf(shown?.card.flag);
   const flagNow = flag ? FLAG_NAMES[flag] : null;
   const flagLabel = flagNow ? t(`Markiert: ${t(flagNow.de, flagNow.en)}`, `Flagged: ${t(flagNow.de, flagNow.en)}`) : "";
@@ -799,12 +833,12 @@ export function FocusSession({
           disabled={phase !== "card"}
           aria-pressed={scratch}
           aria-keyshortcuts="S"
-          title={t("Notizzettel (S)", "Scratchpad (S)")}
+          title={t("Notizzettel", "Scratchpad") + keyHints.suffix("S")}
           aria-label={t("Notizzettel", "Scratchpad")}
         >
           <NotePencil size={20} />
         </button>
-        <button className="icon-button" onClick={undo} disabled={!history.length} title={t("Letzte Wertung rückgängig (Z)", "Undo last rating (Z)")} aria-label={t("Letzte Wertung rückgängig", "Undo last rating")}>
+        <button className="icon-button" onClick={undo} disabled={!history.length} title={t("Letzte Wertung rückgängig", "Undo last rating") + keyHints.suffix("Z")} aria-label={t("Letzte Wertung rückgängig", "Undo last rating")}>
           <ArrowCounterClockwise size={20} />
         </button>
       </header>
@@ -848,14 +882,15 @@ export function FocusSession({
       {phase === "card" && shown && deck && (
         <section className={MAIN}>
           <div
-            className={`study-card${shown.revealed ? " revealed" : ""} relative w-[min(45rem,100%)] flex-[0_0_auto] my-auto above-sheet:mb-0 display-grid grid-rows-[1fr_auto_1fr] grid-cols-[minmax(0,1fr)] gap-3.5 pt-7 px-7 pb-7.5 study-phone:pt-5.5 study-phone:px-4.5 study-phone:pb-6 border rounded-[0.875rem] shadow-raised touch-none select-text before:content-[''] ${
-              scratch ? "min-h-[clamp(20rem,56vh,35rem)] cursor-default" : `min-h-[clamp(12.5rem,36vh,21.25rem)] study-phone:min-h-[clamp(15rem,56vh,32.5rem)] ${shown.revealed ? "cursor-grab" : "cursor-pointer"}`
+            className={`study-card${shown.revealed ? " revealed" : ""} relative outline-none w-[min(45rem,100%)] flex-[0_0_auto] my-auto above-sheet:mb-0 display-grid grid-rows-[1fr_auto_1fr] grid-cols-[minmax(0,1fr)] gap-3.5 pt-7 px-7 pb-7.5 study-phone:pt-5.5 study-phone:px-4.5 study-phone:pb-6 border rounded-[0.875rem] shadow-raised touch-none select-text before:content-[''] ${
+              scratch ? "min-h-[clamp(20rem,56vh,35rem)] cursor-default" : `min-h-[clamp(12.5rem,36vh,21.25rem)] study-phone:flex-[0_1_clamp(15rem,56vh,32.5rem)] study-phone:min-h-auto ${shown.revealed ? "cursor-grab" : "cursor-pointer"}`
             } ${
               swipe
                 ? `swipe-${swipe} rating-${swipe} ${RATING_BORDER[swipe]} [transition:border-color_120ms,background-color_120ms] [background:color-mix(in_srgb,var(--rating)_12%,var(--surface))]`
                 : "border-border [background:var(--surface)] [transition:transform_180ms_ease-out,border-color_120ms] motion-reduce:[transition:none]"
             } [[data-motion=reduced]_&]:[transition:none] motion-off:[transition:none]`}
             ref={cardRef}
+            tabIndex={-1}
             role="region"
             aria-label={t(`Karte ${position} von ${Math.max(position, position - 1 + left)}`, `Card ${position} of ${Math.max(position, position - 1 + left)}`)}
             onPointerDown={onPointerDown}
@@ -939,8 +974,8 @@ export function FocusSession({
                   {shown.hint ? (
                     <Side side={shown.card.hint} pageId={pageId} rowId={shown.card.rowId} shareToken={shareToken} />
                   ) : (
-                    <button className="button compact" onClick={() => setShown({ ...shown, hint: true })}>
-                      <Lightbulb aria-hidden /> {t("Hinweis (H)", "Hint (H)")}
+                    <button className="button compact" title={keyHints.keys("H") || undefined} onClick={() => setShown({ ...shown, hint: true })}>
+                      <Lightbulb aria-hidden /> {t("Hinweis", "Hint")}
                     </button>
                   )}
                 </div>
@@ -948,17 +983,17 @@ export function FocusSession({
               {shown.revealed && (
                 <div className="flex flex-col gap-3.5 motion-safe:origin-top motion-safe:animate-[study-answer-in_260ms_ease-out] [[data-motion=reduced]_&]:animate-none motion-off:animate-none">
                   {shown.card.typed && shown.result && <TypedVerdict result={shown.result} typed={shown.typed} />}
-                  <div className={BACK} ref={shown.card.kind === "cloze" ? undefined : backRef} tabIndex={-1} role="group" aria-label={t("Antwort", "Answer")}>
+                  {(ownBack || maskText || shown.card.note || shown.card.extra) && <div className={BACK} ref={shown.card.kind === "cloze" ? undefined : backRef} tabIndex={-1} role="group" aria-label={t("Antwort", "Answer")}>
                     {/* A typed or choice card whose back is just the expected
                         answer: shown once (the comparison, the marked option). */}
-                    {shown.card.kind !== "cloze" && !shown.card.occlusion && !repeats && (
+                    {ownBack && (
                       <>
                         <hr />
                         {sideTools("back", shown.card.back, backRef)}
                         <Side side={shown.card.back} pageId={pageId} rowId={shown.card.rowId} shareToken={shareToken} />
                       </>
                     )}
-                    {shown.card.occlusion && "text" in shown.card.back && shown.card.back.text && <p className="study-text occlusion-answer m-0 whitespace-pre-wrap font-semibold">{shown.card.back.text}</p>}
+                    {maskText && <p className="study-text occlusion-answer m-0 whitespace-pre-wrap font-semibold">{maskText}</p>}
                     {shown.card.note && (
                       <div className={EXTRA_IN_BACK}>
                         <Side side={shown.card.note} pageId={pageId} rowId={shown.card.rowId} shareToken={shareToken} />
@@ -969,7 +1004,7 @@ export function FocusSession({
                         <Side side={shown.card.extra} pageId={pageId} rowId={shown.card.rowId} shareToken={shareToken} />
                       </div>
                     )}
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>
@@ -1031,7 +1066,7 @@ export function FocusSession({
                           </span>
                         </span>
                         {interval && (
-                          <span className="text-secondary-text text-md tabular-nums whitespace-nowrap study-phone:text-foreground study-phone:text-lg study-phone:font-semibold" aria-hidden>
+                          <span className={`text-secondary-text text-md tabular-nums whitespace-nowrap study-phone:text-foreground ${practice ? "study-phone:text-sm study-phone:font-normal study-phone:whitespace-normal" : "study-phone:text-lg study-phone:font-semibold"}`} aria-hidden>
                             {interval.short}
                           </span>
                         )}

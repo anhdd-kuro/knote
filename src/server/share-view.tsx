@@ -20,6 +20,9 @@ import { InlineText } from "@/modules/ui/ui/inline-text"
 import { PublicationCopy } from "@/modules/publishing/ui/publication-copy"
 import { SharedInteractions } from "@/modules/publishing/ui/shared-interactions"
 import { SharedCanvas } from "@/modules/publishing/ui/shared-canvas"
+import { PublicBrand } from "@/modules/publishing/ui/public-brand"
+import { PublicViewTabs } from "@/modules/publishing/ui/public-view-tabs"
+import { PublicWidthToggle } from "@/modules/publishing/ui/public-width-toggle"
 import { PublicThemeToggle } from "@/modules/publishing/ui/public-theme-toggle"
 import { PublicSiteNav } from "@/modules/publishing/ui/public-site-nav"
 import { PublicBackLink, PublicViewMemory } from "@/modules/publishing/ui/public-view-memory"
@@ -61,6 +64,9 @@ export const shareWidgets = {
   PublicationCopy: widget(publicProps.PublicationCopy, PublicationCopy),
   SharedInteractions: widget(publicProps.SharedInteractions, SharedInteractions),
   SharedCanvas: widget(publicProps.SharedCanvas, SharedCanvas),
+  PublicBrand: widget(publicProps.PublicBrand, PublicBrand),
+  PublicViewTabs: widget(publicProps.PublicViewTabs, PublicViewTabs),
+  PublicWidthToggle: widget(publicProps.PublicWidthToggle, PublicWidthToggle),
   PublicThemeToggle: widget(publicProps.PublicThemeToggle, PublicThemeToggle),
   PublicSiteNav: widget(publicProps.PublicSiteNav, PublicSiteNav),
   PublicBackLink: widget(publicProps.PublicBackLink, PublicBackLink),

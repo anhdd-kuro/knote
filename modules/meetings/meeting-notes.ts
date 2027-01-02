@@ -159,7 +159,7 @@ export async function createMeetingNote(user: Identity, input: Parameters<typeof
   let link: { href: string; label: string } | undefined;
   if (b.event.rowId) {
     // A record: what the server knows about it, not what the browser says.
-    if (!b.event.pageId) throw new HttpError(400, "Datensatz nicht gefunden.");
+    if (!b.event.pageId) throw new HttpError(400, "Eintrag nicht gefunden.");
     const { page, row } = await requireRow(user, b.event.pageId, b.event.rowId);
     // Only properties the person may read.
     const declared: Field[] = JSON.parse((await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, page.id)).limit(1))[0]!.fields);

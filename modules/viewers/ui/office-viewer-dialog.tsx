@@ -19,6 +19,7 @@ import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { OfficeEditLink } from "@/modules/files/ui/office-edit-link";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
 import { localeTag } from "@/modules/i18n/i18n";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { isPresentationKind, listNumbers, officeImageUrl, officeKindOf, officePreviewUrl, type OfficeBlock, type OfficePreview } from "@/modules/files/office-files";
 import { cn } from "@/modules/ui/cn";
 import { ViewerBar, ViewerDialog, ViewerMessage, ViewerNote, ViewerProblem, ViewerStage, ViewerTool, previewProblem, type PreviewProblem } from "@/modules/ui/ui/viewer-parts";
@@ -122,6 +123,7 @@ function Blocks({ blocks, src, slide }: { blocks: OfficeBlock[]; src: string; sl
 
 export default function OfficeViewerDialog({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const locale = localeTag(useLocale());
   const name = title || "Office";
   const kind = officeKindOf(name);
@@ -269,7 +271,7 @@ export default function OfficeViewerDialog({ src, title, onClose }: { src: strin
                   open={notesOpen}
                   onToggle={(e) => setNotesOpen(e.currentTarget.open)}
                 >
-                  <summary className="text-secondary-text font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 focus-visible:rounded-[0.25rem]">{t("Notizen", "Notes")}</summary>
+                  <summary className="fold-summary text-secondary-text font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 focus-visible:rounded-[0.25rem]">{t("Notizen", "Notes")}</summary>
                   {slide.notes.map((note, i) => (
                     <p key={i} className="mt-2 mx-0 mb-0 whitespace-pre-wrap">
                       {note}
@@ -307,13 +309,13 @@ export default function OfficeViewerDialog({ src, title, onClose }: { src: strin
       </ViewerStage>
       {slides && count > 0 && (
         <footer className="office-pager flex shrink-0 items-center justify-center gap-3.5 min-h-12 py-1 px-3 border-t border-t-border bg-surface max-sm:min-h-13">
-          <ViewerTool className="max-sm:min-w-11 max-sm:min-h-10" onClick={() => go(index - 1)} disabled={index === 0} aria-label={t("Vorherige Folie", "Previous slide")} title={t("Vorherige Folie (←)", "Previous slide (←)")}>
+          <ViewerTool className="max-sm:min-w-11 max-sm:min-h-10" onClick={() => go(index - 1)} disabled={index === 0} aria-label={t("Vorherige Folie", "Previous slide")} title={t("Vorherige Folie", "Previous slide") + keyHints.suffix("ArrowLeft")}>
             <CaretLeft size={18} aria-hidden />
           </ViewerTool>
           <span className="office-pager-count min-w-18 text-foreground text-base tabular-nums text-center" role="status" aria-label={t(`Folie ${number(index + 1)} von ${number(count)}`, `Slide ${number(index + 1)} of ${number(count)}`)}>
             {number(index + 1)} / {number(count)}
           </span>
-          <ViewerTool className="max-sm:min-w-11 max-sm:min-h-10" onClick={() => go(index + 1)} disabled={index >= count - 1} aria-label={t("Nächste Folie", "Next slide")} title={t("Nächste Folie (→)", "Next slide (→)")}>
+          <ViewerTool className="max-sm:min-w-11 max-sm:min-h-10" onClick={() => go(index + 1)} disabled={index >= count - 1} aria-label={t("Nächste Folie", "Next slide")} title={t("Nächste Folie", "Next slide") + keyHints.suffix("ArrowRight")}>
             <CaretRight size={18} aria-hidden />
           </ViewerTool>
         </footer>

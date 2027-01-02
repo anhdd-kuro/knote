@@ -48,7 +48,7 @@ export default function CoverDraw({
   const active = useDocumentScope(COVER_DRAWING_PAGE);
   const ink = useInkEditor(initial || emptyInk(), { active: true });
   const [busy, setBusy] = useState(false);
-  useInkShortcuts(ink, !busy);
+  useInkShortcuts(ink, !busy, { dialog: ".cover-draw" });
   const [error, setError] = useState("");
   const empty = !(ink.doc.pages[COVER_DRAWING_PAGE] || []).length;
   return (

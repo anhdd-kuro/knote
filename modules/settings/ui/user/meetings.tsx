@@ -6,10 +6,11 @@
 // the meetings are held in (#778), and the results suggested from
 // transcripts (#1317, modules/meetings/results.ts).
 // Members read, owners change.
-import { useState } from "react";
 import { Info } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
+import { NumberInput } from "@/modules/ui/ui/number-field";
+import { GroupLoading, SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
+import { CONTROL, SaveState } from "@/modules/ui/ui/form-primitives";
 import { Select } from "@/modules/ui/ui/select";
 import { settingsError, settingsHandler, useUserSettings } from "../user-context";
 import { MEETING_LANGUAGE_NAMES, MEETING_PRESETS, MEETING_PRESET_LABELS, type MeetingLanguage } from "@/modules/meetings/meeting-core";
@@ -26,11 +27,14 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
   const t = useT();
   const { boot, owner, onError } = useUserSettings();
   const preferences = useMeetingSettings(workspaceId, onError);
-  const { settings, read, save } = preferences;
+  const { settings, read, pending, save } = preferences;
   const prompt = useMeetingTextField(preferences, "prompt");
   const glossary = useMeetingTextField(preferences, "glossary");
   const consentText = useMeetingTextField(preferences, "consentText");
-  const [daysDraft, setDaysDraft] = useState<string | null>(null);
+  const saveState = (section: string) => {
+    const keys = section === "instructions" ? ["prompt", "instructions"] : section === "audio" ? ["retention", "retentionDays"] : section === "consent" ? ["consentRequired", "consentText"] : [section];
+    return pending.some((patch) => patch && keys.some((key) => key in patch)) ? <SaveState status={{ state: "saving" }} /> : null;
+  };
   const locale = useLocale();
   // A language's name in the interface language, next to its own name.
   const languageName = (() => {
@@ -65,12 +69,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       database: t("Neue Datenbanken", "New databases"),
     })[type];
   const databases = boot.pages.filter((p) => p.kind === "database" && !p.deleted_at);
-  if (!settings)
-    return (
-      <p className="settings-loading" role="status">
-        {t("Wird geladen …", "Loading …")}
-      </p>
-    );
+  if (!settings) return <GroupLoading error={read.error} onRetry={() => { read.refetch().catch(console.error); }} />;
   return (
     <>
       {!settings.transcription && (
@@ -86,6 +85,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       )}
       <SettingGroup
         id="instructions"
+        actions={saveState("instructions")}
         title={t("Anweisungen", "Instructions")}
         description={t("Womit neue Besprechungsblöcke zusammengefasst werden; jeder Block kann sie ändern.", "How new meeting blocks are summarised; each block can change it.")}
       >
@@ -109,6 +109,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       </SettingGroup>
       <SettingGroup
         id="languages"
+        actions={saveState("languages")}
         title={t("Sprachen der Besprechungen", "Meeting languages")}
         description={t(
           "In welchen Sprachen eure Besprechungen stattfinden. Keine Auswahl: Die Sprache wird unter allen erkannt. Eine: Zusammenfassungen sind immer in dieser Sprache. Mehrere: Die Sprache wird nur unter diesen erkannt.",
@@ -154,6 +155,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       </SettingGroup>
       <SettingGroup
         id="results"
+        actions={saveState("results")}
         title={t("Ergebnisse", "Results")}
         description={t(
           "Aufgaben, Entscheidungen, Einträge und Folgetermine aus Besprechungen und Aufzeichnungen vorschlagen. Geschrieben wird nur, was jemand prüft und annimmt – mit den eigenen Rechten.",
@@ -213,6 +215,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       </SettingGroup>
       <SettingGroup
         id="glossary"
+        actions={saveState("glossary")}
         title={t("Vokabular", "Vocabulary")}
         description={t(
           "Namen, Abkürzungen und Fachbegriffe, die die Spracherkennung richtig schreiben soll – einer pro Zeile oder durch Kommas getrennt. Nur die ersten rund 550 Zeichen werden verwendet.",
@@ -232,6 +235,7 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
       </SettingGroup>
       <SettingGroup
         id="audio"
+        actions={saveState("audio")}
         title={t("Audio aufbewahren", "Keep audio")}
         description={t(
           "Nach einem erfolgreichen Transkript. Aufbewahrtes Audio zählt zum Speicher und spielt beim Klick auf eine Quelle ab.",
@@ -250,24 +254,11 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
         </SettingRow>
         {settings.retention === "days" && (
           <SettingRow label={t("Tage", "Days")} id="meeting-days">
-            <input
-              id="meeting-days"
-              type="number"
-              min={1}
-              max={3650}
-              disabled={!owner}
-              value={daysDraft ?? settings.retentionDays}
-              onChange={(e) => setDaysDraft(e.target.value)}
-              onBlur={(e) => {
-                setDaysDraft(null);
-                const days = Math.max(1, Math.min(3650, Math.round(Number(e.target.value) || 30)));
-                if (days !== settings.retentionDays) save({ retentionDays: days });
-              }}
-            />
+            <NumberInput id="meeting-days" className={CONTROL.sm} min={1} max={3650} disabled={!owner} value={settings.retentionDays} onValue={(retentionDays) => save({ retentionDays })} />
           </SettingRow>
         )}
       </SettingGroup>
-      <SettingGroup id="consent" title={t("Einwilligung", "Consent")} description={t("Vor jeder Aufnahme erscheint der Hinweis; er lässt sich vorlesen.", "The notice appears before every recording and can be read aloud.")}>
+      <SettingGroup id="consent" actions={saveState("consent")} title={t("Einwilligung", "Consent")} description={t("Vor jeder Aufnahme erscheint der Hinweis; er lässt sich vorlesen.", "The notice appears before every recording and can be read aloud.")}>
         <SwitchRow
           label={t("Einwilligung erforderlich", "Consent required")}
           description={t("Aufnehmen erst, nachdem bestätigt wurde, dass alle Transkribierten zugestimmt haben.", "Recording only after confirming that everyone transcribed has agreed.")}

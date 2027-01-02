@@ -4,6 +4,7 @@
 // properties can stay as a short list at the top of the text, and the new
 // page follows the permissions of the place it goes to. The record goes to
 // the trash, so nothing is lost if the change was a mistake.
+import { PAGE_FILE } from "@/modules/shared/page-file";
 import { adoptRecordSubPages, recordSubTree } from "./record-pages";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { recordAliases, storedAliases } from "@/modules/shared/aliases";
@@ -42,7 +43,7 @@ import type { OriginField } from "./page-record-values";
 
 // Values the database computes (or that only make sense inside it) do not
 // become text.
-const COMPUTED = new Set<Field["type"]>(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sprint", "time", "sla", "last_contact", "next_step"]);
+const COMPUTED = new Set<Field["type"]>(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sprint", "time", "sla", "last_contact", "next_step", "button"]);
 const FILE_URL = /\/api\/files\/([0-9a-f-]{36})/gi;
 const writes = (role: string | null) => role === "editor" || role === "owner";
 
@@ -116,7 +117,7 @@ async function recordProperties(user: Identity, database: Page, fields: Field[],
     } else if (field.type === "files")
       parts = await mapAsync(fileUrls(value), async (url) => {
         const fid = /^\/api\/files\/([0-9a-f-]{36})$/i.exec(url)?.[1];
-        const text = fid ? (await one<{ name: string }>("SELECT name FROM files WHERE id=? AND page_id=?", fid, database.id))?.name || ct("Datei", "File") : url;
+        const text = fid ? (await one<{ name: string }>(`SELECT name FROM files WHERE id=? AND ${PAGE_FILE}`, fid, database.id, database.id))?.name || ct("Datei", "File") : url;
         return { text, html: link(url, text) };
       });
     else if (field.type === "date") {
@@ -201,7 +202,7 @@ const recordAddress = /^(.*#page=)([0-9a-f-]{36})&row=([0-9a-f-]{36})((?:&thread
 const uploadsDir = () => resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
 
 // The page gets its own copies of the database's files the record refers
-// to (new rows, copies of the uploads; the S3 mirror follows the new rows).
+// to, linked ones included (new rows, copies of the uploads; the S3 mirror follows the new rows).
 // The originals stay with the database: the record in the trash still shows
 // them after "Wiederherstellen", and versions of other records that refer to
 // them keep working. A file without a local upload keeps its reference, as
@@ -212,7 +213,7 @@ async function copyFiles(user: Identity, fileIds: string[], database: Page, page
   const hidden = fileIds.length ? await hiddenFileIds(user, database) : new Set<string>();
   for (const fid of fileIds) {
     if (hidden.has(fid)) continue;
-    const file = await one<{ name: string; mime: string; size: number }>("SELECT name,mime,size FROM files WHERE id=? AND page_id=? AND deleted_at IS NULL", fid, database.id);
+    const file = await one<{ name: string; mime: string; size: number }>(`SELECT name,mime,size FROM files WHERE id=? AND ${PAGE_FILE} AND deleted_at IS NULL`, fid, database.id, database.id);
     // Through the storage layer: the source may live only in the bucket.
     const from = file ? await localUpload(fid) : null;
     if (!file || !from || !existsSync(from)) continue;

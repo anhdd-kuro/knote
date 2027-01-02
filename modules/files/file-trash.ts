@@ -123,8 +123,8 @@ export async function trashFiles(user: Identity, input: FileCommand, after?: (()
 export async function trashUnusedFiles(user: Identity, input: FileCommand) {
   const workspaceId = uuid.parse(input.workspaceId);
   await requireMember(user, workspaceId, "editor");
-  const kind = z.enum(["all", "image", "video", "audio", "pdf", "model", "other"]).catch("all").parse(input.kind ?? "all");
-  const query = z.string().max(200).catch("").parse(input.query ?? "");
+  const kind = z.enum(["all", "image", "video", "audio", "pdf", "model", "other", "document"]).default("all").parse(input.kind);
+  const query = z.string().max(200).default("").parse(input.query);
   const entries = (await mediaEntries(user, workspaceId, { kind, query })).filter((e) => e.unused && e.canDelete);
   await transaction(async () => {
     for (const entry of entries)

@@ -39,9 +39,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { API } from "typescript/unstable/sync";
-import { createVirtualFileSystem } from "typescript/unstable/fs";
-import { SyntaxKind } from "typescript/unstable/ast";
+import { API } from "typescript/sync";
+import { SyntaxKind } from "typescript/ast";
 import { FOLDERS, renamesOf, targetOf } from "./move.mjs";
 import { MESSAGES, misnamed } from "./test-file-names.mjs";
 import { classesOf, cssRewritesOf, cssRulesOf, isCssEntry } from "./css-rules.mjs";
@@ -128,14 +127,16 @@ function declarationsOf(sf, text) {
 function parseWith(entries, of) {
   const out = new Map();
   if (!entries.length) return out;
-  const names = entries.map((e, i) => `f${i}${path.extname(e.file) || ".ts"}`);
-  const files = Object.fromEntries(entries.map((e, i) => [`/v/${names[i]}`, e.text]));
-  const compilerOptions = { noResolve: true, noLib: true, types: [], allowJs: true, jsx: "preserve" };
-  files["/v/tsconfig.json"] = JSON.stringify({ files: names, compilerOptions });
-  const api = new API({ cwd: "/v", fs: createVirtualFileSystem(files) });
+  const api = new API({ cwd: "/v" });
   try {
-    const program = api.updateSnapshot({ openProjects: ["/v/tsconfig.json"] }).getProject("/v/tsconfig.json").program;
-    entries.forEach((e, i) => out.set(e.id, of(program.getSourceFile(`/v/${names[i]}`), e.text)));
+    for (const [index, entry] of entries.entries()) {
+      const lease = api.createSourceFile(`/v/f${index}${path.extname(entry.file) || ".ts"}`, entry.text);
+      try {
+        out.set(entry.id, of(lease.sourceFile, entry.text));
+      } finally {
+        lease.dispose();
+      }
+    }
   } finally {
     api.close();
   }

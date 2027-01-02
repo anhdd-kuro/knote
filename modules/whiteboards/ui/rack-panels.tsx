@@ -10,6 +10,7 @@ import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { counted } from "@/modules/i18n/counted";
 import { ArrowsDownUp, DownloadSimple, HardDrives, MagnifyingGlass, Plugs, Printer, Trash, UploadSimple, X, Warning, Plus, CloudArrowDown, FloppyDisk } from "@phosphor-icons/react";
+import { choiceKeys, focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger, promptText } from "@/modules/ui/ui/confirm-dialog";
 import { Modal, api } from "@/modules/ui/ui/ui";
@@ -20,7 +21,10 @@ import { saveFile, exportFileName } from "./board-export";
 import type { BoardApi } from "./board-context";
 import type { Point, WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { errorText } from "@/modules/platform/error-message";
+import { colorName } from "@/modules/shared/color-names";
 import { serverMessage } from "@/modules/i18n/server-message";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { nextMenuIndex } from "@/modules/ui/menu-keys";
 import {
   RACK_HEADER,
   RACK_MAX_U,
@@ -399,17 +403,19 @@ function RoleField({ roles, onChange, t }: { roles: string[]; onChange: (roles: 
 // A colour (its own as the background), the chosen one ringed.
 const SWATCH = "size-5.5 p-0 rounded-[50%] border border-wb-swatch-edge text-xs font-bold text-muted-foreground aria-checked:outline-2 aria-checked:outline-foreground aria-checked:outline-offset-1";
 function Swatches({ colors, value, onChange, label, t, reset }: { colors: string[]; value?: string; onChange: (c: string | undefined) => void; label: string; t: T; reset?: boolean }) {
+  // The Tab stop (tabStop below): "Automatic" stands before the colours.
+  const chosen = value ? colors.indexOf(value) + (reset ? 1 : 0) : reset ? 0 : -1;
   return (
     <div className={FIELD}>
       <span className={FIELD_LABEL}>{label}</span>
-      <div className="flex flex-wrap gap-1.25" role="radiogroup" aria-label={label}>
+      <div className="flex flex-wrap gap-1.25" role="radiogroup" aria-label={label} onKeyDown={focusKeys}>
         {reset && (
-          <button type="button" role="radio" aria-checked={!value} className={`${SWATCH} bg-surface bg-position-[initial]`} onClick={() => onChange(undefined)} title={t("Automatisch", "Automatic")}>
+          <button type="button" role="radio" aria-checked={!value} tabIndex={tabStop(0, chosen)} aria-label={t("Automatisch", "Automatic")} className={`${SWATCH} bg-surface bg-position-[initial]`} onClick={() => onChange(undefined)} title={t("Automatisch", "Automatic")}>
             A
           </button>
         )}
-        {colors.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={c} title={c} className={SWATCH} style={{ background: c }} onClick={() => onChange(c)} />
+        {colors.map((c, i) => (
+          <button key={c} type="button" role="radio" aria-checked={value === c} tabIndex={tabStop(i + (reset ? 1 : 0), chosen)} aria-label={colorName(c, t)} title={colorName(c, t)} className={SWATCH} style={{ background: c }} onClick={() => onChange(c)} />
         ))}
       </div>
     </div>
@@ -544,8 +550,8 @@ export function RackLibrary({ board, onClose, title }: { board: BoardApi; onClos
           </section>
         ))}
         {!!ownFound.length && (
-          <section aria-label={t("Eigene Geräte", "Own devices")}>
-            <h2 className={LIB_HEADING}>{t("Eigene Geräte", "Own devices")}</h2>
+          <section aria-label={t("Eigene Geräte", "Custom devices")}>
+            <h2 className={LIB_HEADING}>{t("Eigene Geräte", "Custom devices")}</h2>
             <div className="display-grid grid-cols-[1fr_1fr] gap-1">
               {ownFound.map((o) =>
                 deviceButton(
@@ -558,9 +564,9 @@ export function RackLibrary({ board, onClose, title }: { board: BoardApi; onClos
                       type="button"
                       className="absolute top-1.5 right-1.5 inline-flex p-1 rounded-[0.375rem] bg-background bg-position-[initial] text-muted-foreground border border-border hover:bg-hover hover-any:text-foreground"
                       aria-label={t(`„${o.name}“ löschen`, `Delete “${o.name}”`)}
-                      title={t("Eigenes Gerät löschen", "Delete own device")}
+                      title={t("Eigenes Gerät löschen", "Delete custom device")}
                       onClick={async () => {
-                        if (!(await confirmDanger(t(`Eigenes Gerät „${o.name}“ für alle im Arbeitsbereich löschen?`, `Delete the own device “${o.name}” for everyone in the workspace?`), t("Löschen", "Delete")))) return;
+                        if (!(await confirmDanger(t(`Eigenes Gerät „${o.name}“ für alle im Arbeitsbereich löschen?`, `Delete the custom device “${o.name}” for everyone in the workspace?`), t("Löschen", "Delete")))) return;
                         try {
                           await api(`/api/whiteboards/${board.pageId}/rack-templates`, { action: "delete", templateId: o.id });
                           window.dispatchEvent(new Event("flowplan-rack-templates"));
@@ -763,9 +769,9 @@ function RackForm({ board, item, t }: { board: BoardApi; item: WhiteboardItem; t
       </div>
       <div className={FIELD}>
         <span className={FIELD_LABEL}>{t("Ansicht", "View")}</span>
-        <div className="inline-flex p-0.5 rounded-control bg-hover gap-0.5" role="radiogroup" aria-label={t("Ansicht", "View")}>
+        <div className="inline-flex p-0.5 rounded-control bg-hover gap-0.5" role="radiogroup" aria-label={t("Ansicht", "View")} onKeyDown={focusKeys}>
           {(["front", "rear"] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={(rack.face || "front") === f} className={`flex-1 py-1.25 px-2.5 rounded-control text-sm-plus ${(rack.face || "front") === f ? "bg-background bg-position-[initial] text-foreground shadow-wb-toggle font-semibold" : "text-secondary-text"}`} onClick={() => setRack({ face: f })}>
+            <button key={f} type="button" role="radio" aria-checked={(rack.face || "front") === f} tabIndex={(rack.face || "front") === f ? 0 : -1} className={`flex-1 py-1.25 px-2.5 rounded-control text-sm-plus ${(rack.face || "front") === f ? "bg-background bg-position-[initial] text-foreground shadow-wb-toggle font-semibold" : "text-secondary-text"}`} onClick={() => setRack({ face: f })}>
               {f === "front" ? t("Vorderseite", "Front") : t("Rückseite", "Rear")}
             </button>
           ))}
@@ -953,7 +959,7 @@ function DeviceForm({ board, item, t }: { board: BoardApi; item: WhiteboardItem;
       <PortList board={board} item={item} device={device} setDevice={setDevice} focus={focus?.device === item.id ? focus.port : null} t={t} />
       {board.editable && (
         <details className="border border-border rounded-[0.5rem] py-1.5 px-2 open:flex open:flex-col open:gap-2">
-          <summary className="cursor-pointer text-sm-plus font-semibold">{t("Ports hinzufügen", "Add ports")}</summary>
+          <summary className="fold-summary cursor-pointer text-sm-plus font-semibold">{t("Ports hinzufügen", "Add ports")}</summary>
           <div className={FIELD_ROW}>
             <NumberField label={t("Anzahl", "Count")} min={1} max={96} value={adding.count} onChange={(count) => count && setAdding({ ...adding, count: Math.round(count) })} />
             <label className={FIELD}>
@@ -995,7 +1001,7 @@ function DeviceForm({ board, item, t }: { board: BoardApi; item: WhiteboardItem;
           className={`button ${FORM_BUTTON}`}
           disabled={saving}
           onClick={async () => {
-            const name = await promptText(t("Name des eigenen Geräts in der Bibliothek:", "Name of the own device in the library:"), { value: item.text || kindName(device.kind, t), confirm: t("Speichern", "Save") });
+            const name = await promptText(t("Name des eigenen Geräts in der Bibliothek:", "Name of the custom device in the library:"), { value: item.text || kindName(device.kind, t), confirm: t("Speichern", "Save") });
             if (!name) return;
             setSaving(true);
             try {
@@ -1009,7 +1015,7 @@ function DeviceForm({ board, item, t }: { board: BoardApi; item: WhiteboardItem;
             }
           }}
         >
-          <FloppyDisk size={14} aria-hidden="true" /> {t("Als eigenes Gerät speichern", "Save as own device")}
+          <FloppyDisk size={14} aria-hidden="true" /> {t("Als eigenes Gerät speichern", "Save as custom device")}
         </button>
       )}
     </fieldset>
@@ -1297,7 +1303,7 @@ export function RackStyleControls({ board, selected }: { board: BoardApi; select
             ))}
           </Select>
           {cableColors.slice(0, 8).map((c) => (
-            <button key={c} className={`wb-swatch line${cables[0].cable?.color === c ? " active" : ""}`} style={{ borderColor: c }} aria-label={t(`Kabelfarbe ${c}`, `Cable colour ${c}`)} onClick={() => setAll(cables, (i) => ({ cable: { ...(i.cable || { type: "other" }), color: c } }))} />
+            <button key={c} className={`wb-swatch line${cables[0].cable?.color === c ? " active" : ""}`} style={{ borderColor: c }} aria-label={t(`Kabelfarbe ${colorName(c, t)}`, `Cable colour ${colorName(c, t)}`)} aria-pressed={cables[0].cable?.color === c} onClick={() => setAll(cables, (i) => ({ cable: { ...(i.cable || { type: "other" }), color: c } }))} />
           ))}
         </>
       )}
@@ -1332,13 +1338,13 @@ const TABLE = "w-full border-collapse text-sm-plus wb-narrow:text-sm";
 const TH = "position-sticky top-0 z-1 bg-surface border-b border-b-border text-left font-semibold whitespace-nowrap";
 const CELL_PAD = "py-1.75 px-2.5 wb-narrow:py-1.5 wb-narrow:px-1.75";
 const TD = "py-1.5 px-2.5 wb-narrow:px-1.75 border-b border-b-border align-top";
-const ROW = "cursor-pointer hover-any:bg-hover focus-visible:bg-hover focus-visible:outline-none";
 const NOTE = "text-muted-foreground";
 const TABLE_ACTION = "button inline-flex items-center gap-1.5";
 // A row of buttons and the cable colour keep the chrome rule of app/globals.css that their old
 // classes matched ([class*="-actions"], [class*="-chip"]): no-select.
 export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }: { board: BoardApi; onClose: () => void; title: string; tab?: "ports" | "cables" }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const [tab, setTab] = useState<"ports" | "cables">(initial);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<PortCategory | "">("");
@@ -1370,19 +1376,31 @@ export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }
     board.select([id]);
     if (port) setRackFocus({ device: id, port });
     board.fit([item]);
-    if (board.dock) onClose();
+    // The dialog would lie over the place it shows.
+    onClose();
   };
+  // The rows are one Tab stop; arrow keys, Home and End go through them.
+  const [stop, setStop] = useState(0);
+  const rowKeys = (e: React.KeyboardEvent<HTMLTableSectionElement>) => {
+    const buttons = [...e.currentTarget.querySelectorAll("button")];
+    const next = nextMenuIndex(e.key, buttons.indexOf(e.target as HTMLButtonElement), buttons.length);
+    if (next === null) return;
+    e.preventDefault();
+    setStop(next);
+    buttons[next].focus();
+  };
+  const rowStop = (index: number, count: number) => (index === Math.min(stop, count - 1) ? 0 : -1);
   const csv = () => {
     const text = tab === "ports" ? portsCsv(shownPorts, t) : cablesCsv(shownCables, t);
     saveFile(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }), exportFileName(`${title} – ${tab === "ports" ? t("Ports", "Ports") : t("Kabel", "Cables")}`, "csv"));
   };
   return (
     <Modal open onClose={onClose} title={t("Ports und Kabel", "Ports & cables")} wide sheet className="above-sheet:w-[min(65rem,calc(100vw-2rem))]">
-      <div className="flex gap-1 mb-2.5" role="tablist" aria-label={t("Ansicht", "View")}>
-        <button type="button" role="tab" aria-selected={tab === "ports"} className={`${TAB} ${tab === "ports" ? TAB_ACTIVE : TAB_IDLE}`} onClick={() => setTab("ports")}>
+      <div className="flex gap-1 mb-2.5" role="tablist" aria-label={t("Ansicht", "View")} onKeyDown={choiceKeys}>
+        <button type="button" role="tab" aria-selected={tab === "ports"} tabIndex={tab === "ports" ? 0 : -1} className={`${TAB} ${tab === "ports" ? TAB_ACTIVE : TAB_IDLE}`} onClick={() => setTab("ports")}>
           {t("Ports", "Ports")} <small className={TAB_COUNT}>{ports.length}</small>
         </button>
-        <button type="button" role="tab" aria-selected={tab === "cables"} className={`${TAB} ${tab === "cables" ? TAB_ACTIVE : TAB_IDLE}`} onClick={() => setTab("cables")}>
+        <button type="button" role="tab" aria-selected={tab === "cables"} tabIndex={tab === "cables" ? 0 : -1} className={`${TAB} ${tab === "cables" ? TAB_ACTIVE : TAB_IDLE}`} onClick={() => setTab("cables")}>
           {t("Kabel", "Cables")} <small className={TAB_COUNT}>{cables.length}</small>
         </button>
       </div>
@@ -1420,12 +1438,17 @@ export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }
                   {head("vlan", "VLAN")}
                 </tr>
               </thead>
-              <tbody>
-                {shownPorts.slice(0, 2000).map((p) => (
-                  <tr key={`${p.deviceId}:${p.portId}`} className={ROW} tabIndex={0} onClick={() => go(p.deviceId, p.portId)} onKeyDown={(e) => e.key === "Enter" && go(p.deviceId, p.portId)}>
-                    <td className={TD}>{p.rack}</td>
-                    <td className={TD}>{p.device}</td>
-                    <td className={TD}>
+              <tbody onKeyDown={rowKeys}>
+                {shownPorts.slice(0, 2000).map((p, i, rows) => (
+                  <tr key={`${p.deviceId}:${p.portId}`} onClick={() => go(p.deviceId, p.portId)}>
+                    <td>{p.rack}</td>
+                    <td>
+                      {/* Its click is the row's. */}
+                      <button type="button" tabIndex={rowStop(i, rows.length)} aria-label={`${p.device}, ${p.port}`}>
+                        {p.device}
+                      </button>
+                    </td>
+                    <td>
                       {p.port}
                       {p.label && <small className={NOTE}> · {p.label}</small>}
                       {(p.ip || p.mac) && (
@@ -1460,11 +1483,13 @@ export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }
                 <th className={`${TH} ${CELL_PAD}`}>VLAN</th>
               </tr>
             </thead>
-            <tbody>
-              {shownCables.map((c) => (
-                <tr key={c.id} className={ROW} tabIndex={0} onClick={() => go(c.id)} onKeyDown={(e) => e.key === "Enter" && go(c.id)}>
-                  <td className={TD}>
-                    <span className="no-select inline-block w-3.5 h-1 rounded-[0.125rem] align-middle" style={{ background: c.color }} aria-hidden="true" /> {c.label || <span className="muted">–</span>}
+            <tbody onKeyDown={rowKeys}>
+              {shownCables.map((c, i, rows) => (
+                <tr key={c.id} onClick={() => go(c.id)}>
+                  <td>
+                    <button type="button" tabIndex={rowStop(i, rows.length)} aria-label={c.label || `${c.from} – ${c.to}`}>
+                      <span className="inline-flex min-w-0 items-center gap-1 rounded-control bg-hover px-1.5 text-sm" style={{ background: c.color }} aria-hidden="true" /> {c.label || <span className="muted">–</span>}
+                    </button>
                   </td>
                   <td className={TD}>{c.type === "power" ? t("Strom", "Power||supply") : c.type === "other" ? t("Sonstiges", "Other") : cableTypeNames[c.type]}</td>
                   <td className={TD}>{c.from}</td>
@@ -1476,7 +1501,7 @@ export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }
             </tbody>
           </table>
         ) : (
-          <p className="m-0 p-4 muted">{cables.length ? t("Keine passenden Kabel.", "No matching cables.") : t("Noch keine Kabel. Mit dem Verbindungswerkzeug (L) von Port zu Port ziehen.", "No cables yet. Draw them with the connector tool (L) from port to port.")}</p>
+          <p className="m-0 p-4 muted">{cables.length ? t("Keine passenden Kabel.", "No matching cables.") : t(`Noch keine Kabel. Mit dem Verbindungswerkzeug${keyHints.suffix("L")} von Port zu Port ziehen.`, `No cables yet. Draw them with the connector tool${keyHints.suffix("L")} from port to port.`)}</p>
         )}
       </div>
       <div className="no-select flex flex-wrap gap-1.5 mt-2.5">

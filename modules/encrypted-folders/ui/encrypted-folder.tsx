@@ -47,6 +47,7 @@ import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { hasFolders, resolveDropped, takeDropped } from "@/modules/files/dropped-files";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { arrangeFiles, drawable, readableText, TEXT_PREVIEW_MAX, type SecretFile } from "@/modules/encrypted-folders/encrypted-folder";
 import { carriesFiles } from "@/modules/files/file-page-uploads";
 import { FILE_NAME_MAX, fileNameProblemText, renamedFileName, splitFileName } from "@/modules/files/file-rename";
@@ -279,7 +280,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
     const disabled = them.some((f) => f.broken);
     return fileMenu(t, {
       ...(many
-        ? { many: many.length }
+        ? { many: true }
         : {
             open: { run: () => { open(file).catch(reportError); }, disabled },
             versions: { run: () => setVersions(file), disabled },
@@ -369,7 +370,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
     }
   };
 
-  const day = (value: string) => new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString(locale);
+  const day = (value: string) => new Date(`${value.replace(" ", "T")}Z`).toLocaleDateString(LOCALE_TAG);
   const filtered = !!query || kind !== "all" || !!person;
   const empty = !!listing && !files.length && !below.length;
   const nothing = !!listing && !all.length && !below.length;
@@ -456,7 +457,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
         active={menu?.item.id === file.id}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
-          setMenu({ x: box.right - 8, y: box.bottom, item: file, element: e.currentTarget.closest("li")! });
+          setMenu({ x: box.right - 8, y: box.bottom, above: box.top, item: file, element: e.currentTarget.closest("li")! });
         }}
       />
     </li>
@@ -587,7 +588,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
             </Button>
           )}
           <Button variant="ghost" size="sm" disabled={busy || selected.size > FILES_BULK_MAX} onClick={() => setTarget({ mode: "copy", files: chosen })}>
-            {t("Kopieren …", "Copy …")}
+            {t("In Ordner kopieren …", "Copy to folder …")}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => { download(chosen).catch(reportError); }}>
             {selected.size > 1 ? t("Als ZIP herunterladen", "Download as ZIP") : t("Herunterladen", "Download")}
@@ -605,7 +606,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
         <p role="alert" className="field-error">
           {error}{" "}
           <Button size="sm" onClick={() => setReload((n) => n + 1)}>
-            {t("Erneut versuchen", "Retry")}
+            {t("Erneut versuchen", "Try again")}
           </Button>
         </p>
       )}
@@ -697,7 +698,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
           }}
         />
       )}
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={selected.size > 1 && selected.has(menu.item.id) ? t(`${selected.size} Dateien`, `${selected.size} files`) : menu.item.name} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} above={menu.above} label={selected.size > 1 && selected.has(menu.item.id) ? t(`${selected.size} Dateien`, `${selected.size} files`) : menu.item.name} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
     </section>
   );
 }

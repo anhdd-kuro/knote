@@ -393,7 +393,7 @@ export async function importMarkdownRecords(
       if (update(file)) {
         const before: Row["cells"] = JSON.parse((await orm.select({ cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.id, rid)).limit(1))[0]!.cells);
         const merged = JSON.stringify({ ...before, ...cells });
-        if (merged.length > 200000) throw new HttpError(413, `${file.path}: Datensatz zu groß.`);
+        if (merged.length > 200000) throw new HttpError(413, `${file.path}: Eintrag zu groß.`);
         await orm
           .update(rowsTable)
           .set({ cells: merged, version: sql`${rowsTable.version} + 1`, updated_at: nowText(), updated_by: user.id })
@@ -407,7 +407,7 @@ export async function importMarkdownRecords(
       const text = html + unread.map((line) => `<p>${escaped(line)}</p>`).join("");
       const document = text ? storedDocument(text) : null;
       const serialized = JSON.stringify(withDefaults(ruled, cells, { creator: user.id, mode: "missing" }));
-      if (serialized.length > 200000) throw new HttpError(413, `${file.path}: Datensatz zu groß.`);
+      if (serialized.length > 200000) throw new HttpError(413, `${file.path}: Eintrag zu groß.`);
       await orm.insert(rowsTable).values({ id: rid, page_id: page.id, cells: serialized, position: start + i, created_by: user.id, updated_by: user.id, content: document?.html ?? "" });
       if (document) await orm.insert(rowDocumentsTable).values({ row_id: rid, ...document, generation: id() });
       created.push(rid);

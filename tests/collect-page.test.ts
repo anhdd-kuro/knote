@@ -44,6 +44,7 @@ const win = new Window({
   } } },
 });
 
+Object.assign(globalThis, { EventTarget: win.EventTarget });
 class RequestEvents extends EventTarget implements XMLHttpRequestEventTarget {
   onabort: XMLHttpRequest["onabort"] = null;
   onerror: XMLHttpRequest["onerror"] = null;

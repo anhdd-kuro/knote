@@ -34,6 +34,7 @@ import { publishingError, usePublishingAction } from "./publishing-action";
 import { api } from "@/modules/ui/ui/ui";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
 import { showToast } from "@/modules/ui/ui/toast";
+import { invalid } from "@/modules/shared/field-error";
 import { CopyValue, SetupNote, SetupSummary, type SummaryRow } from "@/modules/settings-kit/ui/setup-wizard-parts";
 
 type T = (de: string, en: string) => string;
@@ -127,7 +128,6 @@ export function DomainWizard({
     {
       id: "domain",
       label: t("Domain", "Domain"),
-      canContinue: "host" in parsed,
       content: (
         <DomainStep
           host={host}
@@ -212,12 +212,13 @@ function DomainStep({
   error: string;
 }) {
   const t = useT();
-  const problem = "problem" in parsed ? parsed.problem : null;
+  const found = "problem" in parsed ? parsed.problem : null;
+  const problem = touched && found !== "empty" ? found : null;
   return (
     <div className="setup-step display-grid gap-fixed-14 min-w-[0]">
       <label className="setup-field">
         {t("Domain", "Domain")}
-        <input ref={field} autoFocus value={host} spellCheck={false} autoComplete="off" inputMode="url" placeholder="docs.example.org" onChange={(e) => setHost(e.target.value)} />
+        <input ref={field} autoFocus {...invalid("domain-problem", !!problem)} value={host} spellCheck={false} autoComplete="off" inputMode="url" placeholder="docs.example.org" onChange={(e) => setHost(e.target.value)} />
         <small>
           {t(
             "Am einfachsten eine Subdomain wie docs.example.org. Eine Hauptdomain (example.org) geht auch, braucht aber A/AAAA-Einträge statt CNAME.",
@@ -225,8 +226,8 @@ function DomainStep({
           )}
         </small>
       </label>
-      {touched && problem && problem !== "empty" && (
-        <p className="setup-field-error" role="status">
+      {problem && (
+        <p id="domain-problem" className="setup-field-error" role="status">
           {problem === "own" ? t("Das ist die Adresse dieser Instanz selbst.", "That is this instance's own address.") : t("Das ist kein gültiger Domainname (keine IP-Adressen, keine lokalen Namen).", "That is not a valid domain name (no IP addresses, no local names).")}
         </p>
       )}
@@ -280,7 +281,7 @@ function DnsStep({ domain, appHost }: { domain: DomainState["domain"]; appHost: 
         ))}
       </div>
       <details className="setup-registrars">
-        <summary>{t("Wo trage ich das ein?", "Where do I enter this?")}</summary>
+        <summary className="fold-summary">{t("Wo trage ich das ein?", "Where do I enter this?")}</summary>
         <ul className="setup-list m-[0] pl-fixed-18 display-grid gap-fixed-5 [font-size:var(--text-sm-plus)] [line-height:1.45]">
           {REGISTRARS.map((r) => (
             <li key={r}>{registrarLine(t, r)}</li>

@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
-import { fileLinksTable } from "./db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { journalLocked, shieldsCover } from "@/modules/page-locks/page-locks";
 import { fileContainers, hiddenRowFileIds } from "./file-containers";

@@ -11,6 +11,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowBendDownRight, CalendarBlank, ChatsCircle, CheckSquare, LockSimple, Note, PaperPlaneTilt, PencilSimple, Phone, Square, Trash, UsersThree } from "@phosphor-icons/react";
 import { confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { reportError } from "@/modules/ui/ui/ui";
 import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { useChanged } from "@/modules/ui/ui/use-changed";
@@ -23,7 +24,7 @@ import { pageLocationHash } from "@/modules/ui/page-location";
 import type { RecordEntry } from "@/modules/databases/record-entries";
 import { clockTime } from "@/modules/ui/ui/format";
 import { FeedDays, type FeedItem } from "./feed-days";
-import { changeRecordEntries, useRecordHistory } from "@/modules/mail/ui/record-entries-store";
+import { changeRecordEntries, useRecordHistory, loadRecordHistory } from "@/modules/mail/ui/record-entries-store";
 import { useLiveMails } from "@/modules/mail/ui/record-mail-live";
 import { AttachedMail, LiveMailLine, openLiveMail } from "@/modules/mail/ui/record-mail";
 import "@/modules/mail/ui/record-crm.css";
@@ -76,6 +77,8 @@ export default function RecordHistory({
   refreshKey,
   base,
   loaded,
+  baseFailed,
+  onRetryBase,
   addresses,
   editable,
 }: {
@@ -84,6 +87,9 @@ export default function RecordHistory({
   refreshKey: string | number;
   base: FeedItem[];
   loaded: boolean;
+  // Why the activity in `base` did not come (null: it did, or it loads).
+  baseFailed: unknown;
+  onRetryBase: () => void;
   addresses: string[];
   editable: boolean;
 }) {
@@ -161,7 +167,7 @@ export default function RecordHistory({
           key: `m${m.account}:${m.folder}:${m.uid}`,
           source: "mail",
           node: (
-            <button type="button" className="record-mail-open history-mail" onClick={() => openLiveMail(m)} title={t("In Mail öffnen", "Open in Mail")}>
+            <button type="button" className="record-mail-open" onClick={() => openLiveMail(m)} title={t("In Mail öffnen", "Open in Mail")}>
               <LiveMailLine envelope={m} addresses={addresses} t={t} />
             </button>
           ),
@@ -232,7 +238,16 @@ export default function RecordHistory({
           </Button>
         </p>
       )}
-      {failed && <p className="muted">{t("Der Verlauf ließ sich nicht ganz laden.", "The history could not be loaded completely.")}</p>}
+      {(failed !== null || baseFailed !== null) && (
+        <LoadFailed
+          size="sm"
+          error={failed ?? baseFailed}
+          onRetry={() => {
+            if (baseFailed !== null) onRetryBase();
+            if (failed !== null) loadRecordHistory(pageId, rowId).catch(reportError);
+          }}
+        />
+      )}
       {loaded && data && !items.length && <p className="muted">{t("Noch nichts im Verlauf.", "Nothing in the history yet.")}</p>}
       <FeedDays items={items} />
       {editable && (

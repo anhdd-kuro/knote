@@ -83,7 +83,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
       className="meeting-dialog at-sheet:h-[min(100dvh,calc(100dvh-var(--safe-top)-0.5rem))] at-sheet:max-h-none"
     >
       <form
-        className="flex flex-col gap-4 [--meeting-pad:var(--modal-pad,1.4375rem)] at-sheet:min-h-[calc(100%-4rem)] at-sheet:[--meeting-pad:1.25rem] at-sheet:[&>:not(:first-child)_:is(input,select,textarea)]:text-[1rem]"
+        className="flex flex-col gap-4 [--meeting-pad:var(--modal-pad,1.4375rem)] at-sheet:min-h-[calc(100%-4rem)] at-sheet:[--meeting-pad:1.25rem] at-sheet:[&>:not(:first-child)_:is(input,select,.fp-select,textarea)]:text-[1rem]"
         onSubmit={(e) => {
           e.preventDefault();
           setTried(true);
@@ -153,8 +153,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
-          {/* Waiting for input: a quiet button, not a pale, see-through primary (like the chat's dialogs). */}
-          <button type="submit" className="button primary disabled:border-border disabled:[background:var(--hover)] disabled:text-muted-foreground disabled:opacity-100" disabled={busy}>
+          <button type="submit" className="button primary" disabled={busy}>
             {t("Speichern", "Save")}
           </button>
         </div>

@@ -11,7 +11,8 @@ import { menuLevel } from "./page-top-bar";
 // "Show on a display" (#1479) on desktop and phone: from the page menu to a
 // display nobody stands in front of (it speaks the display's API), the
 // remote with steps, pointer and zoom, notes only there, a step taken on the
-// display, taking over after a question, and the end. An account of its own.
+// display, taking over after a question, and the end. One's own presentation
+// that runs already ends only after a question (#2099). An account of its own.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const database = () => {
   const dataDir = process.env.FLOWPLAN_DATA_DIR || "";
@@ -103,9 +104,34 @@ test("present a page on a display, control it, and hand it over", async ({ brows
     await page.getByRole("button", { name: "Control with a phone" }).click();
     const code = page.getByRole("dialog", { name: "Control with a phone" });
     await code.getByRole("img", { name: "QR code of the remote" }).click();
+    // The code's frame is not around the cross that closes it.
+    await expect(code.getByRole("button", { name: "Close", exact: true }).locator("svg")).toHaveCSS("border-top-width", "0px");
     await code.getByRole("button", { name: "Close" }).click();
     await expect(code).toHaveCount(0);
   }
+  // Left without ending: the app is free again, the presentation goes on, and
+  // the bar, also after a reload, keeps it alive and leads back.
+  const goOn = page.getByRole("button", { name: "Go on controlling" });
+  await page.getByRole("button", { name: "Back to Flowplan" }).click();
+  await expect(page.locator(".present-remote")).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>(".app-shell")?.inert)).toBe(false);
+  await goOn.click();
+  await expect(current.getByText("Where we stand")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(goOn).toBeVisible();
+  const pinged = page.waitForRequest((r) => r.url().endsWith(`/api/displays/present/${shown.id}/alive`));
+  await page.reload();
+  await pinged;
+  // While it cannot load it says so, with a way out.
+  await expect(goOn).toBeVisible({ timeout: 30_000 });
+  await page.route("**/api/displays/present/*/alive", (route) => route.fulfill({ status: 500, json: { error: "kaputt" } }));
+  await goOn.click();
+  await expect(page.locator(".present-remote .load-failed")).toContainText("Something went wrong on the server.");
+  await page.getByRole("button", { name: "Back to Flowplan" }).click();
+  await page.unroute("**/api/displays/present/*/alive");
+  await goOn.click();
+  await expect(current.getByText("Where we stand")).toBeVisible();
+  expect((await display.get("state")).present.id).toBe(shown.id);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(current.getByText("12 new customers")).toBeVisible();
   await expect.poll(async () => (await display.get("state")).present.index).toBe(1);
@@ -161,6 +187,69 @@ test("present a page on a display, control it, and hand it over", async ({ brows
   await expect.poll(async () => (await display.get("state")).present).toBeNull();
   await display.remove();
   await other.context.close();
+  await context.close();
+});
+
+test("one's own presentation on another display ends only after a question, and then at once", async ({ browser }, info) => {
+  test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
+  setDisplays(true);
+  const { context } = await person(browser, "Dana Twice", info.project.name === "mobile", ["flowplan-admins"]);
+  const page = await context.newPage();
+  await page.goto(`${origin}/#home`);
+  await page.locator("aside.sidebar, .topbar").first().waitFor({ timeout: 30_000 });
+  const boot = await (await context.request.get(`${origin}/api/bootstrap`)).json();
+  const workspaceId = boot.workspace.id as string;
+  const made = await context.request.post(`${origin}/api/command`, { headers: { origin }, data: { action: "page.create", workspaceId, spaceId: boot.spaces[0].id, title: "Review", kind: "document" } });
+  const pageId = (await made.json()).id as string;
+  const db = database();
+  db.prepare("UPDATE documents SET html=?,state=NULL,generation=? WHERE page_id=?").run(DECK, randomUUID(), pageId);
+  db.close();
+  const tag = randomBytes(3).toString("hex");
+  const first = await fakeDisplay(context.request, origin, workspaceId, `Foyer ${tag}`),
+    second = await fakeDisplay(context.request, origin, workspaceId, `Kitchen ${tag}`);
+  const shownOn = async (display: typeof first) => (await display.get("state")).present;
+  const choose = async (tab: Page) => {
+    await tab.getByRole("button", { name: "Page actions" }).first().click();
+    await menuLevel(tab, "More");
+    await tab.getByRole("menuitem", { name: "Show on a display …" }).click();
+    await expect(tab.getByRole("dialog").getByRole("button", { name: second.name })).toBeVisible();
+  };
+
+  // Nothing runs yet: no question.
+  await page.goto(`${origin}/#page=${pageId}`);
+  await page.reload();
+  await choose(page);
+  await page.getByRole("dialog").getByRole("button", { name: first.name }).click();
+  await expect(page.locator(".present-remote-current").getByText("Where we stand")).toBeVisible();
+
+  // Another tab stands for another device: it does not know of the first one.
+  const other = await context.newPage();
+  await other.goto(`${origin}/#page=${pageId}`);
+  await choose(other);
+  await other.getByRole("dialog").getByRole("button", { name: second.name }).click();
+  const question = other.getByRole("alertdialog");
+  await expect(question).toContainText(`You are already presenting on “${first.name}”. End it and show this here?`);
+  await other.screenshot({ path: info.outputPath("own-running.png") });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  expect((await shownOn(first)).by).toBe("Dana Twice");
+  expect(await shownOn(second)).toBeNull();
+
+  await other.getByRole("dialog").getByRole("button", { name: second.name }).click();
+  await question.getByRole("button", { name: "End it and show here" }).click();
+  await expect(other.locator(".present-remote-where")).toContainText(second.name);
+  // At once, not after two minutes; the first remote says so, as an end.
+  expect(await shownOn(first)).toBeNull();
+  expect((await shownOn(second)).by).toBe("Dana Twice");
+  await expect(page.locator(".present-remote-ended")).toContainText("The presentation on the display has ended.", { timeout: 40_000 });
+  await expect(page.locator(".load-failed, .present-remote-offline")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator(".present-remote, .present-bar")).toHaveCount(0);
+
+  await other.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect.poll(async () => await shownOn(second)).toBeNull();
+  await first.remove();
+  await second.remove();
   await context.close();
 });
 

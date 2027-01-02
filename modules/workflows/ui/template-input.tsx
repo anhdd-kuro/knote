@@ -188,7 +188,8 @@ export function TemplateInput({
   const showChips = multiline && picker && !editing && !open && !error && /(^|[^\\])\{\{/.test(value);
   return (
     <div className={TEMPLATE}>
-      <label className={FIELD_LABEL} htmlFor={inputId}>
+      {/* With chips shown there is no field to point at: a click leads to the text. */}
+      <label className={FIELD_LABEL} htmlFor={showChips ? undefined : inputId} onClick={showChips ? () => document.getElementById(inputId)?.focus() : undefined}>
         {label}
       </label>
       <div className={TEMPLATE_ROW} style={showChips ? { minHeight: chipMinHeight } : undefined}>
@@ -197,6 +198,7 @@ export function TemplateInput({
             value={value}
             picker={picker}
             disabled={disabled}
+            id={inputId}
             label={label}
             onChange={onChange}
             onEdit={() => {

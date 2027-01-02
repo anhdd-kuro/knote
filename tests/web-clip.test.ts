@@ -10,7 +10,8 @@ process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-clip-"));
 const { run, id, all, one } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap } = await import("../modules/api/api");
-const { extractArticle, parseBookmarksHtml } = await import("../modules/capture/web-clip");
+const { bookmarksDatabase, extractArticle, parseBookmarksHtml } = await import("../modules/capture/web-clip");
+const { withContentLocale } = await import("../modules/platform/content-locale");
 const { bookmarklet } = await import("../modules/capture/ui/clipper-settings");
 
 const uid = id();
@@ -147,4 +148,15 @@ test("the bookmarklet opens the save window with title, address and selection", 
   const code = decodeURIComponent(link.slice("javascript:".length));
   assert.match(code, /https:\/\/flowplan\.example\/share-target\?/);
   assert.match(code, /getSelection/);
+});
+
+test("a bookmarks database is named in the language of whoever creates it, and found again in another one (#2060)", async () => {
+  const other = id();
+  await run("INSERT INTO spaces(id,workspace_id,name,position) VALUES(?,?,?,?)", other, wid, "Reading", 5);
+  const db = await withContentLocale("en", () => bookmarksDatabase(wid, other, anna.id));
+  assert.equal((await one<{ title: string }>("SELECT title FROM pages WHERE id=?", db))!.title, "Bookmarks");
+  const { fields, views } = (await one<{ fields: string; views: string }>("SELECT fields,views FROM databases WHERE page_id=?", db))!;
+  assert.deepEqual(JSON.parse(fields).map((f: { name: string }) => f.name), ["Title", "Link", "Website", "Folder", "Note", "Added", "Read"]);
+  assert.deepEqual(JSON.parse(views).map((v: { name: string }) => v.name), ["All", "Cards", "Unread"]);
+  assert.equal(await bookmarksDatabase(wid, other, anna.id), db);
 });

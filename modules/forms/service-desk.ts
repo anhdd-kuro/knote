@@ -80,7 +80,7 @@ export async function mailTicketLink(input: { token: string; email: string; titl
 async function ticketRecord(token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw new HttpError(404, "Anfrage nicht gefunden.");
   const [ticket] = await orm
-    .select({ ...getTableColumns(ticketsTable), cells: rowsTable.cells, title: pagesTable.title, config: formsTable.config, enabled: formsTable.enabled })
+    .select({ ...getTableColumns(ticketsTable), cells: rowsTable.cells, title: pagesTable.title, workspace_id: pagesTable.workspace_id, config: formsTable.config, enabled: formsTable.enabled })
     .from(ticketsTable)
     .innerJoin(rowsTable, and(eq(rowsTable.id, ticketsTable.row_id), eq(rowsTable.page_id, ticketsTable.page_id)))
     .innerJoin(pagesTable, and(eq(pagesTable.id, ticketsTable.page_id), isNull(pagesTable.deleted_at)))
@@ -109,6 +109,9 @@ const messages = async (rowId: string): Promise<Message[]> =>
     .from(ticketMessagesTable)
     .where(eq(ticketMessagesTable.row_id, rowId))
     .orderBy(asc(ticketMessagesTable.created_at), asc(ticketMessagesTable.id));
+
+// Whose logo and name the page of a request shows (modules/publishing/publication-meta.ts brandHead).
+export const ticketWorkspace = async (token: string) => (await ticketRecord(token)).ticket.workspace_id;
 
 // What the customer sees.
 export async function customerTicket(token: string) {

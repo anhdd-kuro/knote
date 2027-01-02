@@ -5,6 +5,8 @@
 // day and times as wide as their contents, the time zone, the repeat, who is
 // invited, "Zeit finden" (only busy blocks, never what they are), the
 // reminder and the agenda.
+import { repeatUnit } from "@/modules/document-model/task-repeat";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { useMemo, useState, type ReactNode } from "react";
 import { Globe, MagnifyingGlass } from "@phosphor-icons/react";
@@ -94,7 +96,7 @@ export function TimeFields({ value, onChange, missing = [] }: { value: Time; onC
   const from = value.start.slice(11, 16);
   const { end, nextDay } = endOf(value);
   return (
-    <div className={TIMES}>
+    <div className={cn(TIMES, !value.allDay && "min-[37.5625rem]:[.meeting-dialog_&]:[&>.date-part]:flex-auto min-[37.5625rem]:[.meeting-dialog_&]:[&>span:last-child]:basis-full")}>
       <DatePart
         className={DATE}
         type="date"
@@ -104,7 +106,7 @@ export function TimeFields({ value, onChange, missing = [] }: { value: Time; onC
         aria-invalid={missing.includes("start") || undefined}
         onChange={(e) => e.target.value && onChange({ start: `${e.target.value}T${from}` })}
       />
-      {!value.allDay && <span className={INLINE_BASE}>
+      {!value.allDay && <span className={cn(INLINE_BASE, "min-[37.5625rem]:[.meeting-dialog_&]:flex-auto min-[37.5625rem]:[.meeting-dialog_&]:[&>.date-part]:flex-auto")}>
         <DatePart className={DATE} type="time" value={from} required aria-label={t("Beginn", "Start")} onChange={(e) => e.target.value && onChange({ start: `${day}T${e.target.value}` })} />
         <span className="text-secondary-text" aria-hidden="true">
           –
@@ -158,15 +160,16 @@ export function RepeatFields({ value, onChange, missing = [] }: { value: Repeat;
         <>
           <label className={INLINE}>
             <span>{t("alle", "every")}</span>
-            <input
+            <NumberInput
               className={NUMBER}
-              type="number"
+              live
               min={1}
               max={99}
               value={value.interval}
               aria-label={t("Alle … (Intervall)", "Every … (interval)")}
-              onChange={(e) => onChange({ interval: Number(e.target.value) })}
+              onValue={(interval) => onChange({ interval })}
             />
+            <span>{repeatUnit(value.freq, value.interval, t)}</span>
           </label>
           <label className={INLINE}>
             <span>{t("bis", "until")}</span>
@@ -181,15 +184,16 @@ export function RepeatFields({ value, onChange, missing = [] }: { value: Repeat;
           </label>
           <label className={INLINE}>
             <span>{t("oder", "or")}</span>
-            <input
+            <NumberInput
               className={NUMBER}
-              type="number"
+              live
               min={2}
               max={1000}
-              value={value.count}
+              empty
+              value={value.count === "" ? null : value.count}
               disabled={!!value.until}
               aria-label={t("Oder Anzahl", "Or count")}
-              onChange={(e) => onChange({ count: e.target.value ? Number(e.target.value) : "" })}
+              onValue={(count) => onChange({ count: count ?? "" })}
             />
             <span>{t("mal", "times")}</span>
           </label>

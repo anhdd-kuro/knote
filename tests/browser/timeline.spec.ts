@@ -189,7 +189,7 @@ test("timeline scales persist, mouse and touch shift and resize ranges, keyboard
     await expect
       .poll(
         async () =>
-          (await f.read()).rows.find((r: any) => r.id === f.a.id).cells,
+          (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id).cells,
       )
       .toMatchObject({ start: "2026-09-23", end: "2026-09-24" });
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -423,7 +423,7 @@ test("one-day records as bars (#823): the setting turns the diamond into a one-d
 test("a period changed by someone else while its dialog is open is not overwritten unasked", async ({ page }, info) => {
   const f = await fixture(page, `Timeline dialog ${info.project.name} ${Date.now()}`);
   const dates = async () => {
-    const { cells } = (await f.read()).rows.find((r: any) => r.id === f.a.id);
+    const { cells } = (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id);
     return [cells.start, cells.end];
   };
   try {
@@ -434,7 +434,7 @@ test("a period changed by someone else while its dialog is open is not overwritt
     const { start, end } = await dateFields(dialog);
     await start.fill("2026-09-27");
     await end.fill("2026-09-29");
-    const row = (await f.read()).rows.find((r: any) => r.id === f.a.id);
+    const row = (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id);
     await f.command({ action: "row.update", pageId: f.source.id, rowId: f.a.id, version: row.version, cells: { start: "2026-09-24", end: "2026-09-25" } });
     // The other change is on the screen before this one is saved.
     await expect(page.locator(`[data-row-id="${f.a.id}"] .timeline-range-body`)).toHaveAttribute("aria-label", /2026-09-24 bis 2026-09-25/);
@@ -452,6 +452,51 @@ test("a period changed by someone else while its dialog is open is not overwritt
     await f.cleanup();
   }
 });
+
+// Somebody else moves the record while its dates are being edited, and the
+// change is on the screen before the dialog saves: it used to be replaced
+// without a word.
+for (const kind of ["timeline", "calendar"] as const)
+  test(`dates changed by somebody else while the ${kind}'s dialog is open are not replaced unasked`, async ({ page }, info) => {
+    const f = await fixture(page, `Open dates ${kind} ${info.project.name} ${Date.now()}`);
+    try {
+      await page.goto(`/#page=${f.source.id}&view=${kind}`);
+      const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+      if (kind === "calendar") {
+        // Phones fold the calendar's options (#346).
+        const date = page.getByLabel("Kalender: Datum", { exact: true }),
+          options = page.getByRole("button", { name: "Kalenderoptionen", exact: true });
+        await expect(date.or(options).first()).toBeVisible();
+        if (!(await date.isVisible())) await options.click();
+        await date.fill("2026-09-22");
+      }
+      await (kind === "timeline"
+        ? timeline.getByRole("button", { name: "Zeitraum für Plan bearbeiten", exact: true })
+        : page.getByRole("button", { name: "Termin für Plan bearbeiten", exact: true }).first()
+      ).click();
+      const dialog = page.getByRole("dialog", { name: kind === "timeline" ? "Zeitraum bearbeiten" : "Termin bearbeiten", exact: true });
+      await expect(dialog).toBeVisible();
+      if (kind === "timeline") await (await dateFields(dialog)).end.fill("2026-09-29");
+      const plan = async () => (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id);
+      const shown = page.waitForResponse((r) => r.url().includes(`/api/pages/${f.source.id}`) && r.request().method() === "GET");
+      await f.command({ action: "row.update", pageId: f.source.id, rowId: f.a.id, version: (await plan()).version, cells: { start: "2026-09-24", end: "2026-09-25" } });
+      await shown;
+      // The row behind the dialog has the new dates.
+      await expect((kind === "timeline" ? page.locator('[aria-label^="Plan: 2026-09-24"]') : page.locator('[data-day="2026-09-24"]').filter({ hasText: "Plan" })).first()).toBeAttached();
+      const save = dialog.getByRole("button", { name: kind === "timeline" ? "Zeitraum speichern" : "Termin speichern", exact: true });
+      await save.click();
+      await expect(dialog.getByRole("alert")).toContainText("inzwischen geändert");
+      await expect(dialog.getByRole("alert")).toContainText("24");
+      expect((await plan()).cells).toMatchObject({ start: "2026-09-24", end: "2026-09-25" });
+      if (kind === "timeline") await expect((await dateFields(dialog)).end).toHaveValue("2026-09-29");
+      // Saved once more, the draft counts.
+      await save.click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await plan()).cells).toMatchObject({ start: "2026-09-22", end: kind === "timeline" ? "2026-09-29" : "2026-09-23" });
+    } finally {
+      await f.cleanup();
+    }
+  });
 test("timeline conflicts retain date drafts, remote changes cancel active gestures and locked views remain locally navigable", async ({
   page,
 }, info) => {
@@ -478,7 +523,7 @@ test("timeline conflicts retain date drafts, remote changes cancel active gestur
     const { start, end } = await dateFields(dialog);
     await start.fill("2026-09-27");
     await end.fill("2026-09-29");
-    const row = (await f.read()).rows.find((r: any) => r.id === f.a.id);
+    const row = (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id);
     await f.command({
       action: "row.update",
       pageId: f.source.id,
@@ -511,7 +556,7 @@ test("timeline conflicts retain date drafts, remote changes cancel active gestur
     // Phones emulate touch: there a bar moves once it has been held.
     if (info.project.name === "mobile") await page.waitForTimeout(500);
     await page.mouse.move(box.x + 40, box.y + 12);
-    const current = (await f.read()).rows.find((r: any) => r.id === f.a.id);
+    const current = (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id);
     await f.command({
       action: "row.update",
       pageId: f.source.id,
@@ -525,7 +570,7 @@ test("timeline conflicts retain date drafts, remote changes cancel active gestur
     );
     await page.mouse.up();
     expect(
-      (await f.read()).rows.find((r: any) => r.id === f.a.id).cells.start,
+      (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id).cells.start,
     ).toBe("2026-09-24");
     await f.command({
       action: "page.update",
@@ -599,12 +644,12 @@ test("linked timelines keep independent zoom and update source dates while calen
     await page.reload();
     await expect(timeline.getByLabel("Timeline: Maßstab")).toHaveValue("week");
     expect(
-      (await f.read()).rows.find((r: any) => r.id === f.a.id).cells,
+      (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id).cells,
     ).toMatchObject({ start: "2026-09-23", end: "2026-09-25" });
     await page.goto(`/#page=${f.source.id}`);
     await page.getByRole("button", { name: "Kalender", exact: true }).click();
     // Use calendar cells for the current month; each drag carries the date actually grabbed.
-    const current = (await f.read()).rows.find((r: any) => r.id === f.a.id),
+    const current = (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id),
       now = new Date(),
       month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     await f.command({
@@ -627,7 +672,7 @@ test("linked timelines keep independent zoom and update source dates while calen
     await expect
       .poll(
         async () =>
-          (await f.read()).rows.find((r: any) => r.id === f.a.id).cells,
+          (await f.read()).rows.find((r: { id: string }) => r.id === f.a.id).cells,
       )
       .toMatchObject({ start: `${month}-13`, end: `${month}-15` });
   } finally {

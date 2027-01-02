@@ -68,6 +68,7 @@ import { setUserHiddenSidebarTools, userHiddenSidebarTools } from "@/modules/app
 import { setUserNotificationSound, userNotificationSound } from "@/modules/notifications/user-notification-sound";
 import { setUserTaskDoneSound, userTaskDoneSound } from "@/modules/notifications/user-task-done-sound";
 import { deviceClock, deviceZone, setUserClock, userClock } from "@/modules/notifications/user-clock";
+import { setUserWeekNumbers, userWeekNumbers } from "@/modules/notifications/user-week-numbers";
 import { setUserFoldedGroups, userFoldedGroups } from "@/modules/tasks/user-my-tasks-folded";
 import { setUserPostponeOptions, userPostponeOptions } from "@/modules/tasks/user-postpone-options";
 import { setFeedFolds } from "@/modules/databases/user-feed-folds";
@@ -679,6 +680,8 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     taskDoneSound: await userTaskDoneSound(user.id),
     // "Uhrzeit": automatic, 24 or 12 hours (#986, modules/shared/clock-pref.ts).
     clock: await userClock(user.id),
+    // "Kalenderwochen" in the small calendars (#1904, modules/shared/week-numbers-pref.ts).
+    weekNumbers: await userWeekNumbers(user.id),
     // The device clock the server knows for the person (#1276): the page
     // reports its own once per session when it differs (PUT /api/me/device-clock).
     deviceHours24: await deviceClock(user.id),
@@ -760,7 +763,7 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     ...(user.isAdmin && { incidentThreshold: await incidentThreshold(user.id) }),
     weeklyDigest: await weeklyDigestPrefs(user),
     // Own keyboard shortcuts (modules/ui/keymap.ts), only those that differ.
-    shortcuts: await userShortcuts(user),
+    ...(await userShortcuts(user).then((own) => ({ shortcuts: own.bindings, singleKeys: own.singleKeys }))),
     // What this person folded and unfolded in the sidebar (#97,
     // modules/app-shell/sidebar-state.ts); null: nothing yet.
     sidebar: await sidebarState(user, workspace.id),
@@ -1501,6 +1504,10 @@ async function runCommand(
       case "profile.clock":
         result = await setUserClock(user, clockPrefSchema.parse(b.clock));
         break;
+      // "Kalenderwochen": the week numbers in the small calendars (#1904, modules/shared/week-numbers-pref.ts).
+      case "profile.weekNumbers":
+        result = await setUserWeekNumbers(user, b.weekNumbers);
+        break;
       // "Aufgaben verschieben": the options of "Verschieben nach …" in My tasks (#1031, modules/shared/postpone-options.ts).
       case "profile.postponeOptions":
         result = await setUserPostponeOptions(user, b.postponeOptions);
@@ -1881,7 +1888,7 @@ async function runCommand(
             for (const [index, row] of rows.entries()) {
               const key = row.id || `${page.id}:row:${index}`;
               if (rowIds.has(key))
-                throw new HttpError(400, "Doppelte Datensatz-ID");
+                throw new HttpError(400, "Doppelte Eintrags-ID");
               rowIds.set(key, id());
             }
           }
@@ -2960,6 +2967,20 @@ async function runCommand(
         await trashPageTree(user, p.id);
         break;
       }
+      // What the trash would end for good (modules/documents/page-trash.ts): asked before
+      // a page or a selection goes there. Changes nothing.
+      case "page.trashCheck": {
+        const ids = [...new Set(z.array(uuid).min(1).max(PAGES_BULK_MAX).parse(b.pageIds))];
+        const { linked, forms } = await publicPagesOf(user, ids);
+        // A read-only page is refused now, not after the question; below
+        // another chosen one it goes along (pages.bulk).
+        const locked = linked.length || forms.length ? await all<{ id: string }>(`SELECT id FROM pages WHERE locked=1 AND id IN (${ids.map(() => "?").join(",")})`, ...ids) : [];
+        for (const p of locked)
+          if (!(await pageAncestors(p.id)).some((above) => ids.includes(above)))
+            throw new HttpError(409, ids.length > 1 ? "Die Auswahl enthält schreibgeschützte Seiten. Hebe zuerst ihren Schreibschutz auf." : "Diese Seite ist schreibgeschützt.");
+        result = { linked, forms };
+        break;
+      }
       case "page.restore":
         await restoreTrashedPage(user, b);
         break;
@@ -3396,7 +3417,7 @@ async function runCommand(
               if (!t.row_id || !restoredRows.has(t.row_id))
                 throw new HttpError(
                   400,
-                  "Ungültiger Datensatzkommentar in der Version.",
+                  "Ungültiger Eintragskommentar in der Version.",
                 );
               await ensureRowDocument((await requireRow(user, p.id, t.row_id)).row);
             }
@@ -3471,6 +3492,8 @@ async function runCommand(
             400,
             `Die Option „${twin.option}“ gibt es in „${fields.find((f) => f.id === twin.field)?.name ?? ""}“ schon.`,
           );
+        // A button (#2087) stays one, and nothing becomes one: it has no values.
+        cleanButtons(fields, d.fields);
         // "Mit Uhrzeit" off is stored as `noTime: true` on date properties only (#327).
         cleanNoTime(fields);
         // "Mehrere Personen" (#535) only on person properties.
@@ -3765,6 +3788,8 @@ async function runCommand(
         if (user.apiScope && !withinTransaction && !(b.rowId && (await orm.select({ id: rowsTable.id }).from(rowsTable).where(and(eq(rowsTable.id, uuid.parse(b.rowId)), eq(rowsTable.page_id, pid()))).limit(1)).length))
           given = await checkedNewCells(user, await write(), (await database(pid())).fields, given);
         await assertFieldsWritable(user, await write(), (await database(pid())).fields, Object.keys(given));
+        // No value for a button, e.g. of a record made on an older version (#2087).
+        given = withoutButtonCells((await database(pid())).fields, given);
         // A date property without time takes no time (#327).
         assertNoNewTimes((await database(pid())).fields, given);
         // Anything else that is no date is refused as in row.update – not in
@@ -3844,7 +3869,7 @@ async function runCommand(
         if (aliasProperty && cells[aliasProperty.id] !== undefined)
           cells[aliasProperty.id] = parseAliases(Array.isArray(cells[aliasProperty.id]) ? cells[aliasProperty.id] : aliasList(cells[aliasProperty.id]));
         if (JSON.stringify(cells).length > 200000)
-          throw new HttpError(413, "Datensatz zu groß.");
+          throw new HttpError(413, "Eintrag zu groß.");
         // Records created offline bring their own id; a repeat is a no-op.
         if (b.rowId) {
           const [existing] = await orm.select({ page_id: rowsTable.page_id }).from(rowsTable).where(eq(rowsTable.id, rid)).limit(1);
@@ -4045,6 +4070,8 @@ async function runCommand(
           throw new HttpError(400, "Ticketnummern übernimmt nur ein Import, der neue Einträge hinzufügt.");
         const ticketValues = ticketField ? imported.map((cells) => cells[ticketField.id]) : [];
         if (ticketField) for (const cells of imported) delete cells[ticketField.id];
+        // No values for buttons (#2087).
+        for (const f of (await database(pid())).fields) if (f.type === "button") for (const cells of imported) delete cells[f.id];
         // Importing tickets through the API (#1263, modules/databases/record-import.ts):
         // `keepTicketNumbers` keeps each added record's own number or
         // reports it (taken, unreadable) – instead of `ticketFloor`, which
@@ -4254,7 +4281,7 @@ async function runCommand(
             created_by: string;
           }>(`SELECT * FROM rows WHERE id=? AND page_id=?${suffix}`, rid, pid());
         const seen = await readRow("");
-        if (!seen) throw new HttpError(404, "Datensatz fehlt.");
+        if (!seen) throw new HttpError(404, "Eintrag fehlt.");
         await assertRowAccess(user, p, seen, true);
         await autoDatabaseSnapshot(user, p);
         const given = commandFields(b.cells) ?? {};
@@ -4278,7 +4305,7 @@ async function runCommand(
         )
           throw new HttpError(
             409,
-            "Datensatz wurde geändert. Bitte neu laden.",
+            "Der Eintrag wurde geändert. Bitte neu laden.",
           );
         if (b.content !== undefined)
           throw new HttpError(
@@ -4289,7 +4316,7 @@ async function runCommand(
         const patch = await validateCellPatch(user, p, overwrite ? overwrite.fields : fieldsNow, b.cells || {}, overwrite ? overwrite.cells : before);
         const cells = await contactCellsFor(pid(), fieldsNow, before, { ...before, ...patch }, Object.keys(patch));
         if (JSON.stringify(cells).length > 200000)
-          throw new HttpError(413, "Datensatz zu groß.");
+          throw new HttpError(413, "Eintrag zu groß.");
         const written = await orm
           .update(rowsTable)
           .set({
@@ -4310,6 +4337,17 @@ async function runCommand(
         const [oldTitle, newTitle] = [cellText(before[titleField]), cellText(cells[titleField])];
         if (oldTitle !== newTitle)
           afterCommit.push(...await followRename(user, p.workspace_id, { pageId: p.id, rowId: rid }, oldTitle, newTitle));
+        break;
+      }
+      case "row.button": {
+        // A button property pressed (#2087, modules/api/record-button-server.ts).
+        const p = await write();
+        await autoDatabaseSnapshot(user, p);
+        const pressed = await pressButton(user, p, uuid.parse(b.rowId), str.parse(b.fieldId));
+        if (pressed.record) await afterContactWrite(pid(), pressed.record.id);
+        // Without a change of the record it is no edit of the database.
+        else edited = false;
+        result = pressed;
         break;
       }
       case "row.delete": {
@@ -5756,7 +5794,7 @@ async function runCommand(
         if (uid === user.id)
           throw new HttpError(
             400,
-            "Eigenes Konto kann nicht deaktiviert werden.",
+            "Das eigene Konto kann nicht gesperrt werden.",
           );
         if (!(await orm.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, uid)).limit(1)).length) throw new HttpError(404, "Benutzer nicht gefunden.");
         await setUserDisabled(uid, !!b.disabled);
@@ -5937,7 +5975,7 @@ async function runCommand(
       await recordPageEdit(user, b.pageId);
     // A changed record is a change of its database: "Recently updated" on
     // the start page and the page lists sort by the database's time (#369).
-    if (recordEditActions.has(action) && isText(b.pageId))
+    if (recordEditActions.has(action) && isText(b.pageId) && (action !== "row.button" || edited))
       await orm.update(pagesTable).set({ updated_at: nowText() }).where(and(eq(pagesTable.id, b.pageId), eq(pagesTable.kind, "database")));
     // Workflows: a page's content or title changed (debounced, modules/workflows/hooks.ts).
     if ((action === "document.sync" || action === "whiteboard.sync") && isText(b.pageId) && edited)
@@ -5976,6 +6014,8 @@ async function runCommand(
         "space.moveCheck",
         // Only reads what a folder has before an upload into it (#1660).
         "folder.checkTree",
+        // Only reads which public links the trash would end (#2063).
+        "page.trashCheck",
         // Only reads what a template would bring (#653).
         "template.properties",
         // Only reads the records a page's relation can point to (#1972).
@@ -6118,6 +6158,7 @@ const KEEPS_REFUSALS = new Map<string, (user: Identity, b: CommandBody) => strin
 // Commands that change one record (`rowId`) under its version.
 const rowVersionActions = new Set([
   "row.update",
+  "row.button",
   "row.appearance",
   "row.recurrence",
   "row.repeat",
@@ -6129,6 +6170,7 @@ const rowVersionActions = new Set([
 const recordEditActions = new Set([
   "row.create",
   "row.update",
+  "row.button",
   "row.delete",
   "row.document.sync",
   "row.move",
@@ -6161,7 +6203,9 @@ async function commandWebhooks(action: string, b: CommandBody, result: CommandRe
       }, actor);
     return;
   }
-  const rowId = action === "row.create" ? created : action === "row.update" ? b.rowId : null;
+  // A pressed button (#2087): only when the record changed.
+  const changedByButton = action === "row.button" && z.util.isObject(result) && !!result.record;
+  const rowId = action === "row.create" ? created : action === "row.update" || changedByButton ? b.rowId : null;
   if (!isText(rowId)) return;
   const [row] = await orm
     .select({ page_id: pagesTable.id, cells: rowsTable.cells, workspace_id: pagesTable.workspace_id })
@@ -6269,6 +6313,8 @@ import "./file-containers-registration";
 import "./document-registrations";
 // The steps of the features that auth asks for (account deletion and merge, …): registered when this file loads.
 import "./auth-hooks";
+import { cleanButtons, pressButton } from "./record-button-server";
+import { withoutButtonCells } from "@/modules/shared/record-button";
 import { workflowCommand } from "@/modules/workflows/commands";
 import { commentEvent, pageChangedEvent, pageCreatedEvent, pageMovedEvent } from "@/modules/workflows/hooks";
 import { assertWorkflowsEnabled, createWorkflowRecord, restoreVersion } from "@/modules/workflows/store";
@@ -6278,6 +6324,6 @@ import { ct, contentLocale } from "@/modules/platform/content-locale";
 import { TABLE_DATABASE_LIMITS, tableToDatabase } from "@/modules/database-model/table-database";
 import { ensureBlockIds, linkedBlockIds } from "@/modules/documents/block-links";
 import { filterAsync, forEachAsync, mapAsync } from "@/modules/shared/each-async";
-import { trashPageTree } from "@/modules/documents/page-trash";
+import { publicPagesOf, trashPageTree } from "@/modules/documents/page-trash";
 import { archivePageTree, restoreArchivedPage } from "@/modules/document-model/page-archive";
 import { recordParents, requireRecordParent } from "@/modules/databases/record-pages";

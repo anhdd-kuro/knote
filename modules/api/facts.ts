@@ -35,7 +35,6 @@ export const exportFormats = ["markdown", "zip"] as const;
   Same<typeof exportFormats, MarkdownExportOptions["format"]>,
 ];
 
-export type Facts = Awaited<ReturnType<typeof facts>>;
 export function facts() {
   // The languages offered (English and Japanese), not every catalogue.
   const languages = LOCALES;

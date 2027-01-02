@@ -8,6 +8,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { paperSvg, type PaperLayout } from "@/modules/shared/notebook-paper";
 import { thumbLayout, type PaperThumb } from "@/modules/notebooks/notebook-paper-thumb";
 import { loadPdf, renderPage } from "@/modules/ui/ui/pdf-loader";
+import { PdfPageText } from "@/modules/ui/ui/pdf-page-text";
 
 // `thumb`: drawn small (modules/notebooks/notebook-paper-thumb.ts) – lines keep a minimum
 // width on the screen, optionally only the top left part is shown.
@@ -25,8 +26,9 @@ export const PaperSvg = memo(function PaperSvg({ layout, className = "notebook-p
   );
 });
 
-// Page `page` of the PDF at `src`, `width` CSS pixels wide.
-export function PdfBackground({ src, page, width, eager = false }: { src: string; page: number; width: number; eager?: boolean }) {
+// Page `page` of the PDF at `src`, `width` CSS pixels wide. `text`: with its
+// text for screen readers (not for thumbnails).
+export function PdfBackground({ src, page, width, eager = false, text = false }: { src: string; page: number; width: number; eager?: boolean; text?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const visible = useNearOnce(canvas, { rootMargin: "900px 0px", initiallyNear: eager, fallback: "skip", entries: "first" });
   const [failed, setFailed] = useState(false);
@@ -50,5 +52,10 @@ export function PdfBackground({ src, page, width, eager = false }: { src: string
     });
   }, [src, page, width, visible]);
   useAbortableTask(draw, { onError: () => setFailed(true) });
-  return <canvas ref={canvas} className={`notebook-pdf${failed ? " is-failed" : ""}`} aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={canvas} className={`notebook-pdf${failed ? " is-failed" : ""}`} aria-hidden="true" />
+      {text && visible && <PdfPageText source={src} page={page} />}
+    </>
+  );
 }

@@ -42,6 +42,7 @@ import {
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { api } from "@/modules/ui/ui/ui";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
@@ -83,6 +84,7 @@ import {
 } from "./plan-fields";
 import { useRooms } from "@/modules/rooms/ui/room-data";
 import { RoomPicker } from "@/modules/rooms/ui/room-picker";
+import { focusAdded } from "@/modules/ui/ui/focus-after";
 import "@/modules/calendar/ui/scheduling-wizards.css";
 
 type T = (de: string, en: string) => string;
@@ -172,7 +174,7 @@ export function MeetingWizard({
   return (
     <StepDialog
       title={t("Meeting planen", "Plan a meeting")}
-      className="meeting-wizard at-sheet:[&_:is(input,select,textarea)]:text-[1rem]"
+      className="meeting-wizard at-sheet:[&_:is(input,select,.fp-select,textarea)]:text-[1rem]"
       steps={steps}
       step={step}
       onStepChange={setStep}
@@ -291,16 +293,16 @@ function WhenStep({ ctx, draft, change, missing }: StepProps & { ctx: MeetingDia
         <PlanLine icon={<Clock size={18} />} label={t("Dauer und Zeitzone", "Length and time zone")}>
           <div className={TIMES}>
             <label className={INLINE}>
-              <input
+              <NumberInput
                 className={NUMBER}
-                type="number"
                 min={MIN_DURATION_MIN}
                 max={MAX_DURATION_MIN}
                 step={5}
                 value={draft.duration}
                 aria-label={t("Dauer (Minuten)", "Length (minutes)")}
                 aria-invalid={missing.includes("duration") || undefined}
-                onChange={(e) => change({ duration: Number(e.target.value) })}
+                live
+                onValue={(duration) => change({ duration })}
               />
               <span>{t("Min.", "min")}</span>
             </label>
@@ -310,7 +312,7 @@ function WhenStep({ ctx, draft, change, missing }: StepProps & { ctx: MeetingDia
         <PlanLine icon={<Hourglass size={18} />} label={t("Vorgeschlagene Zeiten", "Proposed times")}>
           <div className="flex flex-col items-start gap-2" role="group" aria-label={t("Vorgeschlagene Zeiten", "Proposed times")}>
             {draft.slots.map((slot, i) => (
-              <div className="flex max-w-full items-center gap-1.5" key={i}>
+              <div data-proposal className="flex max-w-full items-center gap-1.5" key={i}>
                 <DatePart
                   className="input"
                   type="datetime-local"
@@ -327,7 +329,9 @@ function WhenStep({ ctx, draft, change, missing }: StepProps & { ctx: MeetingDia
               type="button"
               className="button compact"
               disabled={draft.slots.length >= MEETING_LIMITS.slots}
-              onClick={() => {
+              onClick={(e) => {
+                const box = e.currentTarget.parentElement;
+                focusAdded(() => box?.querySelectorAll("[data-proposal]"));
                 const last = pollSlots(draft.slots).at(-1) ?? draft.start;
                 change({ slots: [...draft.slots, defaultProposals(last, 1)[0] ?? last] });
               }}

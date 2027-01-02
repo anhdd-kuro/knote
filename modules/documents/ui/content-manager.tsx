@@ -19,7 +19,7 @@ import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { SettingsDialog, SettingsGroup, SettingsRow, SettingsSection, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
 import { localeTag } from "@/modules/i18n/i18n";
-import { dayLabel } from "@/modules/documents/page-verification";
+import { dayLabel } from "@/modules/document-model/page-verification";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
@@ -312,13 +312,15 @@ export default function ContentManager({
             {items.map((item) => (
               <li key={item.id} className="content-manager-item flex items-center gap-fixed-12 min-w-[0] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-16)]">
                 {editable.length > 0 && (
-                  <input
-                    type="checkbox"
-                    aria-label={t(`„${item.title || "Ohne Titel"}“ auswählen`, `Select “${item.title || "Untitled"}”`)}
-                    checked={selected.has(item.id)}
-                    disabled={!item.editable}
-                    onChange={() => toggle(item.id)}
-                  />
+                  <label className="hit-check">
+                    <input
+                      type="checkbox"
+                      aria-label={t(`„${item.title || "Ohne Titel"}“ auswählen`, `Select “${item.title || "Untitled"}”`)}
+                      checked={selected.has(item.id)}
+                      disabled={!item.editable}
+                      onChange={() => toggle(item.id)}
+                    />
+                  </label>
                 )}
                 <div className="content-manager-main display-grid flex-[1_1_auto] justify-items-start gap-fixed-2 min-w-[0]">
                   <button type="button" className="content-manager-title inline-flex items-center justify-start [justify-self:start] gap-fixed-8 min-w-[0] max-w-full p-[0] text-left" onClick={() => onOpen(item.id)}>

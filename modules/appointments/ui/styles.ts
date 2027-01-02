@@ -42,12 +42,12 @@ export const PROBLEM = cn("m-0 text-md text-danger");
 
 // ---- The settings
 // As wide as a setting's row: a card on phones, without edges in the dialog.
-export const SETTING_BLOCK = cn("px-5.5 py-3 [.settings-dialog-body_&]:px-0");
-export const ROWS = cn("m-0 list-none px-5.5 py-1 [.settings-dialog-body_&]:px-0");
+export const SETTING_BLOCK = cn("px-(--card-inset) py-3 [.settings-dialog-body_&]:px-0");
+export const ROWS = cn("m-0 list-none px-(--card-inset) py-1 [.settings-dialog-body_&]:px-0");
 export const ROW = cn("group/row flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-3 first:border-t-0");
 export const ROW_TEXT = cn("display-grid min-w-0 flex-[1_1_12rem] gap-1 text-md wrap-anywhere");
 export const ROW_NOTE = cn("text-sm text-muted-foreground");
-export const ROW_WARNING = cn("text-sm text-warn");
+export const ROW_WARNING = cn("text-sm text-instance-warn-text dark:text-push-problem-dark");
 // Shown with the row under the mouse or the focus in it; always on touch.
 export const ROW_ACTIONS = cn("flex flex-wrap items-center gap-1 mouse-only:opacity-0 mouse-only:group-focus-within/row:opacity-100 mouse-only:group-hover/row:opacity-100");
 export const ROW_BUTTON = cn("hover-none:min-h-11");

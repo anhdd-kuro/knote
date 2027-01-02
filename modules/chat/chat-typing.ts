@@ -3,7 +3,7 @@
 //
 // The workspace's live channel only goes from the server to the tab, so the
 // writing tab says it with a command: chat.typing {channelId, threadId?, on}
-// – at most every TYPING_EVERY_MS while the person types, and once with
+// – at most every three seconds while the person types, and once with
 // on:false when they send, clear the field or leave it
 // (modules/chat/chat-typing-client.ts). The server keeps it in memory only (never in
 // the database), for TYPING_TTL_MS after the last word, and passes it on over

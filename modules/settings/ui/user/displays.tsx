@@ -21,10 +21,8 @@ export default function OwnDisplays() {
   const t = useT();
   const { boot } = useUserSettings();
   const [asked, setAsked] = useState(() => !!linkedCode());
-  // A display's code opened while the settings are.
-  useWindowListener("hashchange", () => {
-    if (linkedCode()) setAsked(true);
-  });
+  // A code scanned while the page is open.
+  useWindowListener("hashchange", () => { if (linkedCode()) setAsked(true); });
   if (boot.instance?.ownDisplays) return <Displays />;
   if (!asked) return null;
   return (
@@ -80,7 +78,7 @@ function Displays() {
       >
         {!view ? (
           <p className="setting-note" role="status">
-            {error || t("Lädt …", "Loading …")}
+            {error || t("Wird geladen …", "Loading …")}
           </p>
         ) : (
           <>

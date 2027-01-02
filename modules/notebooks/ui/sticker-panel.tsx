@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 import { Calendar, Clock, PencilSimple, Trash } from "@phosphor-icons/react";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import type { InkEditor } from "./ink/use-ink-editor";
 import { copyItems } from "@/modules/notebooks/ink/geometry";
@@ -125,28 +126,23 @@ function StickerPanelBody({
   };
   return (
     <Modal open={open} onClose={onClose} title={t("Sticker", "Stickers")} className="notebook-sticker-dialog" sheet>
-      <div className="notebook-sticker-tabs flex gap-fixed-4 p-fixed-3 rounded-[theme(--spacing-fixed-10)] [background:var(--hover)]" role="tablist" aria-label={t("Sticker", "Stickers")}>
-        <button type="button" role="tab" aria-selected={tab === "builtin"} className={tab === "builtin" ? "active" : ""} onClick={() => setTab("builtin")}>
+      <div className="notebook-sticker-tabs flex gap-fixed-4 p-fixed-3 rounded-[theme(--spacing-fixed-10)] [background:var(--hover)]" role="tablist" aria-label={t("Sticker", "Stickers")} onKeyDown={choiceKeys}>
+        <button type="button" role="tab" aria-selected={tab === "builtin"} tabIndex={tab === "builtin" ? 0 : -1} className={tab === "builtin" ? "active" : ""} onClick={() => setTab("builtin")}>
           {t("K-Note", "K-Note")}
         </button>
-        <button type="button" role="tab" aria-selected={tab === "own"} className={tab === "own" ? "active" : ""} onClick={() => setTab("own")}>
+        <button type="button" role="tab" aria-selected={tab === "own"} tabIndex={tab === "own" ? 0 : -1} className={tab === "own" ? "active" : ""} onClick={() => setTab("own")}>
           {t("Meine Sticker", "My stickers")}
         </button>
       </div>
       {tab === "builtin" ? (
         <>
-          <ul className="notebook-library-grid is-stickers mt-fixed-10 mb-0 display-grid gap-fixed-10 p-0">
-            {STICKERS.map((sticker) => {
-              const label = name(sticker.id);
-              return (
-                <li key={sticker.id} className="display-grid grid-cols-1" aria-label={label}>
-                  <button type="button" className="notebook-library-tile display-grid justify-items-center content-center gap-fixed-6 min-h-fixed-72 p-fixed-8 [line-height:1.2]" title={label} aria-label={label} onClick={() => builtin(sticker.id)}>
-                    <img src={`/stickers/${sticker.id}.svg`} alt="" width={56} height={56} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="notebook-library-grid is-stickers" role="group" aria-label={t("Sticker", "Stickers")}>
+            {STICKERS.map((sticker) => (
+              <button key={sticker.id} type="button" className="notebook-library-tile display-grid justify-items-center content-center gap-fixed-6 min-h-fixed-72 p-fixed-8 [line-height:1.2]" title={name(sticker.id)} aria-label={name(sticker.id)} onClick={() => builtin(sticker.id)}>
+                <img src={`/stickers/${sticker.id}.svg`} alt="" width={56} height={56} />
+              </button>
+            ))}
+          </div>
           <div className="notebook-sticker-stamps flex flex-wrap gap-fixed-8 mt-fixed-14">
             <button type="button" className="button" onClick={() => stamp("date")}>
               <Calendar size={16} /> {t("Datumsstempel", "Date stamp")}
@@ -177,6 +173,7 @@ function StickerPanelBody({
                   ) : (
                     <span
                       className="notebook-library-ink block w-fixed-56 h-fixed-56"
+                      aria-hidden
                       dangerouslySetInnerHTML={{ __html: inkSvg(sticker.items || [], { width: Math.max(1, sticker.width), height: Math.max(1, sticker.height) }) }}
                     />
                   )}

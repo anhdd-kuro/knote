@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runInThisContext } from "node:vm";
+import { runInNewContext, runInThisContext } from "node:vm";
 import { Document, Window } from "happy-dom";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
@@ -342,9 +342,8 @@ test("the packages get a manifest per browser", async () => {
 test("the popup reopens the setup for a refused token in every language", async (t) => {
   const { GET } = await import("../app/api/clipper/[action]/handler");
   const readOnly = (await createApiToken(anna, { name: "Popup lesen", scope: "read" })).token;
-  const body = readFileSync("extensions/browser/popup.html", "utf8")
-    .match(/<body>([\s\S]*)<\/body>/)![1]
-    .replace(/<script[^>]*><\/script>/g, "");
+  // Its scripts do not run from innerHTML; they are run below.
+  const body = readFileSync("extensions/browser/popup.html", "utf8");
   const origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
   async function popup(token: string, locale: string) {
     const window = new Window({ url: `${origin}/popup.html` });
@@ -381,4 +380,58 @@ test("the popup reopens the setup for a refused token in every language", async 
     assert.ok(revoked.setup, `${locale}: an invalid token reopens the setup`);
     assert.ok((await popup(readOnly, locale)).setup, `${locale}: a read-only token reopens the setup`);
   }
+});
+
+// #2025: the message in the page can be reached and used with the keyboard –
+// longer with a link, not away under the focus, gone with Escape.
+test("the message in the page waits for the keyboard", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const window = new Window();
+  const document = window.document;
+  let shadow!: ReturnType<typeof document.body.attachShadow>;
+  const attach = window.HTMLElement.prototype.attachShadow;
+  window.HTMLElement.prototype.attachShadow = function (options) {
+    return (shadow = attach.call(this, options));
+  };
+  // Inject only the serialized function, just as the browser does.
+  const source = z.string().parse(runInNewContext(readFileSync("extensions/browser/api.js", "utf8") + "\nFlowplanApi.pageToast.toString()"));
+  const show = z.function({ input: [z.string(), z.string(), z.string(), z.string(), z.string()] }).parse(
+    runInNewContext("(" + source + ")", { document, CSSStyleSheet: window.CSSStyleSheet, setTimeout, clearTimeout }),
+  );
+  const shown = () => document.querySelectorAll("flowplan-clipper-toast").length;
+  show("Gespeichert", "ok", "In Flowplan öffnen", "https://flowplan.example.test/", "Schließen");
+  const box = shadow.querySelector(".toast")!;
+  t.mock.timers.tick(6000);
+  assert.equal(shown(), 1, "a link needs more than the usual 4.5 s");
+  box.dispatchEvent(new window.Event("focusin"));
+  t.mock.timers.tick(60_000);
+  assert.equal(shown(), 1, "it stays while the focus is in it");
+  // The pointer leaving does not take it from under the focus.
+  box.dispatchEvent(new window.Event("mouseenter"));
+  box.dispatchEvent(new window.Event("mouseleave"));
+  t.mock.timers.tick(60_000);
+  assert.equal(shown(), 1);
+  box.dispatchEvent(new window.Event("focusout"));
+  t.mock.timers.tick(10_000);
+  assert.equal(shown(), 0);
+  show("Gespeichert", "ok", "In Flowplan öffnen", "https://flowplan.example.test/", "Schließen");
+  shadow.querySelector(".toast")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.equal(shown(), 0);
+});
+
+// #2027: the first connect. Typed without https:// the browser's own check
+// refused it, and what is no address came as "Invalid URL".
+test("the instance's address: without https://, and a sentence for what is none", async () => {
+  const window = new Window({ url: "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html" });
+  const context = { URL, chrome: { i18n: { getMessage: (key: string) => key } } };
+  runInNewContext(readFileSync("extensions/browser/api.js", "utf8"), context);
+  const { normalizeInstance } = z.object({ FlowplanApi: z.object({ normalizeInstance: z.function({ input: [z.string()], output: z.string() }) }) }).parse(context).FlowplanApi;
+  assert.equal(normalizeInstance(" flowplan.example.org "), "https://flowplan.example.org");
+  assert.equal(normalizeInstance("https://flowplan.example.org/#page=1"), "https://flowplan.example.org");
+  assert.equal(normalizeInstance("http://localhost:3000"), "http://localhost:3000");
+  assert.throws(() => normalizeInstance("http://flowplan.example.org"), /errorHttps/);
+  for (const none of ["", "meine instanz", "https://"]) assert.throws(() => normalizeInstance(none), /errorAddress/);
+  window.document.body.innerHTML = readFileSync("extensions/browser/popup.html", "utf8");
+  assert.equal(window.document.getElementById("instance")!.getAttribute("type"), "text");
+  await window.happyDOM.close();
 });

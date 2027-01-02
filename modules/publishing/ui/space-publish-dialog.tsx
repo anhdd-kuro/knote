@@ -4,13 +4,15 @@
 // new ones joining by themselves – with a start page, and the options of a
 // page's publication (side bar, copying, arrow after links, look, password,
 // end date, custom domain). Loaded on demand (modules/app-shell/ui/workspace-app.tsx).
-import { useCallback, useId, useState } from "react";
-import { ArrowSquareOut, Globe } from "@phosphor-icons/react";
+import { useCallback, useId, useRef, useState } from "react";
+import { ArrowSquareOut, Globe, CaretRight } from "@phosphor-icons/react";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { Select } from "@/modules/ui/ui/select";
+import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { Hint } from "@/modules/workspaces/ui/share-hint";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { PublicationLook } from "./share-dialog";
@@ -56,6 +58,7 @@ export default function SpacePublishDialog({
   const t = useT();
   const id = useId();
   const [state, setState] = useState<SpacePublicationState | null>(initial ?? null);
+  const [failed, setFailed] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [protection, setProtection] = useState<"password" | "expiry" | null>(null);
   const [start, setStart] = useState(initial?.startPageId || initial?.pages[0]?.id || "");
@@ -63,14 +66,24 @@ export default function SpacePublishDialog({
   const mayShare = !sharing || sharing.allowed;
   const fetchState = useCallback(() => api<SpacePublicationState>("/api/command", { action: "space.publication", spaceId }), [spaceId]);
   const applyState = (next: SpacePublicationState) => {
+    there.current = true;
     setState(next);
     setStart((s) => next.startPageId || s || next.pages[0]?.id || "");
   };
+  const run = useRef(0),
+    there = useRef(!!initial);
   const load = async () => {
+    const mine = ++run.current;
+    setFailed(null);
     try {
-      applyState(await fetchState());
+      const next = await fetchState();
+      if (mine !== run.current) return;
+      applyState(next);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (mine !== run.current) return;
+      // Already open: what is shown stays. Otherwise the dialog itself says it.
+      if (there.current) onError(e instanceof Error ? e.message : String(e));
+      else setFailed(e);
     }
   };
   // Asked once on opening; the gallery passes the state instead.
@@ -79,7 +92,7 @@ export default function SpacePublishDialog({
     onSuccess: (next) => {
       if (next) applyState(next);
     },
-    onError: (e) => onError(e.message),
+    onError: setFailed,
   });
   const publish = async (patch: { enabled: boolean; startPageId?: string; allowCopy?: boolean; externalLinkIcon?: boolean; sidebar?: boolean; appearance?: PublicAppearanceChange }) => {
     setBusy(true);
@@ -120,6 +133,11 @@ export default function SpacePublishDialog({
   );
   return (
     <Modal open onClose={onClose} title={t("Bereich im Web veröffentlichen", "Publish space on the web")} subtitle={state?.name} className="share-dialog space-publish-dialog">
+      {!state && (
+        <LoadState size="sm" error={failed} onRetry={load}>
+          <ListSkeleton rows={3} />
+        </LoadState>
+      )}
       {state && (
         <div className="sh-root flex flex-col [font-size:var(--text-md-plus)]" data-published={published || undefined}>
           <div className="sh-publish flex items-center gap-fixed-12 p-[theme(--spacing-fixed-12)_theme(--spacing-fixed-14)]">
@@ -250,10 +268,12 @@ export default function SpacePublishDialog({
                           className="sh-value inline-flex items-center gap-fixed-4 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)] text-end wrap-anywhere"
                           aria-expanded={protection === key}
                           aria-controls={`${id}-${key}-panel`}
-                          aria-describedby={`${id}-${key}`}
+                          id={`${id}-${key}-value`}
+                          aria-labelledby={`${id}-${key} ${id}-${key}-value`}
                           onClick={() => setProtection(protection === key ? null : key)}
                         >
                           {value}
+                          <CaretRight className="sh-caret" aria-hidden />
                         </button>
                       ) : (
                         <span className="sh-value inline-flex items-center gap-fixed-4 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)] text-end wrap-anywhere">{value}</span>

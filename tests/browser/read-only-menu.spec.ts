@@ -35,15 +35,51 @@ test("a read-only page greys out what does not work until it is switched off", a
   await expect(page.getByRole("menuitem", { name: /^Archivieren/ })).toBeDisabled();
   if (phoneTopBar(page)) await page.getByRole("menuitem", { name: "Zurück", exact: true }).click();
   else await searchPageMenu(page, "");
-  await page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt", checked: true }).click();
+  // The menu stays open (#2101): the switch shows what it is now, and turns
+  // again without opening anything.
+  const lock = page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt" });
+  await expect(lock).toHaveAttribute("aria-checked", "true");
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator(".locked-notice")).toHaveCount(0);
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-checked", "true");
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-checked", "false");
   await expect(page.locator(".locked-notice")).toHaveCount(0);
   await expect(page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt", checked: false })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
   await open();
-  await expect(page.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeEnabled();
+  await expect(page.getByRole("menuitem", { name: "Verschieben …", exact: true })).toBeEnabled();
   await page.getByRole("menuitem", { name: "In den Papierkorb", exact: true }).click();
   await expect.poll(async () => (await page.request.get(`/api/pages/${id}`)).status()).toBe(404);
+});
+
+// The same in the page tree's menu, which opens at a point with the page as it
+// was then (#2101).
+test("a switch in the page tree's menu shows the new state and keeps the menu open", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The tree's menu by right click.");
+  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  await page.request.post("/api/auth/demo", { headers: { origin } });
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const command = async (data: JsonMembers) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return await response.json();
+  };
+  await command({ action: "profile.onboarded" });
+  const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Schalter ${Date.now()}`, kind: "document" });
+  await page.goto(`/#page=${id}`);
+  await page.locator(`aside.sidebar [data-tree-id="${id}"]`).click({ button: "right" });
+  await menuLevel(page);
+  const lock = page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt" });
+  for (const on of ["true", "false"]) {
+    await lock.click();
+    await expect(lock).toHaveAttribute("aria-checked", on);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
 // Whoever only reads a page is offered nothing that changes it, in the page's
@@ -62,7 +98,7 @@ test("a page one may only read offers no action that would be refused", async ({
   await command({ action: "grant.set", resourceId: id, userId: boot.user.id, role: "viewer" });
   await page.goto(`/#page=${id}`);
   await expect(page.getByRole("button", { name: "Seitenaktionen", exact: true })).toBeVisible({ timeout: 30_000 });
-  const changes = /^(Umbenennen|Verschieben|Duplizieren|Icon ändern|Unterseite hinzufügen|Archivieren|In den Papierkorb)/;
+  const changes = /^(Umbenennen|Verschieben|Duplizieren|Seitensymbol ändern|Icon ändern|Unterseite hinzufügen|Archivieren|In den Papierkorb)/;
   const nothingChanges = async () => {
     const link = page.getByRole("menuitem", { name: "Link kopieren", exact: true });
     const more = page.getByRole("menuitem", { name: /^Mehr( …)?$/ });

@@ -12,7 +12,7 @@ export { database, closeDatabase };
 export { databaseEpoch, openingState, poolSize, poolStats, type OpeningState } from "./connection";
 import type { Db, Param, Row } from "./types";
 
-export type { Db, Param, Row, RunResult, TxOptions, Backend } from "./types";
+export type { Db, Param } from "./types";
 export type { Dialect } from "./dialect";
 export { foreignKeyViolation, uniqueViolation } from "./dialect";
 export { transientFailure } from "./postgres";

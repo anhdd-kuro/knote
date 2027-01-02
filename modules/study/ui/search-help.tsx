@@ -24,7 +24,7 @@ export function StudySearchHelp() {
   ];
   return (
     <details className="mx-0 mt-1.5 mb-0 text-md">
-      <summary className="cursor-pointer text-secondary-text">{t("Suche nach Lernstand", "Search by learning state")}</summary>
+      <summary className="fold-summary cursor-pointer text-secondary-text">{t("Suche nach Lernstand", "Search by learning state")}</summary>
       <p className="muted mx-0 my-1.5">
         {t(
           "Wörter suchen in Vorder- und Rückseite. Mehrere Angaben gelten zusammen; Anführungszeichen halten Wörter zusammen.",

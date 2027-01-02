@@ -42,7 +42,6 @@ export type DeviceAiBridge = {
   cancel(id: string): void;
 };
 
-export { DEVICE_AI_FEATURES } from "@/modules/shared/features";
 const CODES: DeviceAiCode[] = ["unavailable", "context-too-long", "guardrail", "cancelled", "busy", "error"];
 const REASONS: DeviceUnavailableReason[] = ["unsupported-os", "device-not-eligible", "apple-intelligence-off", "model-not-ready", "unsupported-language", "error"];
 
@@ -59,23 +58,23 @@ export const DEVICE_ERROR_TEXT = {
 // Gerät: …").
 // i18n-table: 1 – [German, English] pairs
 export const DEVICE_REASON_TEXT = {
-  available: ["verfügbar", "available"],
-  checking: ["wird geprüft …", "checking …"],
-  "unsupported-os": ["nicht unterstützt – braucht iOS/iPadOS 26 oder macOS 26", "not supported – needs iOS/iPadOS 26 or macOS 26"],
-  "device-not-eligible": ["nicht unterstützt – dieses Gerät hat kein Apple Intelligence", "not supported – this device has no Apple Intelligence"],
-  "apple-intelligence-off": ["in den Einstellungen ausgeschaltet (Apple Intelligence & Siri)", "turned off in Settings (Apple Intelligence & Siri)"],
-  "model-not-ready": ["wird noch geladen – bitte später erneut versuchen", "still downloading – please try again later"],
-  "unsupported-language": ["spricht die Sprache der Oberfläche nicht", "does not speak the interface language"],
-  error: ["nicht verfügbar", "not available"],
-  "no-app": ["nur in den K-Note-Apps auf iPhone, iPad, Mac und Android", "only in the K-Note apps on iPhone, iPad, Mac and Android"],
+  available: ["Verfügbar", "Available"],
+  checking: ["Wird geprüft …", "Checking …"],
+  "unsupported-os": ["Nicht unterstützt – braucht iOS/iPadOS 26 oder macOS 26", "Not supported – needs iOS/iPadOS 26 or macOS 26"],
+  "device-not-eligible": ["Nicht unterstützt – dieses Gerät hat kein Apple Intelligence", "Not supported – this device has no Apple Intelligence"],
+  "apple-intelligence-off": ["In den Einstellungen ausgeschaltet (Apple Intelligence & Siri)", "Turned off in Settings (Apple Intelligence & Siri)"],
+  "model-not-ready": ["Wird noch geladen – bitte später erneut versuchen", "Still downloading – please try again later"],
+  "unsupported-language": ["Spricht die Sprache der Oberfläche nicht", "Does not speak the interface language"],
+  error: ["Nicht verfügbar", "Not available"],
+  "no-app": ["Nur in den K-Note-Apps auf iPhone, iPad, Mac und Android", "Only in the K-Note apps on iPhone, iPad, Mac and Android"],
 } satisfies Record<DeviceUnavailableReason | "available" | "checking" | "no-app", readonly [string, string]>;
 // The same line in the Android app (Gemini Nano in AICore), where it says
 // something else than on Apple's devices.
 // i18n-table: 1 – [German, English] pairs
 export const DEVICE_REASON_TEXT_ANDROID = {
   ...DEVICE_REASON_TEXT,
-  "unsupported-os": ["nicht unterstützt – braucht eine neuere Android-Version", "not supported – needs a newer Android version"],
-  "device-not-eligible": ["nicht unterstützt – dieses Gerät hat kein Gemini Nano (AICore)", "not supported – this device has no Gemini Nano (AICore)"],
+  "unsupported-os": ["Nicht unterstützt – braucht eine neuere Android-Version", "Not supported – needs a newer Android version"],
+  "device-not-eligible": ["Nicht unterstützt – dieses Gerät hat kein Gemini Nano (AICore)", "Not supported – this device has no Gemini Nano (AICore)"],
   "model-not-ready": ["Gemini Nano wird noch geladen – bitte später erneut versuchen", "Gemini Nano is still downloading – please try again later"],
 } satisfies Record<keyof typeof DEVICE_REASON_TEXT, readonly [string, string]>;
 

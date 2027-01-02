@@ -11,11 +11,11 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { z } from "zod";
 import { lazyImages } from "@/modules/documents/lazy-html";
-import { useFormattingToolbar } from "@/modules/documents/toolbar-pref-client";
 import { tr } from "@/modules/i18n/locale-tag";
 import { showsFormattingToolbar } from "@/modules/shared/toolbar-pref";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { TOUCH_PHONE_MEDIA } from "@/modules/ui/phone-media";
+import { useFormattingToolbar } from "@/modules/documents/toolbar-pref-client";
 
 export type DocumentPreviewInfo = { html: string; editable: boolean } | null;
 export const DocumentPreviewContext = createContext<DocumentPreviewInfo>(null);
@@ -28,7 +28,8 @@ export function previewable(html: string | null | undefined): html is string {
 // Where the text starts below the editor's frame (its toolbar, the bars
 // above the text), as the editor last measured it on this device for this
 // kind of window: the preview keeps that room, so the text does not move
-// when the editor arrives. Unknown: the placeholder toolbar's room.
+// when the editor arrives. Kept apart for an editor without its formatting
+// toolbar (modules/shared/toolbar-pref.ts). Unknown: the placeholder toolbar's room.
 const OFFSET_KEY = "flowplan:document-text-offset";
 // K-Note hides the formatting toolbar unless the person shows it: its room is kept apart.
 const offsetSlot = (editable: boolean, toolbar: boolean) => `${editable ? (toolbar ? "edit" : "edit-plain") : "read"}:${typeof window !== "undefined" && window.innerWidth >= 768 ? "wide" : "narrow"}`;
@@ -43,7 +44,7 @@ function readOffsets() {
 // Before the editor measured on this device: where its text starts in a
 // wide window while editing (the formatting toolbar, its margin and what
 // sits above the text; measured in the browser spec at 1280 px). Elsewhere
-// (phones, reading) the placeholder toolbar's room is used.
+// (phones, reading, no toolbar) what the placeholder draws is the room.
 const DEFAULT_OFFSETS = new Map([["edit:wide", 90], ["edit-plain:wide", 0], ["edit-plain:narrow", 0]]);
 export function textOffset(editable: boolean, toolbar: boolean): number | null {
   const slot = offsetSlot(editable, toolbar);
@@ -78,6 +79,7 @@ export function DocumentPreviewText({ html }: { html: string }) {
 
 // The editor's frame with the text, while its code loads.
 export function DocumentPreview({ html, editable }: { html: string; editable: boolean }) {
+  // A touch phone never draws the placeholder's toolbar (app/mobile-ux.css).
   const toolbar = showsFormattingToolbar(useFormattingToolbar(), useMedia(TOUCH_PHONE_MEDIA));
   const offset = textOffset(editable, toolbar);
   return (
@@ -93,7 +95,8 @@ export function DocumentPreview({ html, editable }: { html: string; editable: bo
             )}
           </div>
         ) : (
-          editable && toolbar && (
+          editable &&
+          toolbar && toolbar && (
             <div className="sk-toolbar" aria-hidden="true">
               <span className="sk" />
             </div>

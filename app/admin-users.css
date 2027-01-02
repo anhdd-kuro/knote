@@ -117,11 +117,13 @@
 }
 .ux-table :is(th, td).check {
   width: 40px;
-  padding-inline: 18px 4px;
+  padding-inline: var(--card-inset) 4px;
 }
 .ux-table input[type="checkbox"] {
   width: 16px;
   height: 16px;
+  /* On phones in the middle of its 44 px, so at the card's content edge. */
+  margin: 0;
   vertical-align: middle;
 }
 /* Checkbox and person stay while the table scrolls sideways. */
@@ -292,9 +294,6 @@
 .ux-table td.end {
   text-align: end;
 }
-.ux-num {
-  padding-inline-end: 20px !important;
-}
 .ux-card-icon,
 .ux-card-label {
   display: none;
@@ -353,7 +352,7 @@
 /* ===== Pages ===== */
 .ux-pager {
   justify-content: space-between;
-  padding: 10px 18px;
+  padding: 10px var(--card-inset);
 }
 .ux-pages .icon-button {
   width: 28px;
@@ -515,7 +514,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 0 !important;
+    padding: 0;
     font-size: var(--text-md);
   }
   .ux-card-icon {
@@ -540,7 +539,7 @@
   }
   .ux-pager {
     justify-content: center;
-    padding: 12px 16px;
+    padding: 12px var(--card-inset);
   }
   .ux-pager-count {
     flex: 1 1 100%;
@@ -861,15 +860,10 @@
 }
 /* Filter "E-Mail unbestätigt" (#436): what it means and "mark all filtered". */
 .admin-unconfirmed-bar {
-  padding: 10px 22px;
+  padding: 10px var(--card-inset);
 }
 .admin-unconfirmed-bar > span {
   flex: 1 1 320px;
-}
-@media (max-width: 720px) {
-  .admin-unconfirmed-bar {
-    padding-inline: 16px;
-  }
 }
 /* "Löschung am …" with "Abbrechen", in the table and the panel. */
 /* In the table: the pill with a small undo button at its end (cancels the

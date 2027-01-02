@@ -27,7 +27,7 @@ Wie du Widgets hinzufügst, verschiebst und einstellst, steht unter [Startseite 
 | **Datenbankansicht** | Eine Ansicht als kompakte Liste, Tabelle oder Board. |
 | **Gewohnheiten** | Die Gewohnheiten von heute zum Abhaken. |
 | **Zähler** | Anzahl, Summe oder Durchschnitt einer Ansicht mit Verlauf. |
-| **Fällige Karten** | Was du heute in deinen [Lernkarten](/flashcards)-Stapeln wiederholen kannst, mit Serie und Start. |
+| **Karten für heute** | Was du heute in deinen [Lernkarten](/flashcards)-Stapeln wiederholen kannst, mit Serie und Start. |
 | **Was hast du heute vor?** | Schnellstarts für eine neue Seite, eine Notiz oder ein Projekt. |
 | **Journal heute** | Der heutige Eintrag mit Serie – und schnell ein paar Zeilen dazuschreiben. |
 | **Angeheftete Seite** | Eine Seite mit Vorschau und Unterseiten. |
@@ -40,6 +40,14 @@ Wie du Widgets hinzufügst, verschiebst und einstellst, steht unter [Startseite 
 **Schreibgeschützte und geschützte Seiten** tragen hinter dem Titel dasselbe Zeichen wie im Seitenbaum: ein Schloss für **Schreibgeschützt**, einen Schlüssel für **Mit Passwort geschützt**. Das gilt für alle Widgets, die Seiten nennen, etwa **Zuletzt bearbeitet**, **Favoriten** und **In deinem Arbeitsbereich**. {since=0.17.1}
 
 In der Auswahl stehen sie in vier Gruppen: **Überblick**, **Planen**, **Schreiben & erfassen** und **Werkzeuge**. Flowlets des Arbeitsbereichs kommen als fünfte dazu, **Flowlets**. {since=0.16.0}
+
+## Eigenschaft unter dem Namen {since=0.18.0}
+
+**In deinem Arbeitsbereich** zeigt auf Wunsch unter jedem Seitennamen eine zweite Zeile, zum Beispiel eine Beschreibung. Im Zahnrad wählst du unter **Eigenschaft unter dem Namen** eine [Eigenschaft](/properties-and-formulas) der Seiten; ohne Wahl (**Keine**) bleibt es beim Namen. Seiten ohne Wert zeigen nur den Namen, lange Texte enden nach zwei Zeilen. Zur Wahl stehen die Eigenschaften des ganzen Arbeitsbereichs und, wenn oben ein einzelner **Bereich** gewählt ist, auch dessen eigene. Wie auf den [Karten eines Bereichs](/subspaces) siehst du nur Werte von Seiten, die du lesen darfst.
+
+## Schnell erfassen mit Text {since=0.18.0}
+
+Im Widget **Schnell erfassen** erscheint unter dem Titel ein Textfeld, sobald du einen Titel schreibst. Was du dort schreibst, wird der Inhalt des neuen Eintrags. <kbd>Enter</kbd> im Titel erfasst, im Textfeld beginnt es eine neue Zeile; <kbd>⌘</kbd> <kbd>Enter</kbd> oder <kbd>Strg</kbd> <kbd>Enter</kbd> erfasst aus beiden Feldern. Danach sind beide leer und du kannst den nächsten Titel schreiben.
 
 ## Flowlets {since=0.16.0}
 
@@ -81,7 +89,7 @@ Ohne laufende Fokuszeit zeigt das Widget Knöpfe mit Minuten: deine eingestellte
 
 Während sie läuft, steht dort **Fokus** mit der Restzeit (Minuten und Sekunden). Ist sie um, beginnt von selbst eine **Pause** von 5 Minuten mit eigener Restzeit; danach zeigt das Widget wieder die Start-Knöpfe. **Beenden** bricht die Fokuszeit oder die Pause sofort ab.
 
-Am Ende gibt es im Browser keinen Ton und keine Mitteilung – das Widget wechselt nur in die Pause. Startest du sie in der App für iPhone oder Android, zeigt die App die Restzeit als Live-Aktivität bzw. laufende Mitteilung und folgt dem Wechsel in die Pause ([Live-Aktivitäten](/mobile-widgets#live-aktivitaeten-und-laufende-mitteilungen)).
+Am Ende gibt es im Browser keinen Ton und keine Benachrichtigung – das Widget wechselt nur in die Pause. Startest du sie in der App für iPhone oder Android, zeigt die App die Restzeit als Live-Aktivität bzw. laufende Mitteilung und folgt dem Wechsel in die Pause ([Live-Aktivitäten](/mobile-widgets#live-aktivitaeten-und-laufende-mitteilungen)).
 
 Es gibt eine Fokuszeit pro Person: Startest du sie auf der Startseite, siehst du sie auch auf deinen anderen Geräten und in den Widgets der Apps – und kannst sie dort beenden.
 

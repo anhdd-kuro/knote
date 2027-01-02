@@ -5,6 +5,7 @@
 import { useState } from "react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { Plus, X } from "@phosphor-icons/react";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ColorSwatch } from "@/modules/ui/ui/color-swatch";
 import { Select } from "@/modules/ui/ui/select";
@@ -61,10 +62,10 @@ export function TileLookFields({ look, onChange }: { look: LookDraft; onChange: 
         </div>
         <div className="display-grid gap-2">
           <span>{t("Farbe", "Colour")}</span>
-          <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("Farbe", "Colour")}>
-            {COLOR_CHOICES.map((color) => {
+          <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={choiceKeys}>
+            {COLOR_CHOICES.map((color, i, all) => {
               const name = color ? colorLabel(color, t) : t("Ohne Farbe", "No colour");
-              return <ColorSwatch key={color ?? "none"} color={color} name={name} checked={look.color === color} onChoose={() => onChange({ ...look, color })} />;
+              return <ColorSwatch key={color ?? "none"} color={color} name={name} checked={look.color === color} tabIndex={tabStop(i, all.indexOf(look.color))} onChoose={() => onChange({ ...look, color })} />;
             })}
           </div>
         </div>

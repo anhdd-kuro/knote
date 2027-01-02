@@ -10,6 +10,7 @@
 // dialog. A click or tap chooses (onChange). The list scrolls inside the
 // dialog (app/move-target-picker.css).
 import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { PageIcon } from "@/modules/ui/ui/ui";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { CalendarCheck, Check, ClockCounterClockwise, FileText, Folder, FolderSimple, MagnifyingGlass, Rows, Table } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -71,9 +72,11 @@ export function MoveTargetPicker({
     ? found.results.map((option) => ({ option, section: "results" }))
     : [...recent.map((option) => ({ option, section: "recent" as const })), ...options.map((option) => ({ option, section: "tree" as const }))];
   // Typing highlights the best match; the empty field nothing.
-  const active = highlight
+  const kept = highlight
     ? rows.findIndex(({ option, section }) => section === highlight.section && option.value === highlight.option.value && !option.disabled)
-    : found.results.findIndex((option) => !option.disabled);
+    : -1;
+  const active = kept < 0 && searching ? rows.findIndex((row) => !row.option.disabled) : kept;
+  const activeValue = rows[active]?.option.value;
   const changeQuery = (text: string) => {
     setHighlight(undefined);
     setQuery(text);
@@ -91,12 +94,20 @@ export function MoveTargetPicker({
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   };
   useLayoutSync(() => {
-    if (active >= 0) reveal(document.getElementById(`${id}-o${active}`), false);
-  }, [active, id]);
-  // On opening, the chosen destination in view (in the tree).
+    if (activeValue !== undefined && active >= 0) reveal(document.getElementById(`${id}-o${active}`), false);
+  }, [active, id, activeValue]);
+  const shown = useRef("");
   useLayoutSync(() => {
-    if (options.length) reveal(list.current?.querySelector<HTMLElement>('[data-section="tree"][aria-selected="true"]'), true);
-  }, [options]);
+    if (!options.length || !value || value === shown.current) return;
+    const option = list.current?.querySelector<HTMLElement>('[data-section="tree"][aria-selected="true"]');
+    if (!option) return;
+    shown.current = value;
+    reveal(option, true);
+  }, [options, value]);
+  const choose = (target: string) => {
+    shown.current = target;
+    onChange(target);
+  };
   const move = (from: number, step: number) => {
     for (let i = from + step; i >= 0 && i < rows.length; i += step) if (!rows[i].option.disabled) return i;
     return from;
@@ -114,7 +125,7 @@ export function MoveTargetPicker({
       e.preventDefault();
       const row = rows[active];
       if (!row || row.option.disabled) return;
-      onChange(row.option.value);
+      choose(row.option.value);
       onConfirm?.(row.option.value);
     } else if (e.key === "Escape" && query) {
       // The dialog stays open (searchHoldsEscape); the next Escape closes it.
@@ -154,10 +165,10 @@ export function MoveTargetPicker({
         onClick={() => {
           if (disabled || o.disabled) return;
           setHighlight(row);
-          onChange(o.value);
+          choose(o.value);
         }}
       >
-        <Icon className="move-target-icon" size={16} aria-hidden="true" />
+        {o.icon ? <PageIcon name={o.icon} size={16} emojiSize={14} className="move-target-icon" /> : <Icon className="move-target-icon" size={16} aria-hidden="true" />}
         <span className="move-target-text display-grid flex-1 min-w-[0]">
           <span className="move-target-label">
             {marked(o.label)}
@@ -193,7 +204,7 @@ export function MoveTargetPicker({
           onKeyDown={onKeyDown}
         />
       </div>
-      <div className="move-target-list relative display-grid [align-content:start] gap-fixed-1 overflow-y-auto overscroll-contain p-fixed-4 [background:var(--surface)]" role="listbox" id={`${id}-list`} aria-label={t("Ziele", "Destinations")} ref={list}>
+      <div className="move-target-list relative display-grid auto-rows-max [align-content:start] gap-fixed-1 overflow-y-auto overscroll-contain p-fixed-4 [background:var(--surface)]" role="listbox" id={`${id}-list`} aria-label={t("Ziele", "Destinations")} ref={list}>
         {searching ? (
           <>
             {rows.map(option)}
@@ -211,7 +222,7 @@ export function MoveTargetPicker({
         ) : (
           <>
             {recent.length > 0 && (
-              <div role="group" aria-labelledby={`${id}-recent`} className="move-target-group display-grid gap-fixed-1">
+              <div role="group" aria-labelledby={`${id}-recent`} className="move-target-group display-grid auto-rows-max gap-fixed-1">
                 <div className="move-target-heading flex items-center gap-fixed-6 p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-8)_theme(--spacing-fixed-2)] [font-size:var(--text-sm)] [font-weight:600] text-muted-foreground" id={`${id}-recent`} role="presentation">
                   <ClockCounterClockwise size={14} aria-hidden="true" />
                   {t("Zuletzt benutzt", "Recently used")}
@@ -221,7 +232,7 @@ export function MoveTargetPicker({
             )}
             <div
               role="group"
-              className="move-target-group display-grid gap-fixed-1"
+              className="move-target-group display-grid auto-rows-max gap-fixed-1"
               {...(recent.length > 0 ? { "aria-labelledby": `${id}-all` } : { "aria-label": t("Alle Ziele", "All destinations") })}
             >
               {recent.length > 0 && (

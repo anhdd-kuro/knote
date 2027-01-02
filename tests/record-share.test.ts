@@ -13,6 +13,7 @@ import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 import { tokenResult } from "./helpers/token-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-record-share-"));
+const { inRequestScope } = await import("./helpers/next-request");
 const { id, run, one, all } = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -277,8 +278,8 @@ test("password and end date hold for everything served through the record link",
   await run("UPDATE record_shares SET expires_at=? WHERE token=?", Date.now() - 1000, token);
   await fails(() => withShareCookie(value, () => sharedContent(token, f.db, f.record)), 410);
   // Metadata names no title behind a password.
-  const meta = await publicationMetadata(other);
-  assert.equal(meta.title, undefined);
+  const { value: meta } = await inRequestScope(new Request("https://flowplan.example.test/", { headers: { "accept-language": "de" } }), () => publicationMetadata(other));
+  assert.equal(meta.title, "Passwort erforderlich");
 });
 
 test("revoking, deleting, moving and making the record private end access", async () => {

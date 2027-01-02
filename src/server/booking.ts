@@ -1,6 +1,6 @@
 import { notFound } from "@tanstack/react-router"
 import { getRequest } from "@tanstack/react-start/server"
-import { requestLocale } from "@/modules/auth/i18n-server"
+import { requestLocale, serverT } from "@/modules/auth/i18n-server"
 import { legalLinks } from "@/modules/platform/legal-links"
 import { bookingOffer, bookingPage, linkOffer } from "@/modules/appointments/book"
 import { readEmbed } from "@/modules/appointments/embed"
@@ -34,4 +34,4 @@ export async function loadBookingLink(token: string) {
   return { offer, footer: await footer() }
 }
 
-export const loadBookingManage = async () => ({ footer: await footer() })
+export const loadBookingManage = async () => ({ title: (await serverT())("Dein Termin", "Your appointment"), footer: await footer() })

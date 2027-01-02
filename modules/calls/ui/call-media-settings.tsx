@@ -28,7 +28,7 @@ const EFFECT = cn(
 );
 const SAMPLE = cn("block aspect-video h-auto w-full rounded-[calc(var(--radius)-0.125rem)] object-cover");
 const backgroundName = (t: T, id: Background) =>
-  id === "dawn" ? t("Morgenrot", "Dawn") : id === "forest" ? t("Wald", "Forest") : id === "sea" ? t("Meer", "Sea") : id === "studio" ? t("Studio", "Studio") : id === "night" ? t("Nacht", "Night") : t("Eigenes Bild", "Own picture");
+  id === "dawn" ? t("Morgenrot", "Dawn") : id === "forest" ? t("Wald", "Forest") : id === "sea" ? t("Meer", "Sea") : id === "studio" ? t("Studio", "Studio") : id === "night" ? t("Nacht", "Night") : t("Eigenes Bild", "Your own picture");
 
 // The own picture as an address for its thumbnail (a blob: URL of this tab).
 function useOwnPicture(stored: boolean) {
@@ -74,7 +74,7 @@ export function CallBackgroundSettings({ view, session }: { view: SessionView; s
           </div>
           <div className="flex items-center gap-1.5">
             <label className={cn("button compact m-0 cursor-pointer flex-row focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-ring", !video && "cursor-default opacity-50")}>
-              <UploadSimple size={14} aria-hidden /> {view.ownBackground ? t("Anderes eigenes Bild …", "Another own picture …") : t("Eigenes Bild …", "Own picture …")}
+              <UploadSimple size={14} aria-hidden /> {view.ownBackground ? t("Anderes eigenes Bild …", "Another picture of your own …") : t("Eigenes Bild …", "Your own picture …")}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
@@ -88,7 +88,7 @@ export function CallBackgroundSettings({ view, session }: { view: SessionView; s
               />
             </label>
             {view.ownBackground && (
-              <button type="button" className="icon-button" title={t("Eigenes Bild entfernen", "Remove own picture")} aria-label={t("Eigenes Bild entfernen", "Remove own picture")} onClick={() => session.removeOwnBackground().catch(() => showError("unknown"))}>
+              <button type="button" className="icon-button" title={t("Eigenes Bild entfernen", "Remove your own picture")} aria-label={t("Eigenes Bild entfernen", "Remove your own picture")} onClick={() => session.removeOwnBackground().catch(() => showError("unknown"))}>
                 <Trash size={16} />
               </button>
             )}

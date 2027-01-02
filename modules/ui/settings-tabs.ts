@@ -79,6 +79,7 @@ export const SECTION_TABS = {
           "language",
           "ui-language",
           "clock",
+          "week-numbers",
           "color-theme",
           "whiteboard-canvas",
           "motion",
@@ -134,8 +135,6 @@ export const SECTION_TABS = {
     ],
   }),
 } as const;
-
-export type TabbedSection = keyof typeof SECTION_TABS;
 
 // The tab an anchor opens: a tab's own id, the tab holding that card or
 // row, else the first tab.

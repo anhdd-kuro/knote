@@ -100,9 +100,8 @@ function PageEdited({ updatedAt, words }: { updatedAt: string; words: (() => str
 }
 export function ShellTopBar({ shell }: { shell: ShellModel }) {
   "use no memo";
-  const { addPageFlow, atRender, addressNav, core, dialogs, docListPlace, env, frames, journalOpeners, offlineSetup, pageOpening, pageView, places, prefs, protectedPages, services, shortcutActions, shortcutState, sidePanels, spaceTree, treeBranchState, view } = shell;
+  const { addPageFlow, atRender, core, dialogs, docListPlace, env, frames, journalOpeners, offlineSetup, pageOpening, pageView, places, prefs, protectedPages, services, shortcutActions, shortcutState, sidePanels, spaceTree, treeBranchState, view } = shell;
   const { downloadFolder } = addPageFlow;
-  const { leaveDeleted } = addressNav;
   const { act, boot, busy, data, localOpen, missingPage, mutate, notify, notifyError, offlineQueue, online, pageId, readHtml, screen, signedOut, titleOf, unsent } = core;
   const { comments, share, setAiSummary, setComments, setCoverPicker, setHistory, setIconPicker, setMove, setPageExport, setPageQr, setShare, setSourcePage, setSpaceKeys, setSpaceManager, setTasksToDatabase, setTemplateName, setToRecord } = dialogs;
   const protectPage = pageProtector({ boot, mutate, notifyError, openProtection: (space) => setSpaceManager({ space, protection: true }), t: env.t });
@@ -598,13 +597,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 <PageMenu.Item
                   className="dropdown-item danger"
                   disabled={!!data.page.locked}
-                  onSelect={async () => {
-                    // Gone at once; a refusal opens the page again.
-                    const deleted = pageId;
-                    const pending = act({ action: "page.delete", pageId: deleted });
-                    leaveDeleted(deleted);
-                    if (!(await pending) && deleted) runWorkspaceAction(openPage(deleted));
-                  }}
+                  onSelect={() => shell.pageSelection.trashPage(data.page.id)}
                 >
                   <Trash />
                   {t("In den Papierkorb", "Move to trash")}

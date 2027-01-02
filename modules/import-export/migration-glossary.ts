@@ -185,5 +185,3 @@ export const MIGRATION_GLOSSARY = {
     { theirs: "Recycle bin", ours: T.trash, match: "same" },
   ],
 } satisfies Record<GlossaryTool, GlossaryEntry[]>;
-
-export const glossaryFor = (tool: GlossaryTool | null) => (tool ? MIGRATION_GLOSSARY[tool] : []);

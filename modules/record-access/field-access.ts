@@ -32,7 +32,7 @@ import type { Field, Identity, Page, Role } from "@/modules/shared/types";
 //
 // Public readers (publications, share links, forms, webhooks, calendar
 // subscriptions without a person) only ever see properties without a read
-// rule; share links with edit rights change only properties without a write
+// rule, and no buttons (#2087); share links with edit rights change only properties without a write
 // rule narrower than "editors".
 import type { AccessRule, FieldAccess } from "@/modules/shared/field-access-rules";
 export type { AccessRule, FieldAccess } from "@/modules/shared/field-access-rules";
@@ -155,7 +155,7 @@ export async function keepRequiredRules(user: Identity, page: Page, next: Field[
 // anyone may look (a display on the wall, modules/displays/render), whatever the
 // person behind it may read.
 export async function restrictedFieldIds(user: Identity, fields: Field[]): Promise<Set<string>> {
-  return needsCheck(fields) ? hiddenFieldIds(publicViewer, fields, await remoteResolver(user, fields, 0, publicViewer)) : new Set();
+  return needsCheck(fields) || fields.some((f) => f.type === "button") ? hiddenFieldIds(publicViewer, fields, await remoteResolver(user, fields, 0, publicViewer)) : new Set();
 }
 // Records without the cells a person may not read (cells stored as JSON
 // text or as an object).
@@ -196,7 +196,10 @@ export async function standingRights(userId: string | null | undefined, page: Pa
   const role = person ? await pageRole(person, page) : null;
   if (person && role) return { person, hidden: await hiddenFieldsFor(person, page, fields, role), locked: await unwritableFieldIds(person, page, fields) };
   const readable = readableFieldIds(publicViewer, fields);
-  return { person: null, hidden: publicHiddenFieldIds(fields), locked: new Set(fields.filter((f) => !canWriteField(publicViewer, f, readable)).map((f) => f.id)) };
+  const hidden = publicHiddenFieldIds(fields);
+  // A rule keeps its button: no value of it can be told.
+  for (const f of fields) if (f.type === "button" && !readRestricted(f)) hidden.delete(f.id);
+  return { person: null, hidden, locked: new Set(fields.filter((f) => !canWriteField(publicViewer, f, readable)).map((f) => f.id)) };
 }
 export const HIDDEN_FIELD_MESSAGE = "Eigenschaft kann nicht bearbeitet werden.";
 export function fieldWriteMessage(field: Pick<Field, "name">) {

@@ -8,6 +8,7 @@ import { displayTime, displayWeekdayDate } from "@/modules/shared/display-date";
 import { formatClockTime } from "@/modules/ui/clock";
 import { useRef, useState } from "react";
 import { BellRinging, Trash } from "@phosphor-icons/react";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { localeTag } from "@/modules/i18n/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -138,13 +139,13 @@ function ReminderForm({ target, onClose }: ReminderProps) {
       title={editing ? t("Erinnerung ändern", "Change reminder") : t("Erinnern …", "Remind me …")}
       subtitle={target.title || t("Ohne Titel", "Untitled")}
     >
-      <div className="flex flex-wrap gap-1.5 mb-3" role="radiogroup" aria-label={t("Wann?", "When?")}>
+      <div className="flex flex-wrap gap-1.5 mb-3" role="radiogroup" aria-label={t("Wann?", "When?")} onKeyDown={choiceKeys}>
         {quick.map(([key, label]) => (
-          <button key={key} type="button" disabled={busy} role="radio" aria-checked={choice === key} className={CHIP} onClick={() => setChoice(key)}>
+          <button key={key} type="button" disabled={busy} role="radio" aria-checked={choice === key} tabIndex={choice === key ? 0 : -1} className={CHIP} onClick={() => setChoice(key)}>
             {label}
           </button>
         ))}
-        <button type="button" disabled={busy} role="radio" aria-checked={choice === "custom"} className={CHIP} onClick={() => setChoice("custom")}>
+        <button type="button" disabled={busy} role="radio" aria-checked={choice === "custom"} tabIndex={choice === "custom" ? 0 : -1} className={CHIP} onClick={() => setChoice("custom")}>
           {t("Eigene Zeit …", "Custom …")}
         </button>
       </div>

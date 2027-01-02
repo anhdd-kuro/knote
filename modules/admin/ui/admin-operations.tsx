@@ -23,6 +23,15 @@ type AlertCommand =
   | { action: "alerts.save"; url: string; events: AlertEvent[]; newSecret?: boolean }
   | { action: "alerts.test" | "alerts.check" };
 
+// An address as the server keeps it ("https://a.test" → "https://a.test/").
+const kept = (address: string) => {
+  try {
+    return new URL(address.trim()).toString();
+  } catch {
+    return address.trim();
+  }
+};
+
 export function AlertsForm({
   alerts,
   busy,
@@ -41,8 +50,11 @@ export function AlertsForm({
   const save = useConfirm();
   const [url, setUrl] = useState(alerts.url);
   const [events, setEvents] = useState<AlertEvent[]>(alerts.events);
+  // The test and the check use what is stored, not what stands here.
+  const unsaved = kept(url) !== kept(alerts.url) || events.length !== alerts.events.length || events.some((e) => !alerts.events.includes(e));
+  const saveFirst = unsaved ? t("Zuerst speichern.", "Save first.") : undefined;
   const labels: [AlertEvent, string][] = [
-    ["backup_failed", t("Backup fehlgeschlagen", "Backup failed")],
+    ["backup_failed", t("Sicherung fehlgeschlagen", "Backup failed")],
     ["storage_high", t("Speicher > 90 % des Kontingents", "Storage > 90 % of the quota")],
     ["worker_error", t("Worker-Fehler", "Worker error")],
     ["login_failures", t("Viele fehlgeschlagene Anmeldungen (50 in einer Stunde)", "Many failed sign-ins (50 in one hour)")],
@@ -98,10 +110,10 @@ export function AlertsForm({
           </ConfirmButton>
           {alerts.url && (
             <>
-              <ConfirmButton className="button" disabled={busy} done={t("Gesendet", "Sent")} onClick={() => send({ action: "alerts.test" })}>
+              <ConfirmButton className="button" disabled={busy || unsaved} title={saveFirst} done={t("Gesendet", "Sent")} onClick={() => send({ action: "alerts.test" })}>
                 {t("Test senden", "Send test")}
               </ConfirmButton>
-              <ConfirmButton className="button" disabled={busy} done={t("Geprüft", "Checked||verified")} onClick={() => send({ action: "alerts.check" })}>
+              <ConfirmButton className="button" disabled={busy || unsaved} title={saveFirst} done={t("Geprüft", "Checked||verified")} onClick={() => send({ action: "alerts.check" })}>
                 {t("Jetzt prüfen", "Check now")}
               </ConfirmButton>
               <button

@@ -54,7 +54,7 @@ export function SplitFrames({ shell }: { shell: ShellModel }) {
             const content = sideChat ? (
               <section className="split-pane chat-pane" aria-label={t(`Geteilte Ansicht: ${describeTab(place).title}`, `Split view: ${describeTab(place).title}`)}>
                 {bar}
-                <div className="split-pane-scroll" id={panelId} role="tabpanel">
+                <div className="split-pane-scroll" id={panelId} role="tabpanel" aria-labelledby={`tab-${frame.active}`}>
                   <ChatView key={place} ctx={{ ...chatCtx, navigate: (hash) => { tabs.openPlace(hash, "here", i); } }} place={sideChat} pane />
                 </div>
               </section>
@@ -66,6 +66,7 @@ export function SplitFrames({ shell }: { shell: ShellModel }) {
                 title={describeTab(place).title}
                 stacked={!!main && main.y + main.h <= box.y + 1e-6}
                 panelId={panelId}
+                tabId={`tab-${frame.active}`}
                 onOpenMain={() => tabs.move(i, frame.active, 0, Number.MAX_SAFE_INTEGER)}
               />
             ) : (
@@ -73,6 +74,7 @@ export function SplitFrames({ shell }: { shell: ShellModel }) {
                 key={`${frame.active}:${pageId}`}
                 pageId={pageId}
                 panelId={panelId}
+                tabId={`tab-${frame.active}`}
                 tabBar={bar}
                 userId={boot.user.id}
                 userName={boot.user.name}

@@ -10,8 +10,9 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { JsonMembers } from "@/modules/shared/json-value";
 import { Select } from "@/modules/ui/ui/select";
-import { api, reportError } from "@/modules/ui/ui/ui";
+import { api } from "@/modules/ui/ui/ui";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { formatMoment, formatWhen } from "@/modules/ui/ui/meeting-format";
 import { roomDetails, seats, type RoomPick } from "./room-data";
 import "@/modules/rooms/ui/rooms.css";
@@ -37,17 +38,21 @@ export function RoomPicker({
   const id = useId();
   const key = JSON.stringify(query);
   const [rooms, setRooms] = useState<RoomAvailability[] | null>(null);
+  const [round, setRound] = useState(0);
+  const [failed, setFailed] = useState<unknown>(null);
   const read = useCallback(async (signal: AbortSignal) => (await api<{ rooms: RoomAvailability[] }>("/api/rooms/available", JSON.parse(key), undefined, signal)).rooms, [key]);
   useAbortableTask(read, {
     // The time is still being typed.
     delay: 250,
+    reload: round,
     onSuccess: (next) => {
+      setFailed(null);
       setRooms(next);
       const room = value && next.find((r) => r.id === value.id);
       const partly = !!room && room.taken > 0 && room.taken < room.times;
       if (value && partly !== value.partly) onChange({ ...value, partly });
     },
-    onError: reportError,
+    onError: (error) => { setRooms(null); setFailed(error); },
   });
   const chosen = value && rooms?.find((r) => r.id === value.id);
   const full = (r: RoomAvailability) => r.taken > 0 && r.taken === r.times;
@@ -55,7 +60,7 @@ export function RoomPicker({
   const blocks = chosen?.conflicts.map((c) => formatWhen(c.start, Math.round((c.end - c.start) / 60_000), zone, LOCALE_TAG)).join("; ");
   // What of the event shows in the room: the organizer's choice, off at first.
   const shown = ({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) => (
-    <label className="room-show">
+    <label className="checkbox-label room-show">
       <span>
         {label}
         <small>{mayShow ? hint : t("Einschalten kann das nur, wer den Termin organisiert.", "Only the event's organiser can switch this on.")}</small>
@@ -75,14 +80,15 @@ export function RoomPicker({
           onChange(room ? { id: room.id, name: room.name, show: value?.show ?? false, notes: value?.notes ?? false, partly: room.taken > 0 && !full(room) } : null);
         }}
       >
-        <option value="">{rooms ? t("Kein Raum", "No room") : t("Lädt …", "Loading …")}</option>
-        {value && rooms && !chosen && <option value={value.id}>{value.name}</option>}
+        <option value="">{rooms || failed ? t("Kein Raum", "No room") : t("Wird geladen …", "Loading …")}</option>
+        {value && (rooms || !!failed) && !chosen && <option value={value.id}>{value.name}</option>}
         {rooms?.map((r) => (
           <option key={r.id} value={r.id} disabled={full(r) && r.id !== value?.id}>
             {`${r.name} · ${seats(t, r.capacity)} · ${state(r)}`}
           </option>
         ))}
       </Select>
+      {!!failed && <LoadFailed name={t("Räume", "Rooms")} error={failed} onRetry={() => setRound((n) => n + 1)} size="sm" />}
       <div id={`${id}-note`} className="room-picker-note" role="status">
         {chosen && roomDetails(t, chosen) && <p>{roomDetails(t, chosen)}</p>}
         {chosen && full(chosen) && <p className="room-taken">{t(`Dann schon belegt: ${blocks}. Wähle einen anderen Raum oder eine andere Zeit.`, `Already taken then: ${blocks}. Choose another room or another time.`)}</p>}

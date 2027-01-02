@@ -29,7 +29,9 @@ const waiting = new Map<string, ((result: IssuePreviewResult | null) => void)[]>
 let enabled = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+const notify = () => {
+  listeners.forEach((listener) => listener());
+};
 export function subscribeIssueLinks(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };

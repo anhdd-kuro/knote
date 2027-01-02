@@ -1,6 +1,6 @@
 // The AI features an administrator allows or forbids one by one, and every
 // person can turn off for themselves. Feature code names its id when it asks
-// for a provider (resolveAi in modules/ai/resolve.ts, streamAi in
+// for a provider (resolveAi in modules/ai/resolve.ts, streamAiFrom in
 // modules/ai/client.ts). To add a feature: one entry here – the administration,
 // the personal settings and the resolver pick it up from this list.
 //

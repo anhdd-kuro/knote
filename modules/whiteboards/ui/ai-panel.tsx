@@ -23,12 +23,12 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowSquareOut, Database, FileText, Info, Sparkle, Stop, TreeStructure, UsersFour, Warning } from "@phosphor-icons/react";
 import { aiLocale } from "@/modules/i18n/i18n";
 import { aiPageReadable, aiUsable } from "@/modules/ui/ai-usable";
+import { colorName } from "@/modules/shared/color-names";
 import { serverMessage } from "@/modules/i18n/server-message";
 import {
   freeSpot,
   generatedSchema,
   guessOption,
-  STICKY_COLOR_NAMES,
   structureItems,
   themeLayout,
   WB_AI_LIMITS,
@@ -631,7 +631,6 @@ function RecordsForm({
   const tooMany = notes.length > WB_AI_LIMITS.records;
   const list = notes.slice(0, WB_AI_LIMITS.records);
   const databaseName = targets?.find((x) => x.id === target)?.title || "";
-  const colorName = (c: string) => (STICKY_COLOR_NAMES[c] ? t(...STICKY_COLOR_NAMES[c]) : c);
 
   async function runSplit() {
     const out: SplitView = {};
@@ -798,10 +797,10 @@ function RecordsForm({
             colors.map((c) => (
               <label key={c} className="wb-ai-map-row wb-ai-color">
                 <span>
-                  <i className="wb-ai-swatch" style={{ background: c }} aria-hidden /> {colorName(c)}
+                  <i className="wb-ai-swatch" style={{ background: c }} aria-hidden /> {colorName(c, t)}
                 </span>
                 <span aria-hidden>→</span>
-                <Select aria-label={t(`Option für ${colorName(c)}`, `Option for ${colorName(c)}`)} value={colorOptions[c] || ""} onChange={(e) => setColorOptions({ ...overrides, [c]: e.target.value })}>
+                <Select aria-label={t(`Option für ${colorName(c, t)}`, `Option for ${colorName(c, t)}`)} value={colorOptions[c] || ""} onChange={(e) => setColorOptions({ ...overrides, [c]: e.target.value })}>
                   <option value="">{t("– leer –", "– empty –")}</option>
                   {options.map((o) => (
                     <option key={o} value={o}>

@@ -274,6 +274,9 @@ function DraftComposer({
   const [dropping, setDropping] = useState(false);
   // "Später senden": the chosen time (local, datetime-local) while open.
   const [later, setLater] = useState<string | null>(null);
+  const [laterWrong, setLaterWrong] = useState(false);
+  const laterField = useRef<HTMLInputElement>(null);
+  const laterId = useId();
   const deviceInput = useRef<HTMLInputElement>(null);
   const listId = useId();
   useLayoutSync(() => {
@@ -339,7 +342,10 @@ function DraftComposer({
     const body = toTokens(text.trim(), refsIn(text, refs));
     if ((!body && !files.length && !allowEmpty) || busy || disabled) return;
     const at = later ? new Date(later).getTime() : NaN;
-    if (later !== null && schedule && !(at > Date.now())) return field.current?.focus();
+    if (later !== null && schedule && !(at > Date.now())) {
+      setLaterWrong(true);
+      return laterField.current?.focus();
+    }
     if (!beginSend()) return;
     onTyping?.(false);
     if (instant && later === null) {
@@ -613,9 +619,24 @@ function DraftComposer({
           <label className="flex flex-row items-center gap-1.5 text-sm text-secondary-text pointer-coarse:order-2 pointer-coarse:basis-full pointer-coarse:shrink-0">
             <span>{t("Senden am", "Send on")}</span>
             <DatePart
+              ref={laterField}
               className="w-auto rounded-control border border-border [background:var(--bg)] px-1 py-0.5 font-inherit text-foreground"
-             type="datetime-local" value={later} min={localInput(Date.now() + 60_000)} onChange={(e) => setLater(e.target.value)} />
+              type="datetime-local"
+              value={later}
+              min={localInput(Date.now() + 60_000)}
+              aria-invalid={laterWrong || undefined}
+              aria-describedby={laterWrong ? laterId : undefined}
+              onChange={(e) => {
+                setLater(e.target.value);
+                setLaterWrong(false);
+              }}
+            />
           </label>
+        )}
+        {schedule && later !== null && laterWrong && (
+          <p id={laterId} className="field-error" role="alert">
+            {t("Bitte einen Zeitpunkt in der Zukunft wählen.", "Please choose a time in the future.")}
+          </p>
         )}
         <span className="order-1 ml-auto flex items-center gap-1.5">
           {schedule && (
@@ -626,7 +647,10 @@ function DraftComposer({
               disabled={disabled}
               aria-label={t("Später senden", "Send later")}
               title={t("Später senden", "Send later")}
-              onClick={() => setLater(later === null ? localInput(Date.now() + 3_600_000) : null)}
+              onClick={() => {
+                setLater(later === null ? localInput(Date.now() + 3_600_000) : null);
+                setLaterWrong(false);
+              }}
             >
               <Clock size={16} />
             </button>

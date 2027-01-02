@@ -45,7 +45,9 @@ export function DatabaseTools<Result>({
   panel: shownPanel,
   onPanel,
   exportImport,
+  extra,
 }: {
+  extra?: ReactNode;
   // The dialog shown, when the view holds it: the toolbar's automations icon
   // and the view settings open the same ones as this menu.
   panel?: ToolPanel | null;
@@ -104,7 +106,7 @@ export function DatabaseTools<Result>({
   const colorMentions = (field: string | null) => {
     act({ action: "database.settings", settings: { mentionColor: field } }).catch(reportDatabaseError);
   };
-  // "Kommentare nach dem Absenden nicht mehr änderbar" (#1090,
+  // "Kommentare nach dem Absenden sperren" (#1090,
   // modules/databases/comment-lock.ts): for whoever may change the database's settings.
   const commentsLocked = commentsLockedBy(settings);
   // "Adressen von Anfragenden löschen" (#1093, modules/capture/requester-mail.ts): for
@@ -135,7 +137,7 @@ export function DatabaseTools<Result>({
               {exportImport}
               {exportImport && <Dropdown.Separator className="dropdown-separator" />}
               {onAddProperty && item(<Plus />, t("Eigenschaft hinzufügen …", "Add property …"), onAddProperty)}
-              {item(<Copy />, t("Datensatzvorlagen", "Record templates"), onTemplates)}
+              {item(<Copy />, t("Eintragsvorlagen", "Record templates"), onTemplates)}
             </Menu.First>
             <Menu.Sub label={t("Regeln", "Rules")} icon={<Scales />}>
               {item(<Lightning />, t("Automationen", "Automations"), () => setPanel("automations"), rules ? String(rules) : undefined)}
@@ -153,7 +155,7 @@ export function DatabaseTools<Result>({
                   onCheckedChange={(on) => act({ action: "database.settings", settings: { lockComments: on === true ? true : null } }).catch(reportDatabaseError)}
                 >
                   <LockSimple />
-                  <span>{t("Kommentare nach dem Absenden nicht mehr änderbar", "Comments can't be changed after sending")}</span>
+                  <span>{t("Kommentare nach dem Absenden sperren", "Lock comments after sending")}</span>
                   <Dropdown.ItemIndicator className="dropdown-hint">
                     <Check size={14} aria-hidden />
                   </Dropdown.ItemIndicator>
@@ -166,6 +168,14 @@ export function DatabaseTools<Result>({
               {/* A setup step, rarely opened: here rather than as a button of its own (#605). */}
               {moduleShown("calendar") && calendarSyncAvailable(database.fields, editable) && item(<CalendarSyncIcon />, t("Kalender-Sync", "Calendar sync"), () => setCalendarSync(true))}
             </Menu.Sub>
+            {extra && (
+              <>
+                <Menu.First>
+                  <Dropdown.Separator className="dropdown-separator" />
+                </Menu.First>
+                {extra}
+              </>
+            )}
             <Menu.First>
               <Dropdown.Separator className="dropdown-separator" />
               {onCheckLinks && item(<LinkBreak />, checkLinksDialog ? t("Links prüfen …", "Check links …") : t("Links prüfen", "Check links"), onCheckLinks)}

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { ChatCircleText, Trash } from "@phosphor-icons/react";
 import type { ThreadRow } from "@/modules/mail/mail-app/inbox";
 import { reopened, TEAM_NOTE_MAX, TEAM_STATUSES, type TeamNote, type TeamOp, type TeamStatus } from "@/modules/mail/mail-app/team-inbox";
+import { formatDateTime } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -114,7 +115,7 @@ export default function TeamPanel({ accountId, row, convKey }: { accountId: stri
                   <div className="mail-team-note-head">
                     <strong>{personName(share.members, n.author, me, t)}</strong>
                     <time className="muted" dateTime={new Date(n.at).toISOString()}>
-                      {new Date(n.at).toLocaleString(LOCALE_TAG, { dateStyle: "short", timeStyle: "short" })}
+                      {formatDateTime(new Date(n.at), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}
                     </time>
                     {n.author === me && (
                       <IconButton size="sm" label={t("Notiz löschen", "Delete note")} icon={<Trash size={14} />} disabled={busy} onClick={() => { removeNote(n, convKey).catch(warnFailure("Mail: note not removed")); }} />

@@ -68,6 +68,8 @@ export function ProviderFields({
   const kindName = (kind: AiProviderKind) => t(AI_PROVIDER_NAMES[kind], AI_PROVIDER_NAMES_EN[kind]);
   const key = z.string().safeParse(keyChange.apiKey);
   const typing = key.success;
+  const keyFromEnv = keyInfo.fromEnv && !typing && !keyInfo.stored;
+  const keyShown = keyInfo.stored && !moved && !replacing && keyChange.apiKey !== null;
   return (
     <>
       <SettingRow id={`${idPrefix}-kind`} label={t("Anbieter", "Provider")} description={t("Ollama läuft auf deinem Server; die anderen sind Dienste im Internet oder kompatible Server (LM Studio, vLLM, LocalAI, OpenRouter, Mistral …).", "Ollama runs on your server; the others are internet services or compatible servers (LM Studio, vLLM, LocalAI, OpenRouter, Mistral …).")}>
@@ -140,7 +142,8 @@ export function ProviderFields({
         </SettingRow>
       )}
       <SettingRow
-        id={`${idPrefix}-key`}
+        // A stored key shows no field the label could belong to.
+        id={keyFromEnv || keyShown ? undefined : `${idPrefix}-key`}
         label={t("API-Schlüssel", "API key")}
         description={
           AI_DEFAULTS[value.kind].keyRequired
@@ -148,9 +151,9 @@ export function ProviderFields({
             : t("Nur falls der Server einen verlangt. Wird verschlüsselt gespeichert und nie wieder angezeigt.", "Only if the server requires one. Stored encrypted and never shown again.")
         }
       >
-        {keyInfo.fromEnv && !typing && !keyInfo.stored ? (
+        {keyFromEnv ? (
           <span className="setting-value text-md-plus tabular-nums">{t("aus Umgebungsvariable", "from environment variable")}</span>
-        ) : keyInfo.stored && !moved && !replacing && keyChange.apiKey !== null ? (
+        ) : keyShown ? (
           <>
             <span className="setting-value text-md-plus tabular-nums">
               {keyInfo.unreadable
@@ -172,6 +175,7 @@ export function ProviderFields({
             <input
               id={`${idPrefix}-key`}
               type="password"
+              autoFocus={replacing}
               autoComplete="off"
               spellCheck={false}
               maxLength={1000}

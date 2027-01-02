@@ -11,8 +11,9 @@ import { loadBookingLink } from "../server/booking"
 const readLink = createServerOnlyFn(loadBookingLink)
 export const Route = createFileRoute("/book/link/$token")({
   loader: ({ params }) => readLink(params.token),
-  head: () => ({
+  head: ({ loaderData }) => ({
     meta: [
+      ...(loaderData ? [{ title: `${loaderData.offer.type.name} · ${loaderData.offer.page.name}` }] : []),
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex, nofollow" },
     ],

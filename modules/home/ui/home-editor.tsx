@@ -8,7 +8,7 @@
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useCallback, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useId, useCallback, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
@@ -28,15 +28,20 @@ import {
 } from "@phosphor-icons/react";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
+import { colorName } from "@/modules/shared/color-names";
 import { HOME_WIDGET_MODULE, moduleShownIn, QUICK_ACTION_MODULE } from "@/modules/instance/feature-modules";
 import { HOME_WIDGET_PLACE, placeShownIn, type WorkspaceNavigation } from "@/modules/workspaces/workspace-navigation";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { api, Modal } from "@/modules/ui/ui/ui";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { Select } from "@/modules/ui/ui/select";
 import { useCaptureTargets } from "@/modules/capture/ui/capture-target";
 import { imageFileId } from "@/modules/ui/page-appearance";
 import { reveal } from "@/modules/ui/motion";
 import type { Page, Space, Workspace } from "@/modules/shared/types";
+import { contextOf, isInfoProperty, type PagePropertyDef } from "@/modules/shared/page-properties";
 import type { HomeState } from "@/modules/home/home-layout";
 import { ownSettingSave } from "@/modules/ui/own-setting-saves";
 import {
@@ -67,6 +72,7 @@ import { dropCommitted, dropTicker } from "@/modules/ui/drag-feedback";
 import { useMasonry } from "./use-masonry";
 import { GRADIENTS, headerStyle } from "./look";
 import type { PluginInfo } from "@/modules/shared/plugin-info";
+import { focusAdded } from "@/modules/ui/ui/focus-after";
 
 const EmojiPicker = dynamic(() => loadView(() => import("@/modules/ui/ui/emoji-picker")), { ssr: false });
 
@@ -83,6 +89,7 @@ export default function HomeEditor({
   isAdmin,
   pages,
   spaces,
+  properties,
   navigation,
   onDone,
   onError,
@@ -94,6 +101,8 @@ export default function HomeEditor({
   isAdmin: boolean;
   pages: Page[];
   spaces: Space[];
+  // The page properties this person sees (the bootstrap's taxonomy).
+  properties: PagePropertyDef[];
   // The places the workspace hides (#564): their widgets are not offered.
   navigation?: WorkspaceNavigation;
   onDone: (home?: HomeState) => void;
@@ -528,6 +537,7 @@ export default function HomeEditor({
           workspaceId={workspace.id}
           pages={pages}
           spaces={spaces}
+          properties={properties}
           onClose={() => setSettings(null)}
           onSave={(next) => {
             setWidgets((list) => list.map((w) => (w.id === next.id ? next : w)));
@@ -650,32 +660,34 @@ function Gallery({ widgets, workspaceId, isAdmin, navigation, onAdd, onClose }: 
 
 function useOptions<T>(workspaceId: string, kind: "calendar" | "habits" | "database" | "study", pageId?: string) {
   const [value, setValue] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async (signal: AbortSignal) => {
-    if (kind === "database" && !pageId) return null;
-    const query = new URLSearchParams({ workspace: workspaceId, kind, ...(!!pageId && { page: pageId }) });
-    return api<T>(`/api/home/options?${query}`, undefined, {}, signal);
+  const [error, setError] = useState<unknown>(null);
+  const [round, setRound] = useState(0);
+  const retry = useCallback(() => setRound((n) => n + 1), []);
+  const load = useCallback((signal: AbortSignal) => {
+    if (kind === "database" && !pageId) return Promise.resolve(null);
+    const options = new URLSearchParams({ workspace: workspaceId, kind });
+    if (pageId) options.set("page", pageId);
+    return api<T>(`/api/home/options?${options}`, undefined, {}, signal);
   }, [workspaceId, kind, pageId]);
   useAbortableTask(load, {
-    onStart: () => {
-      setValue(null);
-      setFailed(false);
-    },
+    reload: round,
+    onStart: () => { setValue(null); setError(null); },
     onSuccess: setValue,
-    onError: () => setFailed(true),
+    onError: setError,
   });
-  return { value, failed };
+  return { value, error, retry };
 }
 type DatabaseDetail = { database: { id: string; views?: { id: string; name: string; type: string }[]; properties?: { id: string; name: string; type: string }[]; locked?: true; encrypted?: true } | null };
 
 function Choice<V extends string>({ legend, value, options, onChange }: { legend: string; value: V; options: [V, string][]; onChange: (v: V) => void }) {
+  const name = useId();
   return (
     <fieldset className="home-choice [border:0] p-[0] m-[0_0_theme(--spacing-fixed-18)] min-w-[0]">
       <legend>{legend}</legend>
       <div>
         {options.map(([v, label]) => (
           <label key={v}>
-            <input type="radio" checked={value === v} onChange={() => onChange(v)} />
+            <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
             <span>{label}</span>
           </label>
         ))}
@@ -683,10 +695,10 @@ function Choice<V extends string>({ legend, value, options, onChange }: { legend
     </fieldset>
   );
 }
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="checkbox-label">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   );
@@ -709,9 +721,9 @@ function PagePicker({ label, value, pages, onChange, empty }: { label: string; v
 }
 function ViewPicker({ workspaceId, pageId, viewId, onChange, children }: { workspaceId: string; pageId?: string; viewId?: string; onChange: (id: string | undefined) => void; children?: (detail: DatabaseDetail["database"]) => ReactNode }) {
   const t = useT();
-  const { value, failed } = useOptions<DatabaseDetail>(workspaceId, "database", pageId);
+  const { value, error, retry } = useOptions<DatabaseDetail>(workspaceId, "database", pageId);
   if (!pageId) return null;
-  if (failed) return <p className="muted">{t("Die Datenbank lässt sich nicht laden.", "The database cannot be loaded.")}</p>;
+  if (error) return <LoadFailed error={error} onRetry={retry} size="sm" />;
   if (!value) return <p className="muted">{t("Wird geladen …", "Loading …")}</p>;
   const detail = value.database;
   if (detail?.locked || detail?.encrypted) return <p className="muted">{t("Diese Datenbank ist geschützt.", "This database is protected.")}</p>;
@@ -733,7 +745,7 @@ function ViewPicker({ workspaceId, pageId, viewId, onChange, children }: { works
   );
 }
 
-function WidgetSettings({ widget, workspaceId, pages, spaces, onClose, onSave }: { widget: HomeWidget; workspaceId: string; pages: Page[]; spaces: Space[]; onClose: () => void; onSave: (widget: HomeWidget) => void }) {
+function WidgetSettings({ widget, workspaceId, pages, spaces, properties, onClose, onSave }: { widget: HomeWidget; workspaceId: string; pages: Page[]; spaces: Space[]; properties: PagePropertyDef[]; onClose: () => void; onSave: (widget: HomeWidget) => void }) {
   const t = useT();
   const hiddenModules = useHiddenModules();
   const [draft, setDraft] = useState(widget);
@@ -766,7 +778,7 @@ function WidgetSettings({ widget, workspaceId, pages, spaces, onClose, onSave }:
           <Toggle label={t("Satz unter der Begrüßung anzeigen", "Show a line under the greeting")} checked={!!c.showMessage} onChange={(v) => set({ showMessage: v })} />
           {c.showMessage && (
             <label>
-              {t("Eigener Satz", "Own line")}
+              {t("Eigener Satz", "Custom line")}
               <input value={c.message || ""} maxLength={140} onChange={(e) => set({ message: e.target.value })} />
             </label>
           )}
@@ -811,23 +823,51 @@ function WidgetSettings({ widget, workspaceId, pages, spaces, onClose, onSave }:
       );
       break;
     }
-    case "pages":
+    case "pages": {
+      // As on the cards of a space (#2121): the workspace's properties and,
+      // for one space, its own.
+      const offered = (spaceId?: string) => contextOf(properties, spaceId).filter((d) => !isInfoProperty(d.type));
+      const shown = offered(c.spaceId);
+      const gone = (spaceId?: string) => !!c.propertyId && !offered(spaceId).some((d) => d.id === c.propertyId);
       fields = (
-        <label>
-          {t("Bereich", "Space")}
-          <Select value={c.spaceId || ""} onChange={(e) => set({ spaceId: e.target.value || undefined })}>
-            <option value="">{t("Alle Bereiche", "All spaces")}</option>
-            {spaces
-              .filter((s) => !s.deleted_at)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
+        <>
+          <label>
+            {t("Bereich", "Space")}
+            <Select
+              value={c.spaceId || ""}
+              onChange={(e) => {
+                const spaceId = e.target.value || undefined;
+                set(gone(spaceId) ? { spaceId, propertyId: undefined } : { spaceId });
+              }}
+            >
+              <option value="">{t("Alle Bereiche", "All spaces")}</option>
+              {spaces
+                .filter((s) => !s.deleted_at)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </Select>
+          </label>
+          <label>
+            {t("Eigenschaft unter dem Namen", "Property below the name")}
+            <Select value={gone(c.spaceId) ? "" : c.propertyId || ""} onChange={(e) => set({ propertyId: e.target.value || undefined })}>
+              <option value="">{t("Keine", "None")}</option>
+              {shown.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
                 </option>
               ))}
-          </Select>
-        </label>
+            </Select>
+          </label>
+          {!c.spaceId && properties.some((d) => d.spaceId && !isInfoProperty(d.type)) && (
+            <p className="muted small">{t("Eigenschaften eines einzelnen Bereichs stehen zur Wahl, wenn oben dieser Bereich gewählt ist.", "Properties of a single space can be chosen once that space is selected above.")}</p>
+          )}
+        </>
       );
       break;
+    }
     case "favorites":
       fields = <Count label={t("Anzahl", "Number||count")} value={c.max} min={3} max={20} onChange={(v) => set({ max: v })} />;
       break;
@@ -885,21 +925,26 @@ function WidgetSettings({ widget, workspaceId, pages, spaces, onClose, onSave }:
         <>
           <PagePicker label={t("Datenbank", "Database")} value={c.pageId} pages={databases} onChange={(id) => set({ pageId: id, viewId: undefined, properties: [] })} />
           <ViewPicker workspaceId={workspaceId} pageId={c.pageId} viewId={c.viewId} onChange={(id) => set({ viewId: id })}>
-            {(detail) =>
-              detail?.properties && (
+            {(detail) => {
+              if (!detail?.properties) return null;
+              const offered = detail.properties.slice(1);
+              // One that was deleted since takes no place.
+              const chosen = (c.properties as string[]).filter((id) => offered.some((p) => p.id === id));
+              return (
                 <fieldset className="home-choice [border:0] p-[0] m-[0_0_theme(--spacing-fixed-18)] min-w-[0]">
                   <legend>{t("Eigenschaften (höchstens 3)", "Properties (at most 3)")}</legend>
-                  {detail.properties.slice(1).map((p) => (
+                  {offered.map((p) => (
                     <Toggle
                       key={p.id}
                       label={p.name}
-                      checked={c.properties.includes(p.id)}
-                      onChange={(on) => set({ properties: on ? [...c.properties, p.id].slice(-3) : c.properties.filter((id) => id !== p.id) })}
+                      checked={chosen.includes(p.id)}
+                      disabled={!chosen.includes(p.id) && chosen.length >= 3}
+                      onChange={(on) => set({ properties: on ? [...chosen, p.id] : chosen.filter((id) => id !== p.id) })}
                     />
                   ))}
                 </fieldset>
-              )
-            }
+              );
+            }}
           </ViewPicker>
           <Choice legend={t("Darstellung", "Display")} value={c.style} options={[["list", t("Liste", "List")], ["table", t("Tabelle", "Table")], ["board", t("Board (nach der ersten Eigenschaft)", "Board (by the first property)")]]} onChange={(v) => set({ style: v })} />
           <Count label={t("Einträge", "Records")} value={c.max} min={1} max={10} onChange={(v) => set({ max: v })} />
@@ -910,7 +955,7 @@ function WidgetSettings({ widget, workspaceId, pages, spaces, onClose, onSave }:
       fields = (
         <>
           <PagePicker label={t("Seite", "Page")} value={c.pageId} pages={linkable} onChange={(id) => set({ pageId: id })} />
-          <Toggle label={t("Vorschau und Unterseiten zeigen", "Show a preview and sub pages")} checked={!!c.preview} onChange={(v) => set({ preview: v })} />
+          <Toggle label={t("Vorschau und Unterseiten zeigen", "Show a preview and sub-pages")} checked={!!c.preview} onChange={(v) => set({ preview: v })} />
         </>
       );
       break;
@@ -1077,19 +1122,24 @@ function Count({ label, value, min, max, onChange }: { label: string; value: num
   return (
     <label>
       {label}
-      <input type="number" inputMode="numeric" min={min} max={max} value={value} onChange={(e) => onChange(Math.max(min, Math.min(max, Math.round(Number(e.target.value) || min))))} />
+      <NumberInput min={min} max={max} value={value} onValue={onChange} />
     </label>
   );
 }
 
+// As the server takes them (modules/shared/home-layout-schema.ts, modules/home/home-widgets.ts).
+const CALENDAR_VIEWS_MAX = 10,
+  CALENDARS_MAX = 30,
+  DECKS_MAX = 20;
 function CalendarFields({ workspaceId, config, set }: { workspaceId: string; config: WidgetConfig<"calendar">; set: (patch: Partial<WidgetConfig<"calendar">>) => void }) {
   const t = useT();
-  const { value } = useOptions<{ calendars: { pageId: string; viewId?: string; name: string; database: string; synced: string | null; kind?: "ical" }[] }>(workspaceId, "calendar");
+  const { value, error, retry } = useOptions<{ calendars: { pageId: string; viewId?: string; name: string; database: string; synced: string | null; kind?: "ical" }[] }>(workspaceId, "calendar");
   const chosen: { pageId: string; viewId?: string }[] = config.sources || [];
   const same = (s: { pageId: string; viewId?: string }, c: { pageId: string; viewId?: string }) => s.pageId === c.pageId && (s.viewId || "") === (c.viewId || "");
   const has = (c: { pageId: string; viewId?: string }) => chosen.some((s) => same(s, c));
   // At most ten views of databases; iCal calendars (#1924) beside them.
   const views = chosen.filter((s) => !value?.calendars.some((c) => c.kind === "ical" && same(s, c))).length;
+  const limited = !!value && (value.calendars.length > CALENDARS_MAX || value.calendars.filter((c) => c.kind !== "ical").length > CALENDAR_VIEWS_MAX);
   return (
     <>
       <Choice legend={t("Darstellung", "Display")} value={config.display} options={[["list", t("Liste", "List")], ["month", t("Monat", "Month")]]} onChange={(v) => set({ display: v })} />
@@ -1098,23 +1148,22 @@ function CalendarFields({ workspaceId, config, set }: { workspaceId: string; con
       )}
       <fieldset className="home-choice [border:0] p-[0] m-[0_0_theme(--spacing-fixed-18)] min-w-[0]">
         <legend>{t("Kalender", "Calendars")}</legend>
-        {!value && <p className="muted">{t("Wird geladen …", "Loading …")}</p>}
+        {!value && !error && <p className="muted">{t("Wird geladen …", "Loading …")}</p>}
+        {!value && !!error && <LoadFailed error={error} onRetry={retry} size="sm" />}
         {value && !value.calendars.length && <p className="muted">{t("Noch keine Datenbank mit Kalender- oder Zeitleistenansicht.", "No database with a calendar or timeline view yet.")}</p>}
         {value && value.calendars.length > 0 && <p className="muted">{t("Keine Auswahl: alle Kalender dieses Arbeitsbereichs.", "Nothing chosen: all calendars of this workspace.")}</p>}
+        {limited && (
+          <p className="muted">
+            {t(`Höchstens ${CALENDAR_VIEWS_MAX} Ansichten von Datenbanken, insgesamt ${CALENDARS_MAX} Kalender.`, `At most ${CALENDAR_VIEWS_MAX} database views, ${CALENDARS_MAX} calendars in all.`)}
+          </p>
+        )}
         {value?.calendars.map((cal) => (
           <Toggle
             key={`${cal.pageId}:${cal.viewId || ""}`}
             label={cal.kind === "ical" ? cal.database : `${cal.synced || cal.database} · ${cal.name}`}
             checked={has(cal)}
-            onChange={(on) =>
-              set({
-                sources: !on
-                  ? chosen.filter((s) => !same(s, cal))
-                  : cal.kind !== "ical" && views >= 10
-                    ? chosen
-                    : [...chosen, { pageId: cal.pageId, ...(!!cal.viewId && { viewId: cal.viewId }) }].slice(0, 30),
-              })
-            }
+            disabled={!has(cal) && (chosen.length >= CALENDARS_MAX || (cal.kind !== "ical" && views >= CALENDAR_VIEWS_MAX))}
+            onChange={(on) => set({ sources: on ? [...chosen, { pageId: cal.pageId, ...(!!cal.viewId && { viewId: cal.viewId }) }] : chosen.filter((s) => !same(s, cal)) })}
           />
         ))}
       </fieldset>
@@ -1144,7 +1193,7 @@ function CaptureFields({ workspaceId, value, onChange }: { workspaceId: string; 
 
 function HabitFields({ workspaceId, value, onChange }: { workspaceId: string; value?: string; onChange: (id: string | undefined) => void }) {
   const t = useT();
-  const { value: options } = useOptions<{ habits: { id: string; name: string; habits: { id: string; name: string }[] }[] }>(workspaceId, "habits");
+  const { value: options, error, retry } = useOptions<{ habits: { id: string; name: string; habits: { id: string; name: string }[] }[] }>(workspaceId, "habits");
   return (
     <>
       <label>
@@ -1158,15 +1207,16 @@ function HabitFields({ workspaceId, value, onChange }: { workspaceId: string; va
           ))}
         </Select>
       </label>
+      {!!error && <LoadFailed error={error} onRetry={retry} size="sm" />}
       <p className="muted">{t("Eine Datenbank mit einem Datum und Checkboxen: jeder Tag ein Eintrag, jedes Kästchen eine Gewohnheit.", "A database with a date and checkboxes: one record per day, one checkbox per habit.")}</p>
     </>
   );
 }
 
-// "Fällige Karten": all decks, or the ones ticked.
+// "Karten für heute": all decks, or the ones ticked.
 function StudyFields({ workspaceId, value, onChange }: { workspaceId: string; value: string[]; onChange: (ids: string[]) => void }) {
   const t = useT();
-  const { value: options } = useOptions<{ decks: { id: string; name: string }[] }>(workspaceId, "study");
+  const { value: options, error, retry } = useOptions<{ decks: { id: string; name: string }[] }>(workspaceId, "study");
   const decks = options?.decks || [];
   return (
     <fieldset className="home-choice [border:0] p-[0] m-[0_0_theme(--spacing-fixed-18)] min-w-[0]">
@@ -1180,11 +1230,14 @@ function StudyFields({ workspaceId, value, onChange }: { workspaceId: string; va
           <input
             type="checkbox"
             checked={value.includes(d.id)}
-            onChange={(e) => onChange(e.target.checked ? [...value, d.id].slice(0, 20) : value.filter((id) => id !== d.id))}
+            disabled={!value.includes(d.id) && value.length >= DECKS_MAX}
+            onChange={(e) => onChange(e.target.checked ? [...value, d.id] : value.filter((id) => id !== d.id))}
           />
           {d.name || t("Ohne Titel", "Untitled")}
         </label>
       ))}
+      {!!error && <LoadFailed error={error} onRetry={retry} size="sm" />}
+      {decks.length > DECKS_MAX && <p className="muted">{t(`Höchstens ${DECKS_MAX} Stapel.`, `At most ${DECKS_MAX} decks.`)}</p>}
       {options && !decks.length && <p className="muted">{t("Noch keine Lernkarten-Stapel in diesem Arbeitsbereich.", "No flashcard decks in this workspace yet.")}</p>}
     </fieldset>
   );
@@ -1221,7 +1274,11 @@ function LinkFields({ links, onChange }: { links: { title: string; url: string }
           </button>
         </div>
       ))}
-      <button type="button" className="button compact" disabled={links.length >= MAX_LINKS} onClick={() => onChange([...links, { title: "", url: "https://" }])}>
+      <button type="button" className="button compact" disabled={links.length >= MAX_LINKS} onClick={(e) => {
+        const box = e.currentTarget.parentElement;
+        focusAdded(() => box?.querySelectorAll(".home-link-row"));
+        onChange([...links, { title: "", url: "https://" }]);
+      }}>
         <Plus size={14} aria-hidden />
         {t("Link hinzufügen", "Add link")}
       </button>
@@ -1266,25 +1323,25 @@ function AppearanceDialog({ value, pages, onChange, onClose }: { value: HomeAppe
         }
       />
       {header.type === "color" && (
-        <div className="home-swatches gap-fixed-8" role="radiogroup" aria-label={t("Farbe", "Colour")}>
-          {COLORS.map((color) => (
-            <button key={color} type="button" role="radio" aria-checked={header.value === color} aria-label={color} style={{ background: color }} onClick={() => setHeader({ value: color })} />
+        <div className="home-swatches gap-fixed-8" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={choiceKeys}>
+          {COLORS.map((color, i) => (
+            <button key={color} type="button" role="radio" aria-checked={header.value === color} tabIndex={tabStop(i, COLORS.indexOf(header.value))} aria-label={colorName(color, t)} title={colorName(color, t)} style={{ background: color }} onClick={() => setHeader({ value: color })} />
           ))}
         </div>
       )}
       {header.type === "gradient" && (
-        <div className="home-swatches gap-fixed-8 wide" role="radiogroup" aria-label={t("Verlauf", "Gradient")}>
-          {headerGradients.map((g) => (
-            <button key={g} type="button" role="radio" aria-checked={header.value === g} aria-label={gradientName[g]} title={gradientName[g]} style={{ background: GRADIENTS[g] }} onClick={() => setHeader({ value: g })} />
+        <div className="home-swatches gap-fixed-8 wide" role="radiogroup" aria-label={t("Verlauf", "Gradient")} onKeyDown={choiceKeys}>
+          {headerGradients.map((g, i) => (
+            <button key={g} type="button" role="radio" aria-checked={header.value === g} tabIndex={tabStop(i, headerGradients.findIndex((x) => x === header.value))} aria-label={gradientName[g]} title={gradientName[g]} style={{ background: GRADIENTS[g] }} onClick={() => setHeader({ value: g })} />
           ))}
         </div>
       )}
       {header.type === "image" &&
         (images.length ? (
           <>
-            <div className="home-swatches gap-fixed-8 images" role="radiogroup" aria-label={t("Bild", "Image")}>
-              {images.map((p) => (
-                <button key={p.cover} type="button" role="radio" aria-checked={header.value === p.cover} aria-label={t(`Cover von ${p.title}`, `Cover of ${p.title}`)} style={{ backgroundImage: `url("${p.cover}")` }} onClick={() => setHeader({ value: p.cover })} />
+            <div className="home-swatches gap-fixed-8 images" role="radiogroup" aria-label={t("Bild", "Image")} onKeyDown={choiceKeys}>
+              {images.map((p, i) => (
+                <button key={p.cover} type="button" role="radio" aria-checked={header.value === p.cover} tabIndex={tabStop(i, images.findIndex((x) => x.cover === header.value))} aria-label={t(`Cover von ${p.title}`, `Cover of ${p.title}`)} style={{ backgroundImage: `url("${p.cover}")` }} onClick={() => setHeader({ value: p.cover })} />
               ))}
             </div>
             <label>

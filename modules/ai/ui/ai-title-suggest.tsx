@@ -5,9 +5,10 @@
 // on the prompt the server built – and lists them: pick one, change it in
 // the field, "Übernehmen" renames the page like typing the title would.
 // "Verwerfen" (or Escape) closes it; nothing changes without the click.
+// On phones it is a sheet with its buttons at the foot.
 // Loaded only when opened (modules/documents/ui/page-chrome.tsx).
 import { aiError } from "./ai-error";
-import { useEffectEvent, useRef, useState } from "react";
+import { useEffectEvent, useRef, useState, useId } from "react";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
@@ -29,6 +30,8 @@ const POPOVER =
 const OPTION =
   "cursor-pointer rounded-control border border-border px-2.5 py-1.75 text-left text-foreground wrap-anywhere ai-title-narrow:min-h-10";
 const STATUS = "m-0 display-grid justify-items-start gap-2 text-muted-foreground";
+import { Modal, SHEET_MEDIA } from "@/modules/ui/ui/ui";
+import { useMedia } from "@/modules/ui/ui/use-media";
 
 type Phase = { step: "working" } | { step: "done"; titles: string[] } | { step: "failed"; message: string };
 
@@ -57,6 +60,8 @@ export function AiTitleSuggest({
   const controller = useRef<AbortController | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const phone = useMedia(SHEET_MEDIA);
+  const formId = useId();
 
   const run = (body: { pageId: string; rowId?: string; locale: string }) => {
     controller.current?.abort();
@@ -99,16 +104,16 @@ export function AiTitleSuggest({
     return () => controller.current?.abort();
   }, [pageId, rowId, locale]);
   const retry = () => run({ pageId, ...(rowId && { rowId }), locale });
-  useBackLayer(true, onClose);
+  useBackLayer(!phone, onClose);
   useDocumentListener("keydown", (event) => {
-    if (event.key === "Escape") onClose();
+    if (!phone && event.key === "Escape") onClose();
   });
   useDocumentListener("pointerdown", (event) => {
-    if (box.current && (!(event.target instanceof Node) || !box.current.contains(event.target))) onClose();
+    if (!phone && box.current && (!(event.target instanceof Node) || !box.current.contains(event.target))) onClose();
   });
   useLayoutSync(() => {
-    if (phase.step !== "working") (phase.step === "done" ? field.current : box.current)?.focus();
-  }, [phase.step]);
+    if (phase.step !== "working") (phase.step === "done" && !phone ? field.current : box.current)?.focus();
+  }, [phase.step, phone]);
 
   const chosen = cleanTitle(value);
   const apply = async () => {
@@ -126,16 +131,25 @@ export function AiTitleSuggest({
     }
   };
   const label = t("Titel mit KI vorschlagen", "Suggest a title with AI");
-  return (
-    <div ref={box} className={POPOVER} role="dialog" aria-label={label} tabIndex={-1}>
-      <div className="flex items-center gap-1.5">
-        <Sparkle size={15} weight="fill" aria-hidden className="text-primary" />
-        <strong>{label}</strong>
-        {ranOn === "device" && phase.step === "done" && <DeviceAiChip />}
-        <button type="button" className="icon-button ml-auto" aria-label={t("Verwerfen", "Dismiss||reject")} title={t("Verwerfen", "Dismiss||reject")} onClick={onClose}>
-          <X size={15} />
-        </button>
-      </div>
+  const onDevice = ranOn === "device" && phase.step === "done" && <DeviceAiChip />;
+  const button = phone ? "button" : "button compact";
+  const buttons = phase.step === "done" && (
+    <>
+      <button type="button" className={button} disabled={applying} onClick={retry}>
+        <ArrowClockwise size={14} />
+        {t("Neue Vorschläge", "New suggestions")}
+      </button>
+      <button type="button" className={button} onClick={onClose}>
+        {t("Verwerfen", "Dismiss||reject")}
+      </button>
+      <button type="submit" form={formId} className={`${button} primary`} disabled={!chosen || applying}>
+        <Check size={14} />
+        {t("Übernehmen", "Apply")}
+      </button>
+    </>
+  );
+  const content = (
+    <>
       {phase.step === "working" && (
         <p className={STATUS} role="status">
           {t("Titel werden vorgeschlagen …", "Suggesting titles …")}
@@ -153,6 +167,7 @@ export function AiTitleSuggest({
       {phase.step === "done" && (
         <form
           className="display-grid gap-2.5"
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault();
             return apply();
@@ -177,22 +192,32 @@ export function AiTitleSuggest({
             <input disabled={applying} ref={field} className="min-h-8.5 w-full text-base ai-title-narrow:min-h-10" value={value} maxLength={TITLE_LIMITS.title + 40} onChange={(e) => setValue(e.target.value)} />
           </label>
           {applyError && <p role="alert">{applyError}</p>}
-          <div className="no-select flex flex-wrap justify-end gap-1.5">
-            <button type="button" className="button compact" disabled={applying} onClick={retry}>
-              <ArrowClockwise size={14} />
-              {t("Neue Vorschläge", "New suggestions")}
-            </button>
-            <button type="button" className="button compact" onClick={onClose}>
-              {t("Verwerfen", "Dismiss||reject")}
-            </button>
-            <button type="submit" className="button compact primary" disabled={!chosen || applying}>
-              <Check size={14} />
-              {t("Übernehmen", "Apply")}
-            </button>
-          </div>
+          {!phone && <div className="no-select flex flex-wrap justify-end gap-1.5">{buttons}</div>}
         </form>
       )}
       <AiProviderFooter device={ranOn ? ranOn === "device" : route.primary === "device"} />
+    </>
+  );
+  if (phone)
+    return (
+      <Modal open title={label} onClose={onClose} footer={buttons}>
+        <div ref={box} className="display-grid gap-2.5" tabIndex={-1}>
+          {onDevice}
+          {content}
+        </div>
+      </Modal>
+    );
+  return (
+    <div ref={box} className={POPOVER} role="dialog" aria-label={label} tabIndex={-1}>
+      <div className="flex items-center gap-1.5">
+        <Sparkle size={15} weight="fill" aria-hidden />
+        <strong>{label}</strong>
+        {onDevice}
+        <button type="button" className="icon-button" aria-label={t("Verwerfen", "Dismiss||reject")} title={t("Verwerfen", "Dismiss||reject")} onClick={onClose}>
+          <X size={15} />
+        </button>
+      </div>
+      {content}
     </div>
   );
 }

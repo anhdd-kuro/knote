@@ -252,3 +252,17 @@ test("dropped files: rights are those of creating records; a refused record leav
   await assert.rejects(upload(cleo, db, "y.png"), status(403));
   assert.equal(await files(), before);
 });
+
+test("versions that hold only their text move along; those of a database stay behind", async () => {
+  const db = await database("Notes");
+  const pageId = createdResult(await act(anna, { action: "page.create", spaceId: sid, title: "Minutes", kind: "document" })).id;
+  const add = (state: Uint8Array | null, html: string | null) => run("INSERT INTO snapshots(id,page_id,state,html,title,created_by) VALUES(?,?,?,?,?,?)", id(), pageId, state, html, "Minutes", anna.id);
+  await add(htmlState("<p>first</p>"), "<p>first</p>");
+  await add(null, "<p>second</p>");
+  await add(null, null);
+  const moved = conversion.parse(await act(anna, { action: "page.toRecord", pageId, databaseId: db }));
+  const { all } = await import("../modules/platform/db");
+  const kept = await all<{ html: string; state: Uint8Array }>("SELECT html,state FROM row_snapshots WHERE row_id=? ORDER BY html", String(moved.rowId));
+  assert.deepEqual(kept.map((v) => v.html), ["<p>first</p>", "<p>second</p>"]);
+  assert.ok(kept.every((v) => v.state.length > 0));
+});

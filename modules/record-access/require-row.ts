@@ -22,7 +22,7 @@ export async function requireRow(
     rowId,
     pageId,
   );
-  if (!row) throw new HttpError(404, "Datensatz nicht gefunden.");
+  if (!row) throw new HttpError(404, "Eintrag nicht gefunden.");
   await assertRowAccess(user, page, row, write);
   return { page, row };
 }

@@ -309,7 +309,7 @@ export async function deleteAccount(admin: Identity, userId: string) {
   if (userId === admin.id) throw new HttpError(400, "Das eigene Konto lässt sich hier nicht löschen.");
   const [target] = await orm.select({ disabled: u.disabled, demo_until: u.demo_until }).from(u).where(eq(u.id, userId)).limit(1);
   if (!target) throw new HttpError(404, "Benutzer nicht gefunden.");
-  if (!target.disabled) throw new HttpError(409, "Bitte das Konto zuerst deaktivieren.");
+  if (!target.disabled) throw new HttpError(409, "Bitte das Konto zuerst sperren.");
   if (await lastAdmin(userId)) throw new HttpError(409, "Das letzte Admin-Konto lässt sich nicht löschen.");
   const plan = await deletionPlan(userId);
   await removeAccount(userId, plan.removed, {});
@@ -374,7 +374,7 @@ export async function ownDeletionPlan(user: Identity): Promise<OwnPlan> {
       : (await lastAdmin(user.id))
         ? "Du bist das letzte Admin-Konto. Ernenne zuerst eine andere Person zum Admin."
         : blocked.length
-          ? `„${blocked[0].name}“ hat außer dir nur deaktivierte Mitglieder und niemanden, der den Arbeitsbereich übernimmt. Bitte wende dich an die Admins.`
+          ? `„${blocked[0].name}“ hat außer dir nur gesperrte Mitglieder und niemanden, der den Arbeitsbereich übernimmt. Bitte wende dich an die Admins.`
           : undefined;
   return {
     ...plan,

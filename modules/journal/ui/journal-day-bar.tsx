@@ -7,7 +7,8 @@ import { CalendarBlank, Crosshair, MapPin } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LOCALE_TAG, tr } from "@/modules/i18n/locale-tag";
 import { formatTimeOfDay } from "@/modules/ui/clock";
-import { api } from "@/modules/ui/ui/ui";
+import { api, ApiError } from "@/modules/ui/ui/ui";
+import { useRetryBackOnline } from "@/modules/ui/ui/load-state";
 import { MeetingNoteButton } from "./meeting-note-button";
 import { moodFaces } from "../journal-trackers";
 import type { Tracker, EntryData, DayEvent } from "../journal-extras";
@@ -55,11 +56,14 @@ export function JournalDayBar({
   }
   const place = draft?.place ?? saved.data.place;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const { data } = usePanelQuery(
+  const { data, error, refetch } = usePanelQuery(
     ["journal-events", pageId, zone, options.events],
     (signal) => api<{ events: DayEvent[]; calendarError: string }>(`/api/journals/${pageId}/events?zone=${encodeURIComponent(zone)}`, undefined, {}, signal),
     options.events,
   );
+  const eventsFailed = error !== null && !(error instanceof ApiError && error.status === 404);
+  const retryEvents = () => { refetch().catch((cause) => onError(journalError(cause))); };
+  useRetryBackOnline(() => { if (eventsFailed) retryEvents(); }, error);
   const events = data?.events;
   const calendarError = data?.calendarError;
   const save = (patch: EntryPatch) => {
@@ -95,7 +99,7 @@ export function JournalDayBar({
   const eventTime = (event: DayEvent) =>
     event.timed ? formatTimeOfDay(new Date(event.start), LOCALE_TAG) : t("Ganztägig", "All day");
   // Nothing switched on and no appointments: no bar at all.
-  if (!trackers.length && !options.place && !(events?.length || calendarError)) return null;
+  if (!trackers.length && !options.place && !(events?.length || calendarError || eventsFailed)) return null;
   return (
     <div className="journal-daybar display-grid grid-cols-[minmax(0,_1fr)] gap-fixed-10 m-[theme(--spacing-fixed-4)_0_theme(--spacing-fixed-18)] p-[theme(--spacing-fixed-12)_theme(--spacing-fixed-14)] [background:var(--surface)]">
       {trackers.length > 0 && (
@@ -204,10 +208,16 @@ export function JournalDayBar({
         )}
       </div>
       )}
-      {(events?.length || calendarError) ? (
+      {(events?.length || calendarError || eventsFailed) ? (
         <div className="journal-daybar-events">
           <CalendarBlank size={15} aria-hidden="true" />
           <ul aria-label={t("Termine", "Events||calendar")}>
+            {eventsFailed && (
+              <li className="muted">
+                {t("Die Termine konnten nicht geladen werden.", "The events could not be loaded.")}{" "}
+                <button type="button" className="text-button" onClick={retryEvents}>{t("Erneut versuchen", "Try again")}</button>
+              </li>
+            )}
             {events?.map((event, i) => (
               <li key={`${event.rowId || event.title}-${i}`}>
                 <time>{eventTime(event)}</time>

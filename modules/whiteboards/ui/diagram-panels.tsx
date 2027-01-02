@@ -37,6 +37,7 @@ import {
 import { startFrame } from "@/modules/whiteboards/whiteboard-prototype";
 import type { BoardApi, DiagramPanel } from "./board-context";
 import { IMPORT_ACTIONS, IMPORT_ERROR, ShapeLibrary } from "./shape-library";
+import { BarMenu, useBoardSheet } from "./board-sheet";
 import { PrototypeLinkSelect, PrototypePlayer } from "./prototype-player";
 import { TimelineEditor } from "./timeline-item";
 import { NetboxDialog, PortsAndCables, RackInspector, RackLibrary } from "./rack-panels";
@@ -228,7 +229,7 @@ function ImportDialog({ board, panel, onClose }: { board: BoardApi; panel: Extra
           className="w-full min-h-55 resize-y p-2.5 rounded-control border border-border bg-surface text-foreground [font-family:var(--font-mono)] text-sm-plus max-phone:text-[1rem] tab-2 box-border focus:border-ring focus:outline-2 focus:outline-primary focus:-outline-offset-1 leading-normal"
           aria-label={t("Diagrammtext", "Diagram text")}
           spellCheck={false}
-          placeholder={"flowchart TD\n  A[Start] --> B{?}\n  B -->|Ja| C[OK]"}
+          placeholder={`flowchart TD\n  A[Start] --> B{?}\n  B -->|${t("Ja", "Yes")}| C[OK]`}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -320,9 +321,10 @@ export function runAutoLayout(board: BoardApi, direction: LayoutDirection, t: T)
 export function DiagramStyleControls({ board, selected }: { board: BoardApi; selected: WhiteboardItem[] }) {
   const t = useT();
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const sheet = useBoardSheet();
   // Arrow keys, Home, End and Escape as in the page menu (#770).
   const layoutButton = useRef<HTMLButtonElement>(null);
-  const layoutMenu = useMenuKeys<HTMLSpanElement>({ open: layoutOpen, close: () => setLayoutOpen(false), trigger: layoutButton });
+  const layoutMenu = useMenuKeys<HTMLSpanElement>({ open: layoutOpen && !sheet, close: () => setLayoutOpen(false), trigger: layoutButton });
   const set = (props: Partial<WhiteboardItem>, list = selected) => board.transact(() => list.forEach((i) => !i.locked && board.setProps(i.id, props)));
   const connectors = selected.filter((i) => i.type === "connector");
   const onlyConnectors = connectors.length > 0 && connectors.length === selected.length;
@@ -368,14 +370,14 @@ export function DiagramStyleControls({ board, selected }: { board: BoardApi; sel
               <TreeStructure size={16} /> {t("Automatisch anordnen", "Arrange automatically")}
             </button>
             {layoutOpen && (
-              <span ref={layoutMenu.ref} className={ARRANGE_MENU} role="menu" aria-label={t("Automatisch anordnen", "Arrange automatically")} onKeyDown={layoutMenu.onKeyDown}>
+              <BarMenu role="menu" className={ARRANGE_MENU} panel={layoutMenu} label={t("Automatisch anordnen", "Arrange automatically")} onClose={() => setLayoutOpen(false)}>
                 <button role="menuitem" onClick={(e) => (refocus(e), setLayoutOpen(false), runAutoLayout(board, "TB", t))}>
                   {t("Von oben nach unten", "Top to bottom")}
                 </button>
                 <button role="menuitem" onClick={(e) => (refocus(e), setLayoutOpen(false), runAutoLayout(board, "LR", t))}>
                   {t("Von links nach rechts", "Left to right")}
                 </button>
-              </span>
+              </BarMenu>
             )}
           </span>
         </>

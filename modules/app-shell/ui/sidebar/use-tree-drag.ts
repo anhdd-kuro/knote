@@ -99,7 +99,7 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
   }
   // Moves a page dropped onto a row of the tree (by the handle or the
   // browser's drag); "success" in the app once it has moved (#777).
-  function moveInTree(source: string, targetId: string, placement: "before" | "after" | "inside") {
+  function moveInTree(source: string, targetId: string, placement: "before" | "after" | "inside", moved?: () => void) {
     // Several selected pages: as the bulk move, inside or beside the target.
     if (draggedPages(source).length > 1) {
       if (selectedPages.includes(targetId)) return;
@@ -109,7 +109,7 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
     runWorkspaceAction(movingChecked([source], { pageId: targetId }, async (meta) => {
       markTreeMove();
       const result = await act({ action: "page.move", pageId: source, targetId, placement, ...(!!meta && { meta }) });
-      if (result) treeHaptic("success");
+      if (result) { treeHaptic("success"); moved?.(); }
       return result;
     }));
   }
@@ -228,7 +228,7 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
       // showed it did nothing, #1082).
       clearTimeout(press.current?.timer);
       press.current = null;
-      if (e.pointerType !== "touch" || elementOf(e.target)?.closest(".nav-drag, .nav-add, .nav-more, .tree-toggle, .nav-section-tools")) return;
+      if (e.pointerType !== "touch" || elementOf(e.target)?.closest(".nav-drag, .nav-add, .nav-more, .nav-section-tools")) return;
       const { clientX: x, clientY: y } = e;
       press.current = {
         x,

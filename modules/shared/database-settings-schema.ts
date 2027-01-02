@@ -25,6 +25,7 @@ export const workflowSchema = z.object({
 export const automationTrigger = z.discriminatedUnion("type", [
   z.object({ type: z.literal("created") }),
   z.object({ type: z.literal("form") }),
+  z.object({ type: z.literal("button"), field: fid }),
   // A property changed; with `to` only when it changed to that value.
   z.object({ type: z.literal("changed"), field: fid, to: z.string().max(500).optional() }),
   // A date property is in the past and the record is not done.

@@ -22,9 +22,14 @@ import {
   Trash,
   X,
 } from "@phosphor-icons/react";
+import { ContextMenuSheet } from "@/modules/ui/ui/context-menu-sheet";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { useMenuKeys } from "@/modules/ui/ui/menu-keys";
+import { SHEET_MEDIA } from "@/modules/ui/ui/ui";
+import { useMedia } from "@/modules/ui/ui/use-media";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { MODEL_FORMAT_LABELS, isCadFormat, type LengthUnit, type ModelFormat } from "@/modules/files/model-formats";
 import { cubeViewName, formatBox, formatLength, type CubeKey, type DimensionAxis, type FaceView, type StandardView, type Vec3 } from "@/modules/viewers/model-geometry";
@@ -75,6 +80,7 @@ const MENU_VIEWS: [StandardView, string][] = [
 
 export default function ModelViewerDialog({ src, title, format, onClose }: { src: string; title: string; format: ModelFormat; onClose: () => void }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ModelScene | null>(null);
@@ -88,6 +94,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
   const [dimensions, setDimensions] = useState<{ axis: DimensionAxis; value: number }[] | null>(null);
   const [viewMenu, setViewMenu] = useState(false);
   const viewButton = useRef<HTMLButtonElement>(null);
+  const phone = useMedia(SHEET_MEDIA);
   const { ref: menuRef, onKeyDown: menuKeyDown } = useMenuKeys<HTMLDivElement>({ open: viewMenu, close: () => setViewMenu(false), trigger: viewButton });
   const cube = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -162,7 +169,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
 
   // Keys, focus in and back to the opener, the page held (#727).
   const dialog = useViewerDialog((event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || singleKeyOff(event)) return;
     if (event.key === "Escape") return onClose();
     const scene = sceneRef.current;
     if (!scene || (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]"))) return;
@@ -220,6 +227,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
     const [, de, en] = viewNames.find(([v]) => v === id)!;
     return t(de, en);
   };
+  const menuLabel = (id: StandardView) => (id === "iso" ? t("Isometrisch", "Isometric") : viewLabel(id));
   const openViewMenu = () => {
     // The menu hangs below its button, in the stage (the toolbar scrolls
     // sideways and would cut it off).
@@ -241,16 +249,16 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
         </button>
       </ViewerBar>
       <ViewerTools label={t("3D-Ansicht", "3D view")}>
-        <ViewerTool disabled={!ready} onClick={() => scene()?.home()} aria-label={t("Startansicht", "Home view")} title={t("Startansicht (0)", "Home view (0)")}>
+        <ViewerTool disabled={!ready} onClick={() => scene()?.home()} aria-label={t("Startansicht", "Home view")} title={t("Startansicht", "Home view") + keyHints.suffix("0")}>
           <HouseSimple size={18} />
         </ViewerTool>
         <ViewerTool disabled={!ready} onClick={() => scene()?.fit()} aria-label={t("Einpassen", "Fit to view")} title={t("Ganzes Modell zeigen", "Show the whole model")}>
           <ArrowsIn size={18} />
         </ViewerTool>
-        <ViewerTool disabled={!ready} onClick={() => scene()?.zoom(1)} aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern (+)", "Zoom in (+)")}>
+        <ViewerTool disabled={!ready} onClick={() => scene()?.zoom(1)} aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern", "Zoom in") + keyHints.suffix("Plus")}>
           <MagnifyingGlassPlus size={18} />
         </ViewerTool>
-        <ViewerTool disabled={!ready} onClick={() => scene()?.zoom(-1)} aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern (−)", "Zoom out (−)")}>
+        <ViewerTool disabled={!ready} onClick={() => scene()?.zoom(-1)} aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern", "Zoom out") + keyHints.suffix("-")}>
           <MagnifyingGlassMinus size={18} />
         </ViewerTool>
         <ViewerDivider />
@@ -355,7 +363,14 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
             </div>
           </div>
         )}
-        {viewMenu && (
+        {viewMenu && phone && (
+          <ContextMenuSheet
+            title={t("Ansicht", "View||3D view")}
+            items={MENU_VIEWS.map(([id]) => ({ icon: null, label: menuLabel(id), checked: view === id, run: () => scene()?.setView(id) }))}
+            onClose={() => setViewMenu(false)}
+          />
+        )}
+        {viewMenu && !phone && (
           // Below its button, in the stage (--viewer3d-menu-x).
           <div
             ref={menuRef}
@@ -374,7 +389,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
                 aria-keyshortcuts={key}
                 onClick={() => chooseView(id)}
               >
-                <span>{id === "iso" ? t("Isometrisch", "Isometric") : viewLabel(id)}</span>
+                <span>{menuLabel(id)}</span>
                 <kbd className="min-w-5 py-px px-1.5 border border-border rounded-[0.3125rem] text-secondary-text [font-family:inherit] text-xs text-center" aria-hidden="true">
                   {key}
                 </kbd>

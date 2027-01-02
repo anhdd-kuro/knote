@@ -16,8 +16,8 @@ import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
-import { EmptyState, SaveActions, SaveBar, SaveState, Switch, useSaveButton, useSaveState } from "@/modules/ui/ui/form-primitives";
+import { SettingGroup, SettingRow, SwitchRow, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
+import { EmptyState, SaveActions, SaveBar, SaveState, Switch, useSaveButton, useSaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { AdminStatus, FixLink, type StatusItem } from "@/modules/settings-kit/ui/admin-status";
 import { aiLocale } from "@/modules/i18n/i18n";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -81,6 +81,8 @@ const TEST_RESULT = "text-sm-plus text-secondary-text";
 // statistics show tokens only.
 function PriceRows({ prices, currency, model, onChange }: { prices: AiPriceRow[]; currency: AiCurrency; model?: string; onChange: (prices: AiPriceRow[], currency: AiCurrency) => void }) {
   const t = useT();
+  // Each row's key goes away with it: the price fields keep their own text.
+  const [keys, setKeys] = useState(() => prices.map((_, i) => i));
   const set = (i: number, patch: Partial<AiPriceRow>) => onChange(prices.map((p, k) => (k === i ? { ...p, ...patch } : p)), currency);
   const price = (raw: string) => {
     const n = Number(raw.replace(",", "."));
@@ -98,7 +100,7 @@ function PriceRows({ prices, currency, model, onChange }: { prices: AiPriceRow[]
         </Select>
       </SettingRow>
       {prices.map((p, i) => (
-        <div className={PRICE_ROW} key={i} role="group" aria-label={t(`Preis ${i + 1}`, `Price ${i + 1}`)}>
+        <div className={PRICE_ROW} key={keys[i]} role="group" aria-label={t(`Preis ${i + 1}`, `Price ${i + 1}`)}>
           <label className={cn(PRICE_LABEL, "main-narrow:col-span-full")}>
             <span>{t("Modell", "Model")}</span>
             <input className={PRICE_INPUT} type="text" value={p.model} maxLength={120} onChange={(e) => set(i, { model: e.target.value })} />
@@ -111,13 +113,28 @@ function PriceRows({ prices, currency, model, onChange }: { prices: AiPriceRow[]
             <span>{t(`Ausgabe je 1 Mio. Tokens (${currency})`, `Output per 1M tokens (${currency})`)}</span>
             <input className={PRICE_INPUT} type="text" inputMode="decimal" defaultValue={p.output ? String(p.output) : ""} onChange={(e) => set(i, { output: price(e.target.value) })} />
           </label>
-          <button type="button" className="button compact main-narrow:col-span-full main-narrow:[justify-self:start]" onClick={() => onChange(prices.filter((_, k) => k !== i), currency)}>
+          <button
+            type="button"
+            className="button compact main-narrow:col-span-full main-narrow:[justify-self:start]"
+            onClick={() => {
+              setKeys(keys.filter((_, k) => k !== i));
+              onChange(prices.filter((_, k) => k !== i), currency);
+            }}
+          >
             {t("Entfernen", "Remove")}
           </button>
         </div>
       ))}
       <div className="border-t border-t-border px-5.5 pt-3 pb-4">
-        <button type="button" className="button compact" disabled={prices.length >= 50} onClick={() => onChange([...prices, { model: prices.some((p) => p.model === model) ? "" : model || "", input: 0, output: 0 }], currency)}>
+        <button
+          type="button"
+          className="button compact"
+          disabled={prices.length >= 50}
+          onClick={() => {
+            setKeys([...keys, Math.max(-1, ...keys) + 1]);
+            onChange([...prices, { model: prices.some((p) => p.model === model) ? "" : model || "", input: 0, output: 0 }], currency);
+          }}
+        >
           {t("Preis für ein Modell hinzufügen", "Add a price for a model")}
         </button>
       </div>
@@ -263,7 +280,7 @@ function OllamaModels({ onPick, onError }: { onPick: (model: string) => void; on
             }}
           />
           <button type="button" className="button compact" disabled={busy || !name.trim()} onClick={pull}>
-            {busy ? t("Lädt herunter …", "Downloading …") : t("Modell herunterladen", "Download model")}
+            {busy ? t("Wird heruntergeladen …", "Downloading …") : t("Modell herunterladen", "Download model")}
           </button>
         </div>
         {progress && (
@@ -366,12 +383,7 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
     onError,
   });
   if (!view && retry) return retry;
-  if (!view || !draft)
-    return (
-      <p className="settings-loading" role="status">
-        {t("Wird geladen …", "Loading …")}
-      </p>
-    );
+  if (!view || !draft) return retry || <GroupLoading error={null} onRetry={() => reload()} />;
   const several = !!view.providers?.others.length;
   const saved = view.settings;
   const items: StatusItem[] = [saved.enabled ? { tone: "ok", label: t("KI an", "AI on") } : { tone: "off", label: t("KI aus", "AI off") }];
@@ -580,7 +592,7 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
             />
             <SwitchRow
               label={t("Nutzer dürfen eigene Anbieter/Schlüssel hinterlegen", "People may add their own provider/key")}
-              description={t("Unabhängig vom Anbieter der Instanz: Personen nutzen dann auch ihr eigenes Konto bei einem Anbieter. Eigene Anbieter erreichen nur öffentliche https-Adressen.", "Independent of the instance provider: people can use their own account with a provider. Own providers only reach public https addresses.")}
+              description={t("Unabhängig vom Anbieter der Instanz: Personen nutzen dann auch ihr eigenes Konto bei einem Anbieter. Eigene Anbieter erreichen nur öffentliche https-Adressen.", "Independent of the instance provider: people can use their own account with a provider. People's own providers only reach public https addresses.")}
               checked={draft.userProviders}
               onChange={(userProviders) => set({ userProviders })}
             />
@@ -686,7 +698,7 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
 }
 
 // Administration → Benutzer: may this person use AI ("selected people").
-export function AiUserSwitch({ userId, name, allowed, onChange }: { userId: string; name: string; allowed: boolean; onChange: () => void | Promise<void> }) {
+export function AiUserSwitch({ userId, name, allowed, onChange }: { userId: string; name: string; allowed: boolean; onChange: () => void | Promise<void>; onError: (message: string) => void | Promise<void> }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -769,12 +781,7 @@ function WorkspaceAiSettings({ boot, onError, onRefresh }: UserSettingsProps) {
         {view && <DeviceAiSettings view={view} command={command} saving={saving} readOnly />}
       </>
     );
-  if (!view)
-    return (
-      <p className="settings-loading" role="status">
-        {t("Wird geladen …", "Loading …")}
-      </p>
-    );
+  if (!view) return retry || <GroupLoading error={null} onRetry={() => reload()} />;
   const { status, settings, instance } = view;
   if (!instance.enabled)
     return (
@@ -782,7 +789,7 @@ function WorkspaceAiSettings({ boot, onError, onRefresh }: UserSettingsProps) {
         {retry}
         <SettingGroup title={t("Künstliche Intelligenz", "Artificial intelligence")}>
           <SettingRow label={t("Status", "Status")} description={t("Die Administration hat KI über den Server auf dieser Instanz nicht eingeschaltet.", "The administration has not turned on AI through the server on this instance.")}>
-            <span className="setting-value text-md-plus tabular-nums">{t("aus", "off")}</span>
+            <StatusBadge tone="off">{t("Aus", "Off")}</StatusBadge>
           </SettingRow>
           {!settings.enabled && <SwitchRow label={t("KI-Funktionen verwenden", "Use AI features")} checked={false} disabled={saving.state === "saving"} onChange={(enabled) => command({ action: "ai.settings", enabled })} />}
         </SettingGroup>
@@ -904,11 +911,11 @@ function DeviceAiSettings({
     >
       {!view.instance.device ? (
         <SettingRow label={t("Status", "Status")} description={t("Die Administration hat KI auf dem Gerät für diese Instanz ausgeschaltet.", "The administration has switched off on-device AI for this instance.")}>
-          <span className="setting-value text-md-plus tabular-nums">{t("aus", "off")}</span>
+          <StatusBadge tone="off">{t("Aus", "Off")}</StatusBadge>
         </SettingRow>
       ) : (
         <>
-          <SettingRow label={t(`${DEVICE_MODEL_NAME[model]} auf diesem Gerät`, `${DEVICE_MODEL_NAME[model]} on this device`)}>
+          <SettingRow label={state.bridge ? t(`${DEVICE_MODEL_NAME[model]} auf diesem Gerät`, `${DEVICE_MODEL_NAME[model]} on this device`) : t("KI auf diesem Gerät", "AI on this device")}>
             <span className="setting-value text-md-plus tabular-nums" data-device-ai={reason || "available"}>
               {t(lineDe, lineEn)}
             </span>
@@ -983,7 +990,7 @@ function OwnProvider({ view, command, onSaved, onError }: { view: UserView; comm
       }}
     >
       <SettingGroup
-        title={t("Eigener Anbieter", "Own provider")}
+        title={t("Eigener Anbieter", "Your own provider")}
         description={t(
           "Dein eigenes Konto bei einem KI-Anbieter, mit deinem Schlüssel. Der Schlüssel wird verschlüsselt gespeichert, nie angezeigt und nur an genau diese Adresse gesendet; ändert sich die Adresse, wird er gelöscht.",
           "Your own account with an AI provider, with your key. The key is stored encrypted, never shown and only sent to exactly this address; if the address changes, it is deleted.",
@@ -1000,12 +1007,12 @@ function OwnProvider({ view, command, onSaved, onError }: { view: UserView; comm
             </>
           ) : view.instance.userProviders ? (
             <button type="button" className="button compact" onClick={() => setDraft(blankProvider("openai"))}>
-              {t("Eigenen Anbieter einrichten", "Set up own provider")}
+              {t("Eigenen Anbieter einrichten", "Set up your own provider")}
             </button>
           ) : null
         }
       >
-        {!view.instance.userProviders && <p className="callout">{t("Eigene Anbieter sind auf dieser Instanz nicht mehr erlaubt.", "Own providers are no longer allowed on this instance.")}</p>}
+        {!view.instance.userProviders && <p className="callout">{t("Eigene Anbieter sind auf dieser Instanz nicht mehr erlaubt.", "Your own providers are no longer allowed on this instance.")}</p>}
         {providers.list}
         {draft && (
           <>

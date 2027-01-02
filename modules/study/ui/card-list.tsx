@@ -298,7 +298,7 @@ export default function StudyCardList({
         <input
           type="search"
           className="min-w-0 flex-[1_1_12.5rem]"
-          placeholder={t("Suchen, z. B. is:due tag:bio prop:lapses>2", "Search, e.g. is:due tag:bio prop:lapses>2")}
+          placeholder={t("Karten durchsuchen", "Search cards")}
           aria-label={t("Karten durchsuchen", "Search cards")}
           value={search}
           spellCheck={false}
@@ -307,7 +307,7 @@ export default function StudyCardList({
         />
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
-            <button className="button compact" aria-label={t("Spalten wählen", "Choose columns")}>
+            <button className="button" aria-label={t("Spalten wählen", "Choose columns")}>
               <Columns aria-hidden /> {t("Spalten", "Columns")} <CaretDown aria-hidden />
             </button>
           </Dropdown.Trigger>
@@ -451,7 +451,9 @@ export default function StudyCardList({
                 {visible.slice(0, shownCount).map((c) => (
                   <tr key={keyOf(c)} className={c.suspended ? `is-suspended ${ROW}` : ROW}>
                     <td className={CHECK_TD}>
-                      <input type="checkbox" aria-label={t(`„${cardName(c)}“ auswählen`, `Select “${cardName(c)}”`)} checked={selected.has(keyOf(c))} onChange={() => toggle(c)} />
+                      <label className="hit-check">
+                        <input type="checkbox" aria-label={t(`„${cardName(c)}“ auswählen`, `Select “${cardName(c)}”`)} checked={selected.has(keyOf(c))} onChange={() => toggle(c)} />
+                      </label>
                     </td>
                     <td className={`${TD} min-w-50 study-phone:min-w-0`}>
                       <span className="inline-flex items-center gap-1 wrap-anywhere [tr.is-suspended_&]:text-muted-foreground">

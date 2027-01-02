@@ -34,6 +34,7 @@ import {
 } from "@phosphor-icons/react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { useLocale } from "@/modules/i18n/ui/i18n";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { PublishDialog, useMarketplace } from "@/modules/editor-kit/ui/marketplace";
@@ -62,7 +63,7 @@ import { AiBuilderDialog, StartScreen } from "./start";
 import { useAiAvailability } from "@/modules/ui/ui/ai-context";
 import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import type { CanvasProps, NodeStatus } from "./canvas";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { PHONE_MEDIA } from "@/modules/ui/phone-media";
 import { cn } from "@/modules/ui/cn";
@@ -175,7 +176,7 @@ function WorkflowPage(props: WorkflowViewProps & { canSave: () => boolean }) {
     setRunId(id);
     setTab("runs");
   };
-  const renderGraph = (graph: WorkflowGraph, statuses: Map<string, NodeStatus>, selected: string | null, onSelect: (id: string | null) => void) => (
+  const renderGraph = (graph: WorkflowGraph, statuses: Map<string, NodeStatus>, selected: string | null, onSelect?: (id: string | null) => void) => (
     <ReadOnlyGraph graph={graph} ws={ws} statuses={statuses} selected={selected} onSelect={onSelect} list={phone} />
   );
   const renderActivation = (graph: WorkflowGraph, flush: () => Promise<void>, onPick: (id: string) => void) => (
@@ -262,14 +263,16 @@ function WorkflowPage(props: WorkflowViewProps & { canSave: () => boolean }) {
           </span>
         </p>
       )}
-      <div className="no-select flex gap-0.5 border-b border-b-border" role="tablist" aria-label={t("Ansicht", "View")}>
-        {tabs.map((x) => (
+      {/* A tab loads the canvas or its list: the arrow keys only move, Enter opens. */}
+      <div className="no-select flex gap-0.5 border-b border-b-border" role="tablist" aria-label={t("Ansicht", "View")} onKeyDown={focusKeys}>
+        {tabs.map((x, i) => (
           <button
             key={x.id}
             type="button"
             role="tab"
             id={`wf-tab-${x.id}-${pageId}`}
             aria-selected={tab === x.id}
+            tabIndex={tabStop(i, tabs.findIndex((y) => y.id === tab))}
             aria-controls={`wf-panel-${pageId}`}
             className={cn(TAB, x.id === "approvals" && waitingForMe && TAB_ATTENTION)}
             onClick={() => {
@@ -292,13 +295,13 @@ function WorkflowPage(props: WorkflowViewProps & { canSave: () => boolean }) {
             canRestore={manage && props.editable && !!state.draft}
             onRestored={props.onReload}
             onError={onError}
-            renderGraph={(graph) => renderGraph(graph, NO_STATUS, null, NOOP)}
+            renderGraph={(graph) => renderGraph(graph, NO_STATUS, null)}
           />
         ) : tab === "runs" ? (
           runId ? (
             <RunView runId={runId} canEdit={manage} onBack={() => setRunId(null)} onError={onError} renderGraph={renderGraph} onApprovals={() => setTab("approvals")} />
           ) : (
-            <RunList pageId={pageId} graph={shownGraph} onOpen={setRunId} onError={onError} />
+            <RunList onError={onError} pageId={pageId} graph={shownGraph} onOpen={setRunId} />
           )
         ) : canEditDraft ? (
           <Editor {...props} ws={ws} renderActivation={renderActivation} onActivate={() => setActivating(true)} onOpenRun={openRun} />
@@ -307,7 +310,7 @@ function WorkflowPage(props: WorkflowViewProps & { canSave: () => boolean }) {
             {phone && manage && <p className="muted mx-0 mt-1 mb-0">{t("Bearbeiten auf Tablet oder Computer.", "Edit on a tablet or computer.")}</p>}
             {!manage && state.status === "draft" && <p className="muted">{t("Dieser Workflow wurde noch nicht aktiviert.", "This workflow has not been activated yet.")}</p>}
             {(manage ? shownGraph : state.active?.graph) && (
-              <ReadOnlyGraph graph={(manage ? shownGraph : state.active?.graph)!} ws={ws} statuses={NO_STATUS} selected={null} onSelect={NOOP} list={phone} />
+              <ReadOnlyGraph graph={(manage ? shownGraph : state.active?.graph)!} ws={ws} statuses={NO_STATUS} selected={null} list={phone} />
             )}
           </>
         )}
@@ -328,7 +331,7 @@ function WorkflowPage(props: WorkflowViewProps & { canSave: () => boolean }) {
 }
 
 // A graph to look at: the canvas (computers, tablets) or the list (phones).
-function ReadOnlyGraph({ graph, ws, statuses, selected, onSelect, list }: { graph: WorkflowGraph; ws: Omit<Workspace, "fields">; statuses: Map<string, NodeStatus>; selected: string | null; onSelect: (id: string | null) => void; list: boolean }) {
+function ReadOnlyGraph({ graph, ws, statuses, selected, onSelect, list }: { graph: WorkflowGraph; ws: Omit<Workspace, "fields">; statuses: Map<string, NodeStatus>; selected: string | null; onSelect?: (id: string | null) => void; list: boolean }) {
   const { fields } = useDatabases(databasesOf(graph));
   const full = { ...ws, fields };
   const noop = NOOP;
@@ -515,7 +518,7 @@ function Editor(props: EditorProps) {
   };
 
   const key = (e: KeyboardEvent) => {
-    if (inField(e.target) || e.altKey) return;
+    if (inField(e.target) || e.altKey || singleKeyOff(e)) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = shortcutLetter(e);
     // Undo and redo from anywhere in the editor, the list and the panel too.

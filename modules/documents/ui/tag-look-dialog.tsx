@@ -7,6 +7,7 @@
 // opens (lazyView): Settings → Tags and the tag view.
 import { documentFailed } from "./document-action";
 import { useState } from "react";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "@/modules/ui/ui/ui";
 import { IconChoice } from "@/modules/ui/ui/icon-choice";
@@ -30,6 +31,7 @@ export default function TagLookDialog({
   const t = useT();
   const [busy, setBusy] = useState(false);
   const change = async (patch: TagLookPatch) => {
+    if (busy) return;
     setBusy(true);
     try {
       await save(patch);
@@ -50,17 +52,18 @@ export default function TagLookDialog({
           <span className="tag-look-label" id={`tag-look-color-${tag.id}`}>
             {t("Farbe", "Colour")}
           </span>
-          <div className="tag-look-colors" role="radiogroup" aria-labelledby={`tag-look-color-${tag.id}`}>
-            {PAGE_TAG_COLORS.map((color) => (
+          <div className="tag-look-colors" role="radiogroup" aria-labelledby={`tag-look-color-${tag.id}`} onKeyDown={focusKeys}>
+            {PAGE_TAG_COLORS.map((color, i) => (
               <button
                 key={color}
                 type="button"
                 role="radio"
                 aria-checked={tag.color === color}
+                tabIndex={tabStop(i, PAGE_TAG_COLORS.indexOf(tag.color))}
                 aria-label={colorLabel(color, t)}
                 title={colorLabel(color, t)}
                 className={`tag-color-swatch page-tag-${color}`}
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onClick={() => tag.color !== color && change({ color })}
               />
             ))}

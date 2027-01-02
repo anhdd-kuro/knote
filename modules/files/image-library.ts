@@ -53,12 +53,11 @@ import type { Identity, Page } from "@/modules/shared/types";
 import { sanitizeFileName, stripLocation, verifiedMime } from "./upload-safety";
 import { maxUploadMbFor } from "@/modules/admin/user-limits";
 
-export { allowedPexelsUrl, PEXELS_API, PEXELS_IMAGES, photoPath, pictureUrl } from "./image-provider-pexels";
+export { allowedPexelsUrl } from "./image-provider-pexels";
 export type { ProviderId } from "./image-provider";
 export { activeProvider, imageLibraryAdminView, libraryKey, providerKey, saveImageLibraryKey } from "./image-library-key";
 export { clearImageLibraryCache } from "./image-library-cache";
 const providers = { pexels, pixabay, openverse } satisfies Record<ProviderId, ImageProvider>;
-export const providerOf = (id: ProviderId) => providers[id];
 
 const COVER_MAX_BYTES = 15 * 1024 * 1024;
 const THUMB_MAX_BYTES = 1024 * 1024;
@@ -71,7 +70,6 @@ const COVER_ACCEPT = "image/jpeg,image/png,image/webp,*/*;q=0.1";
 
 /* ---------- The fetch (replaceable in tests: tests/pexels.test-utils.ts, tests/image-providers.test-utils.ts) ---------- */
 
-export type PexelsAnswer = LibraryAnswer;
 export type PexelsFetch = LibraryFetch;
 export type { LibraryAnswer, LibraryFetch } from "./image-provider";
 const viaSafeFetch: LibraryFetch = async (url, options) => {

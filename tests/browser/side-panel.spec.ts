@@ -199,6 +199,29 @@ test("a PDF beside a document: shared annotations, page and zoom kept while writ
   await expect(panel.getByRole("button", { name: "Anmerken" })).toHaveAttribute("aria-pressed", "true");
   const tools = panel.getByRole("toolbar", { name: "Werkzeuge zum Anmerken" });
   await expect(tools.getByRole("radio", { name: "Stift", exact: true })).toHaveAttribute("aria-checked", "true");
+  // The panel opens narrower than the bar: the state, versions and save close
+  // its first row, the tools go on below it (#2099) – with any tool in hand.
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(560);
+  const place = () =>
+    tools.evaluate((bar) => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      const groups = [...bar.children].filter((el) => !el.classList.contains("ink-end"));
+      const end = box(bar.querySelector(":scope > .ink-end")!),
+        first = box(groups[0]);
+      return {
+        firstRow: Math.abs(end.top + end.height / 2 - first.top - first.height / 2) < 2,
+        atTheRight: box(bar).right - end.right < 16,
+        below: groups.some((el) => box(el).top >= first.bottom),
+      };
+    });
+  const closesFirstRow = { firstRow: true, atTheRight: true, below: true };
+  await expect.poll(place).toEqual(closesFirstRow);
+  await tools.getByRole("radio", { name: "Radierer" }).click();
+  await expect(tools.getByRole("radiogroup", { name: "Farbe" })).toHaveCount(0);
+  await expect.poll(place).toEqual(closesFirstRow);
+  await tools.getByRole("radio", { name: "Stift", exact: true }).click();
+  await expect(tools.getByRole("radiogroup", { name: "Farbe" })).toBeVisible();
+  await expect.poll(place).toEqual(closesFirstRow);
   const cdp = await page.context().newCDPSession(page);
   const first = (await panel.locator('.pdf-page-wrap[data-page="1"]').boundingBox())!;
   await pen(cdp, path({ x: first.x + 40, y: first.y + 80 }, { x: first.x + 220, y: first.y + 120 }));
@@ -342,6 +365,39 @@ test("phones: a long press on a PDF opens the menu, the panel is a bottom sheet"
   expect(Math.round(sheet.width)).toBe(390);
   await expect(panel.locator(".pdf-page-wrap .ink-layer")).toHaveCount(2, { timeout: 15_000 });
   await shoot(page, "pdf-panel-phone", info.project.name);
+  // Beside the file's name: the download, "…" and closing.
+  const tools = panel.locator(".side-panel-head").locator("button, a");
+  await expect(tools).toHaveCount(3);
+  for (const size of await tools.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))) expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+  // Writing on it, on from the start: the row's end (versions, save) stays,
+  // the tools before it fade while more follow, and the chosen pen or one
+  // pressed half under it comes out whole.
+  await expect(panel.getByRole("button", { name: "Anmerken", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const ink = panel.getByRole("toolbar", { name: "Werkzeuge zum Anmerken" });
+  await expect(ink).toHaveAttribute("data-more-end", "");
+  const favourite = ink.getByRole("button", { name: /^Lieblingsstift 1:/ });
+  const hidden = () => favourite.evaluate((el) => el.getBoundingClientRect().right - el.closest(".ink-toolbar")!.querySelector(".ink-end")!.getBoundingClientRect().left);
+  await expect(favourite).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(hidden).toBeLessThanOrEqual(0);
+  await ink.evaluate((el) => el.scrollTo(0, 0));
+  expect(await hidden()).toBeGreaterThan(0);
+  // A tool that is pressed stays where it is: pressed again it opens its settings.
+  const marker = ink.getByRole("radio", { name: "Textmarker" });
+  await marker.tap();
+  await expect(marker).toBeChecked();
+  expect(await ink.evaluate((el) => el.scrollLeft)).toBe(0);
+  await favourite.dispatchEvent("click");
+  expect(await hidden()).toBeLessThanOrEqual(0);
+  await ink.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+  await expect(ink).not.toHaveAttribute("data-more-end");
+  await panel.getByRole("button", { name: "Weitere Aktionen" }).tap();
+  const more = page.getByRole("dialog", { name: "Weitere Aktionen" });
+  for (const name of ["Umbenennen", "Versionen"]) await expect(more.getByRole("menuitem", { name })).toBeVisible();
+  await more.getByRole("menuitem", { name: "Im PDF-Viewer öffnen" }).tap();
+  const viewer = page.getByRole("dialog", { name: "Fahrplan.pdf" });
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Schließen", exact: true }).tap();
+  await expect(viewer).toHaveCount(0);
   await panel.getByRole("button", { name: "Seitenfenster schließen" }).tap();
   await expect(panel).toHaveCount(0);
   expect(errors).toEqual([]);

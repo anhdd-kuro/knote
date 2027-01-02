@@ -43,8 +43,9 @@
 //     render it only while something changed, or always for a form that
 //     saves as a whole.
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, createContext, useContext } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, createContext, useContext, useCallback } from "react";
 import { CaretRight, type Icon } from "@phosphor-icons/react";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { Modal } from "@/modules/ui/ui/ui";
 import { SaveState, type SaveStatus } from "@/modules/ui/ui/form-primitives";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -94,6 +95,11 @@ export function SettingsDialog<K extends string>({
   const t = useT();
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
+  // Not an effect: the dialog puts its content in the page after the first one.
+  const nav = useCallback((el: HTMLDivElement | null) => {
+    tabs.current = el;
+    return fadeAtEnd(el);
+  }, []);
   const layout = !!sections?.length;
   // A section starts at its top.
   useLayoutSync(() => {
@@ -113,7 +119,7 @@ export function SettingsDialog<K extends string>({
   };
   const body = layout ? (
     <div className="sd-layout display-grid [align-items:start]">
-      <div className="sd-nav top-fixed-48" role="tablist" aria-orientation="vertical" aria-label={navLabel ?? t("Bereiche der Einstellungen", "Settings sections")} ref={tabs} onKeyDown={onTabKey}>
+      <div className="sd-nav top-fixed-48" role="tablist" aria-orientation="vertical" aria-label={navLabel ?? t("Bereiche der Einstellungen", "Settings sections")} ref={nav} onKeyDown={onTabKey}>
         {sections!.map((s) => {
           const Icon = s.icon;
           return (

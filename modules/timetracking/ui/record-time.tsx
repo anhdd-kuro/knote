@@ -2,13 +2,15 @@
 import { errorText } from "@/modules/platform/error-message";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { displayDate } from "@/modules/shared/display-date";
-import { useId, useState } from "react";
+import { useCallback, useId, useState, useRef } from "react";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { Play, Stop, Trash, Timer } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
-import { Select } from "@/modules/ui/ui/select";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { Select } from "@/modules/ui/ui/select";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { clockText, entrySeconds, formatDuration, parseMinutes, timeEntryDay } from "@/modules/shared/durations";
 import { TIMER_CHANGED, offerUndoStart, timerChanged } from "@/modules/ui/ui/row-timer";
@@ -55,17 +57,30 @@ export function RecordTime({
   const [wrong, setWrong] = useState<string | null>(null);
   const wrongId = useId();
   const [showAll, setShowAll] = useState(false);
-  useSubscription(() => {
-    const reload = () => {
-      api<Data>(`/api/time-entries?page=${pageId}&row=${row.id}&field=${encodeURIComponent(field.id)}`)
-        .then(setData)
-        .catch(() => setData(null));
-    };
-    reload();
-    // Started or stopped elsewhere in this tab (a view's ▶️/⏹️, #963).
-    window.addEventListener(TIMER_CHANGED, reload);
-    return () => window.removeEventListener(TIMER_CHANGED, reload);
+  const [failed, setFailed] = useState<unknown>(null);
+  // The newest read or change; an older one's answer no longer counts.
+  const run = useRef(0);
+  const [reload, setReload] = useState(0);
+  const load = useCallback(async (signal: AbortSignal) => {
+    const mine = ++run.current;
+    const answer = await api<Data>(`/api/time-entries?page=${pageId}&row=${row.id}&field=${encodeURIComponent(field.id)}`, undefined, {}, signal);
+    return { mine, answer };
   }, [pageId, row.id, field.id]);
+  useAbortableTask(load, {
+    reload,
+    onSuccess: ({ mine, answer }) => {
+      if (mine !== run.current) return;
+      setData(answer);
+      setFailed(null);
+    },
+    onError: setFailed,
+  });
+  // Started or stopped elsewhere in this tab (a view's ▶️/⏹️, #963).
+  useSubscription(() => {
+    const changed = () => setReload((n) => n + 1);
+    window.addEventListener(TIMER_CHANGED, changed);
+    return () => window.removeEventListener(TIMER_CHANGED, changed);
+  }, []);
   useSubscription(() => {
     const timer = data?.running ? setInterval(() => setNow(Date.now()), 1000) : undefined;
     return () => clearInterval(timer);
@@ -74,7 +89,9 @@ export function RecordTime({
     setBusy(true);
     try {
       const result = await api<Data & { entryId?: string }>("/api/command", { pageId, rowId: row.id, fieldId: field.id, ...body });
+      run.current++;
       setData(result);
+      setFailed(null);
       if (body.action === "time.start" || body.action === "time.stop") timerChanged();
       onChanged();
       if (body.action === "time.start") offerUndoStart(t, { pageId, entryId: result.entryId, title: title || t("Ohne Titel", "Untitled") }, onChanged);
@@ -84,7 +101,18 @@ export function RecordTime({
       setBusy(false);
     }
   };
-  if (!data) return null;
+  const heading = (
+    <h3>
+      <Timer aria-hidden /> {field.name}
+    </h3>
+  );
+  if (!data)
+    return failed === null ? null : (
+      <section className="settings-section record-time" aria-label={field.name}>
+        {heading}
+        <LoadFailed size="sm" error={failed} onRetry={() => setReload((n) => n + 1)} />
+      </section>
+    );
   const running = data.running ? entrySeconds(data.running, null, now) : 0;
   const total = data.entries.filter((e) => e.end !== null).reduce((s, e) => s + e.seconds, 0) + running;
   const over = estimate !== null && total > estimate * 3600;
@@ -97,9 +125,7 @@ export function RecordTime({
   };
   return (
     <section className="settings-section record-time" aria-label={field.name}>
-      <h3>
-        <Timer aria-hidden /> {field.name}
-      </h3>
+      {heading}
       <div className="record-time-head flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] mb-fixed-8">
         <strong className={over ? "over" : ""}>{formatDuration(total)}</strong>
         {estimate !== null && (

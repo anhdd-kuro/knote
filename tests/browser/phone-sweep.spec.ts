@@ -119,7 +119,7 @@ for (const size of SIZES) {
     for (const [name, hash] of [
       ["Seite", `page=${doc}`],
       ["Tabelle", `page=${db}`],
-      ["Datensatz", `page=${db}&row=${first}`],
+      ["Eintrag", `page=${db}&row=${first}`],
     ]) {
       await openView(page, hash);
       await look(page, size, name, found);

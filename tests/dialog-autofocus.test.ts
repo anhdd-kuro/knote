@@ -13,6 +13,7 @@ const g = globalThis;
 for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMParser"] as const) Object.assign(g, { [key]: win[key] });
 Object.assign(g, {
   window: win,
+  EventTarget: win.EventTarget,
   getComputedStyle: win.getComputedStyle.bind(win),
   matchMedia: win.matchMedia.bind(win),
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),

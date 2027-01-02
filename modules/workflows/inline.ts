@@ -7,6 +7,7 @@
 //
 // Writes on the triggering record are collected and made in one update at
 // the end; they cause no further rules or immediate parts (no loops).
+import { userLocale } from "@/modules/platform/user-locale";
 import { z } from "zod";
 import { errorMessage } from "@/modules/platform/error-message";
 import { DEFAULT_LOCALE } from "@/modules/i18n/i18n";
@@ -23,7 +24,6 @@ import { standingRights, stripCells } from "@/modules/record-access/field-access
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { doneRule, type Automation } from "@/modules/database-model/database-settings-schema";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
-import { userLocale } from "@/modules/platform/user-locale";
 import { recordStatusChange } from "./status-log";
 import { nodeSpec, runsInline, skipPort } from "./catalog";
 import { nodeMap, outgoing, type WorkflowGraph, type WorkflowNode } from "./graph";
@@ -38,7 +38,7 @@ import type { TaskRun } from "./automation-task";
 type Cells = Row["cells"];
 const text = (v: Cells[string]) => (v === true || v === false ? String(v) : cellText(v));
 
-function ruleTriggered(a: Automation, event: RecordEventKind, before: Cells | null, after: Cells, fields: Field[]) {
+function ruleTriggered(a: Automation, event: RecordEventKind, before: Cells | null, after: Cells, fields: Field[], pressed?: string) {
   const t = a.trigger;
   if (t.type === "created") return event === "created" || event === "form";
   if (t.type === "form") return event === "form";
@@ -46,6 +46,8 @@ function ruleTriggered(a: Automation, event: RecordEventKind, before: Cells | nu
   // SLA at risk / missed (#1264): modules/sla/sla-server.ts names the rule (`only`).
   if (t.type === "sla") return event === "sla";
   if (event === "sla") return false;
+  // A button was pressed (#2087): the rules of this button.
+  if (t.type === "button") return event === "button" && t.field === pressed;
   if (t.type === "schedule") return false;
   if (event !== "updated" || !before) return false;
   const field = fields.find((f) => f.id === t.field);
@@ -185,7 +187,7 @@ function ruleRights(batch: InlineBatch, actor: Identity | null) {
 const asksHidden = (a: Automation, hidden: Set<string>) => ("field" in a.trigger && hidden.has(a.trigger.field)) || a.conditions.some((c) => hidden.has(c.field));
 
 // Each matching database rule runs as a graph. Their writes share one batch.
-export async function runRuleAutomations(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; only?: string }) {
+export async function runRuleAutomations(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; only?: string; field?: string }) {
   const settings = await databaseSettings(input.page.id);
   const automations = (settings.automations || []).filter((a) => a.enabled && (!input.only || a.id === input.only) && !a.workflow);
   // Rules with "Aufgabe erstellen" that fired: their tasks run after the
@@ -198,7 +200,7 @@ export async function runRuleAutomations(input: { page: Page; rowId: string; act
   let fired = 0;
   const rightsOf = ruleRights(batch, input.actor);
   for (const a of automations) {
-    if (!ruleTriggered(a, input.event, input.before ?? null, batch.row.cells, batch.fields)) continue;
+    if (!ruleTriggered(a, input.event, input.before ?? null, batch.row.cells, batch.fields, input.field)) continue;
     const rights = await rightsOf(a.createdBy || null);
     if (asksHidden(a, rights.hidden)) continue;
     const record = { id: batch.rowId, database: { id: input.page.id }, fields: rights.cells };

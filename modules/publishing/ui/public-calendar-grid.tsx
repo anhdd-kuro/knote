@@ -1,11 +1,17 @@
 "use client";
 import { useHydrated } from "@tanstack/react-router";
 import { checkShareResponse, publishingError, usePublishingAction } from "./publishing-action";
+import { serverFetch } from "@/modules/platform/server-fetch";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { z } from "zod";
 import type { Row } from "@/modules/shared/types";
 import { useState, type CSSProperties, Fragment } from "react";
 import { ArrowsLeftRight } from "@phosphor-icons/react";
+import { announce } from "@/modules/ui/announce";
+import type { OptionColor } from "@/modules/shared/option-colors";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { focusSoon } from "@/modules/ui/ui/focus-after";
+import { Modal } from "@/modules/ui/ui/ui";
 
 export type PublicCalendarEntry = {
   rowId: string;
@@ -14,6 +20,8 @@ export type PublicCalendarEntry = {
   start: string;
   end: string;
   occurrence: boolean;
+  // The option's colour ("Farbe nach", #2093).
+  color?: OptionColor;
 };
 const shift = (date: string, days: number) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -64,21 +72,37 @@ export function PublicCalendarGrid({
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState(""),
     [over, setOver] = useState<string | null>(null),
-    [movingId, setMoving] = useState<string | null>(null);
+    [movingId, setMovingId] = useState<string | null>(null),
+    [dialogOpen, setDialogOpen] = useState(false);
   // Today is marked once in the browser (#740): the server does not know
   // the visitor's time zone, and the marker must not differ on hydration.
   const [localDay] = useState(localToday);
   const today = hydrated ? localDay : "";
-  const moving = entries.find((entry) => entry.rowId === movingId && !entry.occurrence);
+  const shown = entries.find((entry) => entry.rowId === movingId && !entry.occurrence);
   const gridStyle: CSSProperties & { "--calendar-weekdays": number } = { "--calendar-weekdays": weekends ? 7 : 5 };
+  // This route reloads from the server after a move. Restore focus only on
+  // this history entry, once, using the new page's visible entries.
+  useLayoutSync(() => {
+    const { movedCalendarRow, ...rest } = history.state ?? {};
+    if (!movedCalendarRow || movedCalendarRow.pageId !== pageId) return;
+    try {
+      history.replaceState(rest, "");
+    } catch {
+      return;
+    }
+    const entry = entries.find((e) => e.rowId === movedCalendarRow.rowId && !e.occurrence);
+    if (!editable || !entry) return;
+    announce(t(`„${entry.title}“ verschoben`, `Moved “${entry.title}”`));
+    focusSoon(() => document.querySelector(`[data-move-row="${CSS.escape(entry.rowId)}"]`), document.body);
+  }, [entries, editable, pageId, t]);
   async function move(entry: PublicCalendarEntry, day: string) {
-    if (!editable || entry.occurrence || day === entry.start) return;
+    if (!editable || entry.occurrence || day === entry.start) return setDialogOpen(false);
     const signal = begin();
     if (!signal) return;
     setError("");
     try {
       const query = new URLSearchParams({ pageId, rowId: entry.rowId });
-      const current = await fetch(`/api/share/${token}?${query}`, {
+      const current = await serverFetch(t, `/api/share/${token}?${query}`, {
         cache: "no-store", signal,
       });
       const data = await current.json();
@@ -95,7 +119,7 @@ export function PublicCalendarGrid({
       if (endField && data.cells[endField])
         cells[endField] = keep(data.cells[endField]);
       setWriting(true);
-      const response = await fetch(`/api/share/${token}`, {
+      const response = await serverFetch(t, `/api/share/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -109,7 +133,12 @@ export function PublicCalendarGrid({
       const result = await response.json();
       if (signal.aborted) return;
       checkShareResponse(response, result);
-      setMoving(null);
+      try {
+        history.replaceState({ ...history.state, movedCalendarRow: { pageId, rowId: entry.rowId } }, "");
+      } catch {
+        announce(t(`„${entry.title}“ verschoben`, `Moved “${entry.title}”`));
+      }
+      setDialogOpen(false);
       location.reload();
     } catch (e) {
       if (!signal.aborted) setError(publishingError(e, token));
@@ -118,6 +147,17 @@ export function PublicCalendarGrid({
       finish(signal);
     }
   }
+  const failed = error && (
+    <p role="alert" className="field-error">
+      {error}
+    </p>
+  );
+  const close = () => {
+    if (busy && writing) return;
+    cancel();
+    setDialogOpen(false);
+    setError("");
+  };
   return (
     <>
       <div
@@ -172,7 +212,7 @@ export function PublicCalendarGrid({
                   className="public-calendar-item flex items-center gap-fixed-2 min-w-[0]"
                 >
                   <a
-                    className={`public-calendar-entry p-[theme(--spacing-fixed-1)_theme(--spacing-fixed-4)] [text-decoration:none] overflow-hidden text-ellipsis whitespace-nowrap${e.occurrence ? " occurrence" : ""}`}
+                    className={`public-calendar-entry p-[theme(--spacing-fixed-1)_theme(--spacing-fixed-4)] [text-decoration:none] overflow-hidden text-ellipsis whitespace-nowrap${e.occurrence ? " occurrence" : ""}${e.color ? ` calendar-option opt-${e.color}` : ""}`}
                     href={e.href}
                     draggable={hydrated && editable && !e.occurrence && !busy}
                     onDragStart={(event) =>
@@ -185,10 +225,15 @@ export function PublicCalendarGrid({
                     <button
                       type="button"
                       className="public-calendar-move place-items-center"
+                      data-move-row={e.rowId}
                       aria-label={t(`${e.title} verschieben`, `Move ${e.title}`)}
                       title={t("Verschieben", "Move")}
                       disabled={!hydrated || busy}
-                      onClick={() => setMoving(e.rowId)}
+                      onClick={() => {
+                        setError("");
+                        setMovingId(e.rowId);
+                        setDialogOpen(true);
+                      }}
                     >
                       <ArrowsLeftRight size={14} aria-hidden="true" />
                     </button>
@@ -199,49 +244,41 @@ export function PublicCalendarGrid({
           </Fragment>
         ))}
       </div>
-      {editable && moving && (
-        <form
-          key={moving.rowId}
-          className="public-calendar-dialog flex flex-wrap [align-items:end] gap-fixed-8 mt-fixed-10 p-fixed-10"
-          role="dialog"
-          aria-label={t(`${moving.title} verschieben`, `Move ${moving.title}`)}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const value = new FormData(e.currentTarget).get("day");
-            if (value && !(value instanceof File)) await move(moving, value);
-          }}
-        >
-          <label>
-            {t("Neuer Beginn", "New start")}
-            <input
-              type="date"
-              disabled={busy}
-              name="day"
-              defaultValue={moving.start}
-              required
-            />
-          </label>
-          <button className="button primary" disabled={busy}>
-            {t("Verschieben", "Move")}
-          </button>
-          <button
-            type="button"
-            className="button"
-            disabled={busy && writing}
-            onClick={() => {
-              cancel();
-              setMoving(null);
+      <Modal open={editable && dialogOpen && !!shown} onClose={close} title={shown ? t(`${shown.title} verschieben`, `Move ${shown.title}`) : ""}>
+        {editable && shown && (
+          <form
+            key={shown.rowId}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const value = new FormData(e.currentTarget).get("day");
+              if (value === shown.start) close();
+              else if (dialogOpen && value && !(value instanceof File)) await move(shown, value);
             }}
           >
-            {t("Abbrechen", "Cancel")}
-          </button>
-        </form>
-      )}
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      )}
+            <label>
+              {t("Neuer Beginn", "New start")}
+              <input
+                disabled={busy}
+                type="date"
+                name="day"
+                defaultValue={shown.start}
+                autoFocus
+                required
+              />
+            </label>
+            {failed}
+            <div className="modal-actions">
+              <button type="button" className="button" disabled={busy && writing} onClick={close}>
+                {t("Abbrechen", "Cancel")}
+              </button>
+              <button className="button primary" disabled={busy}>
+                {t("Verschieben", "Move")}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+      {(!dialogOpen || !shown) && failed}
     </>
   );
 }

@@ -17,7 +17,7 @@ const ORIGIN = "https://flowplan.example.test";
 const { run, one, id, tableNames, foreignKeyColumns } = await import("../modules/platform/db");
 const { saveInstanceSettings } = await import("../modules/instance/instance-settings");
 const vault = await import("../modules/mail/mail-vault");
-const { putMailVault, MailVaultConflict } = await import("../modules/mail/mail-vault-server");
+const { putMailVault, vaultPutSchema, MailVaultConflict } = await import("../modules/mail/mail-vault-server");
 const handler = await import("../app/api/mail/vault/handler");
 const { USER_REFERENCES } = await import("../modules/auth/account-merge");
 const { bootstrap } = await import("../modules/api/api");
@@ -149,9 +149,9 @@ test("API: off by default (404), then ciphertext with optimistic versions", asyn
   assert.deepEqual(await call("DELETE", anna.cookie), { status: 200, body: { deleted: false } });
   // A vault made again after the reset never takes a version the old one had: a device
   // that still holds the old version cannot overwrite it.
-  const remade = await putMailVault(anna, { baseVersion: null, ...body }, Date.now() + 1000);
+  const remade = await putMailVault(anna, vaultPutSchema.parse({ baseVersion: null, ...body }), Date.now() + 1000);
   assert.ok(remade.version > first + 1);
-  await assert.rejects(() => putMailVault(anna, { baseVersion: first + 1, ...body }), MailVaultConflict);
+  await assert.rejects(async () => putMailVault(anna, vaultPutSchema.parse({ baseVersion: first + 1, ...body })), MailVaultConflict);
 });
 
 test("bootstrap: the mail client's settings only while it is on; the vault goes with the account", async () => {
@@ -235,24 +235,25 @@ test("vault: apps unlock with the secret they keep behind their biometrics; remo
   const carla = { id: id() };
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", carla.id, carla.id, "Carla", "carla@example.test");
   // A new vault starts at the time in ms (putMailVault), each save counts on from there.
-  const made = (await putMailVault(carla, { baseVersion: null, ...two.body })).version;
+  const made = (await putMailVault(carla, vaultPutSchema.parse({ baseVersion: null, ...two.body }))).version;
   assert.deepEqual((await getMailVault(carla))!.devices, two.body.devices);
   const { devices: _left, ...older } = two.body;
-  await putMailVault(carla, { baseVersion: made, ...older });
+  await putMailVault(carla, vaultPutSchema.parse({ baseVersion: made, ...older }));
   assert.deepEqual((await getMailVault(carla))!.devices, two.body.devices);
-  await putMailVault(carla, { baseVersion: made + 1, ...removed });
+  await putMailVault(carla, vaultPutSchema.parse({ baseVersion: made + 1, ...removed }));
   assert.deepEqual((await getMailVault(carla))!.devices!.map((d) => d.id), [two.id]);
-  await putMailVault(carla, { baseVersion: made + 2, ...removed, devices: [] });
+  await putMailVault(carla, vaultPutSchema.parse({ baseVersion: made + 2, ...removed, devices: [] }));
   assert.deepEqual((await getMailVault(carla))!.devices, []);
   // Shapes: unique ids, bounded.
+  const updated = vaultPutSchema.parse({ baseVersion: made + 3, ...removed });
   for (const bad of [
     { ...removed, devices: [...two.body.devices!, two.body.devices![0]] },
     { ...removed, devices: [{ ...two.body.devices![0], label: "x".repeat(101) }] },
     { ...removed, devices: [{ ...two.body.devices![0], extra: 1 }] },
     { ...removed, devices: [{ ...two.body.devices![0], id: "no spaces" }] },
   ])
-    await assert.rejects(() => putMailVault(carla, { baseVersion: made + 3, ...bad }));
-  await assert.rejects(() => putMailVault(carla, { baseVersion: made + 3, ...many, devices: [...many.devices!, two.body.devices![0]] }));
+    await assert.rejects(() => putMailVault(carla, { ...updated, devices: bad.devices }));
+  await assert.rejects(() => putMailVault(carla, { ...updated, devices: [...many.devices!, two.body.devices![0]] }));
 });
 
 test("the building block “mail” switched off for the instance switches the mail client off", async () => {

@@ -2,20 +2,20 @@
 // One team booking page (#1656, modules/appointments/team.ts) for who manages
 // it: the same settings as a member's own page, who can be booked, and the
 // team's bookings to hand over. Never when somebody is busy.
-import { useCallback, useId, useState } from "react";
+import { useId, useState } from "react";
 import { CaretLeft, Trash } from "@phosphor-icons/react";
 import type { TeamAppointments, TeamMember } from "@/modules/appointments/team";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { errorText } from "@/modules/platform/error-message";
 import { browserZone, formatWhen } from "@/modules/ui/ui/meeting-format";
 import { Select } from "@/modules/ui/ui/select";
 import { DangerZone, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primitives";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { Button } from "@/modules/ui/ui/ui-kit";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { EmbedSettings } from "./embed-settings";
 import { HostChange } from "./host-change";
 import { OneTimeLinks } from "./one-time-links";
@@ -26,18 +26,9 @@ import { TypeEditor } from "./type-editor";
 
 export function TeamPage({ id, me, workspaceId, onBack, onError }: { id: string; me: string; workspaceId: string; onBack: () => void; onError: (message: string) => void }) {
   const t = useT();
-  const [data, setData] = useState<TeamAppointments | null>(null);
+  const { data, error, reload: load } = useLoad(() => api<TeamAppointments>(`/api/scheduling/appointments?team=${encodeURIComponent(id)}`), { key: id, onError });
   const [editing, setEditing] = useState<{ id: string; fresh?: boolean } | null>(null);
   const [status, run] = useSaveState();
-  const fetchTeam = useCallback((signal?: AbortSignal) => api<TeamAppointments>(`/api/scheduling/appointments?team=${encodeURIComponent(id)}`, undefined, {}, signal), [id]);
-  useAbortableTask(fetchTeam, { onSuccess: setData, onError: (e) => onError(e.message) });
-  const load = async () => {
-    try {
-      setData(await fetchTeam());
-    } catch (e) {
-      onError(errorText(e));
-    }
-  };
   const back = (
     <button type="button" className="text-button gap-1 self-start justify-self-start hover-none:min-h-11 hover-hover:hover:text-foreground" onClick={onBack}>
       <CaretLeft size={16} aria-hidden /> {t("Zu deiner Buchungsseite", "To your booking page")}
@@ -47,7 +38,9 @@ export function TeamPage({ id, me, workspaceId, onBack, onError }: { id: string;
     return (
       <>
         {back}
-        <p className="setting-note">{t("Lädt …", "Loading …")}</p>
+        <LoadState error={error} onRetry={load} size="sm">
+          <p className="setting-note">{t("Wird geladen …", "Loading …")}</p>
+        </LoadState>
       </>
     );
   const open = data.types.find((x) => x.id === editing?.id) ?? null;

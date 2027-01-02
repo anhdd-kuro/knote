@@ -12,12 +12,13 @@ import { useAdminAction } from "./parts";
 import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
 import { useState } from "react";
 import { DownloadSimple, UploadSimple } from "@phosphor-icons/react";
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { useAdminData } from "../admin-context";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import type { SecretPath, SettingsChange, SettingsImportResult, SettingsIssue } from "@/modules/admin-console/settings-file";
-import { changeText, issueText } from "./limits-file";
+import { changeText, fileText, issueText } from "./limits-file";
 
 type T = ReturnType<typeof useT>;
 const textValue = z.string();
@@ -148,7 +149,7 @@ export function SettingsFile() {
     if (!checked || checked.text !== text || !checked.result.ok) return;
     const n = checked.result.changes.length;
     return busyRun(async () => {
-      if (!(await confirmAsk(t(`${n} Änderungen jetzt übernehmen? Alle oder keine werden gespeichert.`, `Apply ${n} changes now? All or none are saved.`), t("Übernehmen", "Apply")))) return;
+      if (!(await confirmAsk(fileText.ask(t, n), t("Übernehmen", "Apply")))) return;
       const result = importResult.parse(await mutate({ action: "admin.settingsImport", file: text, dryRun: false }));
       if (!result.ok) {
         setChecked({ text, result });
@@ -175,27 +176,19 @@ export function SettingsFile() {
             <DownloadSimple size={16} aria-hidden />
             {t("Exportieren", "Export")}
           </button>
-          <label className={`button file-label${busy ? " disabled" : ""}`}>
+          <FileButton
+            accept=".json,application/json"
+            inputLabel={t("Datei mit Einstellungen öffnen", "Open a file with settings")}
+            disabled={busy}
+            onFiles={async ([file]) => {
+              setText(await file.text());
+              setChecked(null);
+              setApplied(null);
+            }}
+          >
             <UploadSimple size={16} aria-hidden />
             {t("Datei öffnen", "Open file")}
-            <input
-              type="file"
-              accept=".json,application/json"
-              hidden
-              aria-label={t("Datei mit Einstellungen öffnen", "Open a file with settings")}
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = "";
-                if (!file) return;
-                return busyRun(async () => {
-                  setText(await file.text());
-                  setChecked(null);
-                  setApplied(null);
-                });
-              }}
-            />
-          </label>
+          </FileButton>
         </div>
         <label className="limits-file-label display-grid gap-fixed-4">
           {t("Einstellungsdatei (JSON)", "Settings file (JSON)")}
@@ -227,7 +220,7 @@ export function SettingsFile() {
             {!current.ok ? (
               <>
                 <p className="limits-file-head m-[0] [font-weight:600]" data-tone="error">
-                  {t(`Die Datei enthält ${current.errorCount} Fehler – nichts wird geändert:`, `The file has ${current.errorCount} error(s) – nothing will be changed:`)}
+                  {fileText.errors(t, current.errorCount ?? current.errors.length)}
                 </p>
                 <ul className="limits-file-list m-[theme(--spacing-fixed-4)_0_0] pl-fixed-20 [font-size:var(--text-md)] wrap-anywhere">
                   {current.errors.map((e, i) => (
@@ -237,7 +230,7 @@ export function SettingsFile() {
               </>
             ) : current.changes.length ? (
               <>
-                <p className="limits-file-head m-[0] [font-weight:600]">{t(`${current.changes.length} Änderungen:`, `${current.changes.length} changes:`)}</p>
+                <p className="limits-file-head m-[0] [font-weight:600]">{fileText.changes(t, current.changes.length)}</p>
                 <ul className="limits-file-list m-[theme(--spacing-fixed-4)_0_0] pl-fixed-20 [font-size:var(--text-md)] wrap-anywhere">
                   {current.changes.map((c, i) => (
                     <li key={i}>{settingsChangeText(t, c)}</li>
@@ -268,7 +261,7 @@ export function SettingsFile() {
         )}
         {applied && (
           <p className="limits-file-head m-[0] [font-weight:600]" role="status" data-tone="ok">
-            {applied.applied ? t(`${applied.changes.length} Änderungen übernommen.`, `${applied.changes.length} changes applied.`) : t("Keine Änderungen.", "No changes.")}
+            {applied.applied ? fileText.applied(t, applied.changes.length) : t("Keine Änderungen.", "No changes.")}
           </p>
         )}
       </div>

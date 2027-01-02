@@ -11,12 +11,15 @@ import "@/modules/files/ui/media-reuse.css";
 import { useCallback, useId, useRef, useState } from "react";
 import { File as FileIcon, FilePdf, Images, MagnifyingGlass, UploadSimple } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { Modal, api } from "@/modules/ui/ui/ui";
+import { reportError, Modal, api, deviceOffline } from "@/modules/ui/ui/ui";
 import { errorMessage } from "@/modules/platform/error-message";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { SmallPicture } from "./small-picture";
-import type { MediaItem, MediaKind } from "@/modules/files/media-library";
+import type { MediaItem, MediaFilterKind } from "@/modules/files/media-library";
+import { loadFailure } from "@/modules/ui/load-failure";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 
 export type MediaPick = { id: string; url: string; name: string; mime: string; size: number };
 // "images": pictures only (covers); "documents": everything but pictures,
@@ -55,34 +58,35 @@ export function MediaPickerList({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // What did not load: the list itself (offset 0) or its next part.
+  const [failed, setFailed] = useState<{ error: unknown; offset: number } | null>(null);
   const [choosing, setChoosing] = useState("");
   const requested = useRef(0);
   const listId = useId();
-  const kind: MediaKind = filter === "images" ? "image" : "all";
-  const shown = filter === "documents" ? items.filter((i) => i.kind === "pdf" || i.kind === "other" || i.kind === "model") : items;
+  const kind: MediaFilterKind = filter === "images" ? "image" : filter === "documents" ? "document" : "all";
+  const moreFailed = failed?.offset ? loadFailure(failed.error, deviceOffline(), t) : null;
 
   const active = useRef<AbortSignal | null>(null);
   const load = useCallback(async (offset: number, signal: AbortSignal) => {
     const request = ++requested.current;
     setLoading(true);
-    const fetchPage = async () => {
-      const response = await fetch(`/api/media?${new URLSearchParams({ workspace: workspaceId, kind, q: query, offset: String(offset) })}`, {
-        signal,
-        cache: "no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(serverMessage(data.error));
+    setFailed(null);
+    try {
+      const data = await api<{ items: MediaItem[]; total: number }>(`/api/media?${new URLSearchParams({ workspace: workspaceId, kind, q: query, offset: String(offset) })}`, undefined, {}, signal);
       if (signal.aborted || request !== requested.current) return;
       setItems((current) => (offset ? [...current, ...data.items] : data.items));
       setTotal(data.total);
-      setError("");
-    };
-    try {
-      await fetchPage();
-    } catch (e) {
-      if (!signal.aborted && request === requested.current && e instanceof Error && e.name !== "AbortError") setError(e.message);
+    } catch (error) {
+      if (signal.aborted || request !== requested.current) return;
+      // The files of another filter or search are not the answer to this one.
+      if (!offset) {
+        setItems([]);
+        setTotal(0);
+      }
+      setFailed({ error, offset });
+    } finally {
+      if (!signal.aborted && request === requested.current) setLoading(false);
     }
-    if (!signal.aborted && request === requested.current) setLoading(false);
   }, [workspaceId, kind, query]);
   const firstPage = useCallback((signal: AbortSignal) => {
     active.current = signal;
@@ -100,6 +104,7 @@ export function MediaPickerList({
   async function choose(item: MediaItem) {
     if (choosing) return;
     setChoosing(item.id);
+    setError("");
     onBusy?.(true);
     try {
       onPick(chooseFile ? await chooseFile(item) : await api<MediaPick>("/api/command", { action: "media.use", fileId: item.id, pageId }));
@@ -119,13 +124,14 @@ export function MediaPickerList({
     <div className="media-picker">
       <div className="media-picker-search flex flex-wrap items-center gap-fixed-8">
         {filters.length > 1 && (
-          <div role="radiogroup" aria-label={t("Medientyp", "Media type")}>
-            {filters.map((value) => (
+          <div role="radiogroup" aria-label={t("Medientyp", "Media type")} onKeyDown={choiceKeys}>
+            {filters.map((value, i) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
                 aria-checked={filter === value}
+                tabIndex={tabStop(i, filters.indexOf(filter))}
                 className={`chip${filter === value ? " active" : ""}`}
                 onClick={() => setFilter(value)}
               >
@@ -152,8 +158,9 @@ export function MediaPickerList({
           {error}
         </p>
       )}
+      {failed?.offset === 0 && <LoadFailed error={failed.error} onRetry={() => { if (active.current) load(0, active.current).catch(reportError); }} size="sm" />}
       <ul className="media-picker-grid list-none m-0 p-fixed-4 display-grid grid-cols-media gap-fixed-10 max-h-media overflow-y-auto overscroll-contain" id={listId} aria-label={t("Dateien der Mediathek", "Files of the media library")} aria-busy={loading}>
-        {shown.map((item) => (
+        {items.map((item) => (
           <li key={item.id}>
             <button
               type="button"
@@ -180,10 +187,21 @@ export function MediaPickerList({
           </li>
         ))}
       </ul>
-      {!loading && !shown.length && !error && (
+      {!loading && !items.length && !failed && (
         <p className="muted media-picker-empty flex items-center gap-fixed-6 m-0">
           <Images size={20} aria-hidden="true" />{" "}
-          {query ? t("Keine Datei passt zu dieser Suche.", "No file matches this search.") : t("Die Mediathek ist noch leer.", "The media library is still empty.")}
+          {query
+            ? t("Keine Datei passt zu dieser Suche.", "No file matches this search.")
+            : filter === "documents"
+              ? t("Noch keine Dokumente in der Mediathek.", "No documents in the media library yet.")
+              : filter === "images"
+                ? t("Noch keine Bilder in der Mediathek.", "No images in the media library yet.")
+                : t("Die Mediathek ist noch leer.", "The media library is still empty.")}
+        </p>
+      )}
+      {moreFailed && (
+        <p role="alert" className="field-error">
+          {moreFailed.headline} {moreFailed.advice}
         </p>
       )}
       {items.length < total && (

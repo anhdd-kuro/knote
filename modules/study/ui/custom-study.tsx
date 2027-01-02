@@ -49,7 +49,7 @@ export function CustomStudyDialog({ onClose, onStart }: { onClose: () => void; o
   return (
     <Modal open onClose={onClose} title={t("Benutzerdefiniert lernen", "Custom study")} sheet>
       <form
-        className="display-grid gap-3"
+        className="flex flex-col gap-4 [&_label]:m-0"
         onSubmit={(e) => {
           e.preventDefault();
           if (!validDays || !validLimit) return;

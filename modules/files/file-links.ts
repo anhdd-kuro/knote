@@ -28,7 +28,7 @@ import type { CommandRunner } from "@/modules/platform/command-runner";
 import { z } from "zod";
 import { audit, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
-import { fileLinksTable } from "./db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked, SHIELDED_FILE, shieldsCover } from "@/modules/page-locks/page-locks";

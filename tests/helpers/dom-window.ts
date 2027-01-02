@@ -1,7 +1,7 @@
 import { Window } from "happy-dom";
 import type { TestContext } from "node:test";
 
-const DOM_GLOBALS = ["window", "document", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent"] as const;
+const DOM_GLOBALS = ["window", "document", "EventTarget", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent"] as const;
 // Further classes a test's code needs as globals.
 type ExtraDomGlobal = "Event" | "HTMLImageElement" | "CustomEvent" | "DOMRect" | "navigator" | "location" | "localStorage";
 

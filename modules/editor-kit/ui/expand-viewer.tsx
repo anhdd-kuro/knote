@@ -47,6 +47,7 @@ import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { openFileVersions } from "@/modules/files/ui/file-version-requests";
 import { renameFileAsk, useFileRename } from "@/modules/files/ui/file-rename";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import {
   DIAGRAM_FIT_MAX,
   actualView,
@@ -155,7 +156,7 @@ export default function ExpandViewer({
     exportUrl(diagram)
       .then(async (url) => format === "svg" ? url : (await loadDiagramTools()).diagramPng(url))
       .then((url) => {
-        if (dialog.current && id === slide.current) save(url, `diagramm.${format}`);
+        if (dialog.current && id === slide.current) save(url, t(`diagramm.${format}`, `diagram.${format}`));
       })
       .catch(() => {
         if (dialog.current && id === slide.current) setFailure(t("Das hat nicht geklappt.", "That didn't work."));
@@ -267,6 +268,9 @@ export default function ExpandViewer({
     }
     const root = dialog.current;
     if (!root) return;
+    // Renaming the file opens a dialog above: its field and its Tab are its own.
+    const above = event.target instanceof Element ? event.target.closest("input, textarea, [contenteditable='true'], [role='dialog'], [role='alertdialog'], dialog") : null;
+    if (above && above !== root && !above.contains(root)) return;
     if (event.key === "Tab") {
       const focusable = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hidden);
       if (!focusable.length) return;
@@ -282,7 +286,7 @@ export default function ExpandViewer({
       }
       return;
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || singleKeyOff(event)) return;
     const zoomedIn = !!(view && content && box && overflows(view, content, box));
     const handled = (() => {
       switch (event.key) {

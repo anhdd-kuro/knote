@@ -32,7 +32,7 @@ test("workspace snapshots share the router QueryClient and respect policy and ac
 
 test("late prefetch cannot overwrite live data or leave a snapshot after logout", async (t) => {
   const { appCache, clearAppCache } = await import("../modules/shared/swr-cache")
-  const { configurePrefetch, pendingPrefetch, prefetchPage, PREFETCH_HEADER } = await import("../modules/app-shell/ui/prefetch")
+  const { configurePrefetch, pendingPrefetch, prefetchPage } = await import("../modules/app-shell/ui/prefetch")
   const client = new QueryClient()
   const cache = appCache()
   cache.scope("member", client)
@@ -50,7 +50,7 @@ test("late prefetch cannot overwrite live data or leave a snapshot after logout"
   prefetchPage("a")
   const pending = pendingPrefetch(pageKey("a"))
   assert.ok(pending)
-  assert.equal(headers[0].get(PREFETCH_HEADER), "1")
+  assert.equal(headers[0].get("X-Flowplan-Prefetch"), "1")
   cache.set(pageKey("a"), { html: "live" }, { version: "2", policy: "memory" })
   reply(Response.json({ html: "stale" }))
   await pending

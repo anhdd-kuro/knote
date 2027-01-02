@@ -12,6 +12,7 @@ import {
   type ErrorText,
 } from "@/modules/shared/error-kinds";
 import { tr } from "@/modules/i18n/locale-tag";
+import { serverFetch } from "@/modules/platform/server-fetch";
 import { noticeBuild } from "@/modules/platform/stale-copy";
 import { formatHeaders } from "@/modules/shared/document-format";
 import { nativeApp, nativeRefresh, nativeSaveFile } from "@/modules/ui/native-app";
@@ -191,6 +192,7 @@ export function Modal({
   onEscapeKeyDown,
   className: classNow = "",
   actions,
+  footer,
   sheet: sheetNow = true,
   subtitle,
   bare = false,
@@ -211,7 +213,10 @@ export function Modal({
   question?: string;
   // Quieter words after the title ("Blatt 3"); not part of the dialog's name.
   subtitle?: string;
+  // Tools beside the close button. Cancel and the main button go in `footer`.
   actions?: ReactNode;
+  // The buttons at the bottom right, in view while longer content scrolls.
+  footer?: ReactNode;
   // Phones (up to 600 px): a bottom sheet with a grab handle that is
   // dragged down to close (modules/ui/ui/sheet-drag.ts) – every dialog by
   // default (#1354); false only for what fills the phone's screen anyway
@@ -298,6 +303,10 @@ export function Modal({
       setNotice(null);
     };
   }, [open]);
+  useLayoutSync(() => {
+    const field = document.activeElement;
+    if (element && field && field !== element && element.contains(field)) field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  }, [element]);
   useLayoutSync(() => {
     if (alert || notice) alertRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [alert, notice]);
@@ -425,7 +434,7 @@ export function Modal({
         // A toast action (such as undoing a timer start) leaves the record open.
         const target = details.event.target;
         if (details.reason === "escape-key" || details.reason === "focus-out" ||
-          (details.reason === "outside-press" && (pressedInside.current || !outsidePressCounts(details.event) || (target instanceof Element && target.closest(".toast"))))) {
+          (details.reason === "outside-press" && (pressedInside.current || !outsidePressCounts(details.event) || (target instanceof Element && target.closest(".toast, .find-bar"))))) {
           details.cancel();
           details.allowPropagation();
           return;
@@ -474,6 +483,7 @@ export function Modal({
           {alert && <ErrorAlert ref={alertRef} error={alert} onDismiss={() => setAlert(null)} />}
           {notice && <DialogNotice ref={alertRef} {...notice} onDismiss={() => setNotice(null)} />}
           {children}
+          {footer && <div className="modal-actions modal-foot">{footer}</div>}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -624,7 +634,7 @@ function DialogNotice({ text, copy, onDismiss, ref }: { text: string; copy?: str
         <span>{text}</span>
         {copy !== undefined && <CopyByHand text={copy} />}
       </div>
-      <button type="button" className="icon-button" aria-label={t("Meldung schließen", "Dismiss message")} onClick={onDismiss}>
+      <button type="button" className="icon-button" aria-label={t("Meldung schließen", "Close message")} onClick={onDismiss}>
         <X size={16} />
       </button>
     </div>
@@ -658,14 +668,14 @@ export function ErrorAlert({
             error.retry?.();
           }}
         >
-          {t("Erneut versuchen", "Retry")}
+          {t("Erneut versuchen", "Try again")}
         </button>
       )}
       {onDismiss && (
         <button
           type="button"
           className="icon-button"
-          aria-label={t("Meldung schließen", "Dismiss message")}
+          aria-label={t("Meldung schließen", "Close message")}
           onClick={onDismiss}
         >
           <X size={16} />
@@ -915,7 +925,7 @@ export function conditionalGet<T>() {
   return async (url: string, headers: Record<string, string> = {}): Promise<T> => {
     const known = tagged.get(url);
     if (heldBySession(url)) throw new ApiError(signedOutMessage(), 401);
-    const r = await fetch(url, { cache: "no-store", headers: { ...formatHeaders, ...headers, ...(!!known && { "If-None-Match": known.tag }) } });
+    const r = await serverFetch(tr, url, { cache: "no-store", headers: { ...formatHeaders, ...headers, ...(!!known && { "If-None-Match": known.tag }) } });
     if (r.status === 304 && known) {
       noticeBuild(r.headers);
       return known.data;
@@ -953,11 +963,11 @@ export async function api<T = Record<string, JsonValue | undefined>>(
   // (#401). Noted again with the answer –
   // what it set off may come in only then.
   if (body) noteOwnAction();
-  let r = await fetch(url, init);
+  let r = await serverFetch(tr, url, init);
   for (let attempt = 0; body && attempt < 5 && (await stillProcessing(r)); attempt++) {
     const wait = Math.min(Number(r.headers.get("Retry-After")) || 1, 5);
     await new Promise((done) => setTimeout(done, wait * 1000));
-    r = await fetch(url, init);
+    r = await serverFetch(tr, url, init);
   }
   if (body) noteOwnAction();
   const answer = await readAnswer<T>(r, url, body);

@@ -10,6 +10,7 @@ import { Modal } from "./ui";
 import type { ContextMenuItem, ContextMenuLevel } from "./context-menu-item";
 import { useBackLayer } from "./use-back-layer";
 import { markFocus, returnFocus } from "./dialog-focus";
+import { MenuShortcut } from "./context-menu";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 
 // Up and Down move between the rows, as in the floating menu.
@@ -30,7 +31,7 @@ function moveFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
  * comes after it. A second level ("Mehr …") takes the sheet's place, with a
  * way back at its top, as in the page's menu (modules/documents/ui/page-menu.tsx).
  */
-export function ContextMenuSheet({ title, items, onClose, onlyOpener }: { title: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean }) {
+export function ContextMenuSheet({ title, items, className = "", onClose, onlyOpener }: { title: string; items: ContextMenuItem[]; className?: string; onClose: () => void; onlyOpener?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const level = items.find((item): item is ContextMenuLevel => item !== "separator" && !!item.items && item.label === open);
@@ -55,7 +56,7 @@ export function ContextMenuSheet({ title, items, onClose, onlyOpener }: { title:
       open
       title={level?.label ?? title}
       onClose={onClose}
-      className="context-menu-sheet"
+      className={`context-menu-sheet ${className}`.trim()}
       onCloseAutoFocus={(event) => {
         if (!opener) return;
         event.preventDefault();
@@ -99,6 +100,7 @@ export function ContextMenuSheet({ title, items, onClose, onlyOpener }: { title:
               {item.icon}
               <span>{item.label}</span>
               {item.hint && <span className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground [font-size:var(--text-xs)] [font-variant-numeric:tabular-nums] whitespace-nowrap">{item.hint}</span>}
+              {item.shortcut && <MenuShortcut combo={item.shortcut} />}
               {item.checked && <Check size={16} weight="bold" className="menu-sheet-check" aria-hidden />}
             </button>
           ),

@@ -86,7 +86,8 @@ test("a page moved to the trash comes back with Rückgängig", async ({ page }, 
   const id = await doc(title, "Inhalt, der zurückkommt.");
   await page.goto(`/#page=${id}`);
   await expect(page.getByText("Inhalt, der zurückkommt.")).toBeVisible({ timeout: 20_000 });
-  // Slow server: the page leaves the tree before the server answers.
+  // Slow server: the page leaves the tree at once anyway – after the
+  // short look for a public link (page.trashCheck), long before the answer.
   const deletion = gate();
   await page.route("**/api/command", async (route) => {
     if (route.request().postData()?.includes('"page.delete"')) await deletion.held;
@@ -94,7 +95,7 @@ test("a page moved to the trash comes back with Rückgängig", async ({ page }, 
   });
   await page.getByRole("button", { name: "Seitenaktionen" }).click();
   await page.getByRole("menuitem", { name: "In den Papierkorb" }).click();
-  if (!mobile) await expect(tree(page, title)).toHaveCount(0, { timeout: 400 });
+  if (!mobile) await expect(tree(page, title)).toHaveCount(0, { timeout: 900 });
   deletion.release();
   const toast = page.locator(".toast-undo");
   await expect(toast).toContainText(`„${title}“ in den Papierkorb gelegt`);
@@ -173,6 +174,7 @@ test("a page opened again shows its kept copy at once, then the fresh one", asyn
   await expect(page.locator(".route-pending")).toHaveCount(0, { timeout: 20_000 });
   // The interactive tree replaces the server shell during hydration.
   await expect(page.locator(`.page-nav[data-page-id="${a}"] .page-nav-title`)).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1", { timeout: 20_000 });
   // First visit (also loads the editor's code): the placeholder in the shape of a page.
   const firstLoad = slowly();
   const first = timeToText(page, a, `Alter Stand ${stamp}`);

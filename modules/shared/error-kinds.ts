@@ -5,6 +5,10 @@
 
 import { z } from "zod";
 
+import { recallError } from "./remembered-errors";
+
+export { rememberError } from "./remembered-errors";
+
 export type ErrorKind =
   | "offline"
   | "unauthorized"
@@ -53,20 +57,6 @@ export function informative(message: string | undefined | null): message is stri
   return !!text && text.length <= 400 && !EMPTY_WORDS.test(text) && !NETWORK_ERRORS.test(text) && !/^<!doctype|^<html/i.test(text);
 }
 
-// Recently thrown request errors by their message: components that hand
-// only `error.message` to an onError prop still get the right kind.
-type Remembered = { status: number; transient: boolean; explained: boolean; at: number };
-const recent = new Map<string, Remembered>();
-export function rememberError(message: string, status: number, transient = false, explained = false) {
-  recent.delete(message);
-  recent.set(message, { status, transient, explained, at: Date.now() });
-  if (recent.size > 30) recent.delete(recent.keys().next().value!);
-}
-function recall(message: string) {
-  const hit = recent.get(message);
-  return hit && Date.now() - hit.at < 120_000 ? hit : null;
-}
-
 type Statusful = { message?: unknown; status?: unknown; transient?: unknown; explained?: unknown; detail?: unknown };
 const isErrorObject = (cause: unknown): cause is Statusful => z.util.isObject(cause) || Array.isArray(cause);
 const text = z.string();
@@ -107,7 +97,7 @@ function classifyKind(cause: unknown): ClassifiedError {
     return kind === "server" || kind === "unauthorized" || !informative(detail) ? { kind } : { kind, detail };
   }
   if (NETWORK_ERRORS.test(message.trim())) return { kind: "offline" };
-  const known = recall(message);
+  const known = recallError(message);
   if (known) return classifyError({ message, status: known.status, transient: known.transient, explained: known.explained });
   if (/^internal( server error)?\.?$/i.test(message.trim())) return { kind: "server" };
   if (/^(Abort|Timeout)Error$/.test(z.object({ name: z.string() }).safeParse(cause).data?.name || "")) return { kind: "offline" };

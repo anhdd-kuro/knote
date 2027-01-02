@@ -7,18 +7,20 @@ import { serverMessage } from "@/modules/i18n/server-message";
 // draft to continue later (form-draft.tsx). Also the parts surveys share:
 // the thank-you screen (placeholders, redirect), the page flow and the
 // buttons under a page.
-import { useRef, useState, useMemo } from "react";
+import { useRef, useState, useId, useMemo } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { DraftControls, type Draft } from "./form-draft";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import FormQuestions from "./form-questions";
+import { focusOn, useFocusOnChange } from "@/modules/ui/ui/focus-after";
 import type { SuggestSource } from "./form-suggest-input";
 import { EMPTY_FORM_ANSWER, emptyFormAnswer, formItems, formLogicItems, validateFormValues, withRequiredProperties, type FormConfig, type FormItem } from "@/modules/database-model/form-settings";
 import { answersByName, evaluateLogic, fillPlaceholders, logicPages, redirectTarget } from "@/modules/database-model/form-logic";
 import type { Field, Row } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 import { DONE_CHECK, NAV, PROGRESS, PROGRESS_BAR, STEP, SURVEY_TEXT, SURVEY_TEXT_BODY, WELCOME, WELCOME_TITLE } from "./survey-parts";
+import { prefersReducedMotion } from "@/modules/ui/motion";
 
 // After a failed check (#716): the first invalid question is scrolled into
 // view and its first control takes the focus (the group itself when it has
@@ -29,7 +31,7 @@ function focusFirstError(root: HTMLElement | null) {
   const control = group.querySelector<HTMLElement>(
     'input:not([type="hidden"]):not([hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
   );
-  group.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  group.scrollIntoView?.({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   if (control) control.focus({ preventScroll: true });
   else {
     group.tabIndex = -1;
@@ -44,6 +46,29 @@ export function useFocusFirstError() {
     if (attempt) focusFirstError(root.current);
   }, [attempt]);
   return { root, failed: () => setAttempt((n) => n + 1) };
+}
+
+// "Weiter" and "Zurück": the heading of the page that came takes the focus,
+// and the page is read from its top. Without a title of its own the heading
+// is for screen readers only.
+export function usePageHeading(pageKey: string) {
+  const ref = useFocusOnChange<HTMLHeadingElement>(pageKey);
+  const shown = useRef(pageKey);
+  useLayoutSync(() => {
+    if (shown.current === pageKey) return;
+    shown.current = pageKey;
+    window.scrollTo?.({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [pageKey]);
+  return ref;
+}
+export function PageHeading({ ref, title, at, count }: { ref: React.Ref<HTMLHeadingElement>; title?: string; at: number; count: number }) {
+  const t = useT();
+  if (!title && count < 2) return null;
+  return (
+    <h2 ref={ref} tabIndex={-1} className={title ? "mx-0 mt-0 mb-3 text-[1.1875rem]" : "sr-only"}>
+      {title || t(`Seite ${at + 1} von ${count}`, `Page ${at + 1} of ${count}`)}
+    </h2>
+  );
 }
 
 // The thank-you screen: {Question} placeholders filled from the answers,
@@ -86,8 +111,14 @@ export function FormThanks({
     return () => clearTimeout(timer);
   }, [target, delay, preview, held]);
   const Heading = heading;
+  // Takes the place of the form with the button that sent it.
+  const done = useRef<HTMLHeadingElement>(null);
+  useLayoutSync(() => {
+    if (done.current) focusOn(done.current);
+  }, []);
+  const messageId = useId();
   return (
-    <div className={survey ? WELCOME : "flex flex-col items-center gap-3.75 px-1.25 py-7.5 text-success"} role="status">
+    <div className={survey ? WELCOME : "flex flex-col items-center gap-3.75 px-1.25 py-7.5 text-success"}>
       {survey ? (
         <span className={DONE_CHECK}>
           <Check weight="bold" />
@@ -95,8 +126,8 @@ export function FormThanks({
       ) : (
         <Check className="size-10" />
       )}
-      <Heading className={survey && heading === "h2" ? WELCOME_TITLE : undefined}>{fillPlaceholders(title, answer)}</Heading>
-      {message && <p className="whitespace-pre-wrap">{fillPlaceholders(message, answer)}</p>}
+      <Heading ref={done} tabIndex={-1} aria-describedby={message ? messageId : undefined} className={survey && heading === "h2" ? WELCOME_TITLE : undefined}>{fillPlaceholders(title, answer)}</Heading>
+      {message && <p id={messageId} className="whitespace-pre-wrap">{fillPlaceholders(message, answer)}</p>}
       {children}
       {target && held && (
         <a className="button" href={target} rel="noreferrer" ref={stopped ? (element) => { element?.focus(); } : undefined}>
@@ -243,6 +274,7 @@ export function FormFlow({
     if (Object.keys(mine).length) invalid.failed();
     return !Object.keys(mine).length;
   };
+  const heading = usePageHeading(page?.key ?? "");
   const questions = (list: FormItem[]) =>
     list.map((item) =>
       item.kind === "question" ? (
@@ -276,7 +308,9 @@ export function FormFlow({
     // the browser's own bubbles are off (noValidate).
     <form
       ref={invalid.root}
-      method={hydrated ? undefined : "dialog"}
+      // Without the page's script the answers go nowhere, not into the address.
+      method="post"
+      action="/api/auth/no-script"
       aria-busy={!hydrated || busy}
       noValidate
       className="survey-accent-blue display-grid gap-1"
@@ -311,7 +345,7 @@ export function FormFlow({
       }}
     >
       {config.progress && pages.length > 1 && <FlowProgress progress={progress} className="mb-4" />}
-      {page?.title && <h2 className="mx-0 mt-0 mb-3 text-[1.1875rem]">{page.title}</h2>}
+      <PageHeading ref={heading} title={page?.title} at={at} count={pages.length} />
       {questions(page?.items || [])}
       {error && (
         <p className="error" role="alert">

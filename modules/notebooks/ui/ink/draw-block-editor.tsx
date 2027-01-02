@@ -385,7 +385,7 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
     if (!active) return;
     const target = event.target;
     if (target instanceof Node && root.current?.contains(target)) return;
-    if (target instanceof Element && target.closest(".ink-menu, .modal, .ink-shield, .fp-select-list")) return;
+    if (target instanceof Element && target.closest(".ink-menu, .modal, .modal-overlay, .ink-shield, .fp-select-list")) return;
     if (event.pointerType !== "mouse" && document.querySelector(".ink-shield")) return;
     finish();
   }, true);

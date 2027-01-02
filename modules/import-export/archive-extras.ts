@@ -25,6 +25,7 @@ import { moveVocabularySpaces } from "@/modules/document-model/vocabulary-spaces
 import { rowAccessModes } from "@/modules/shared/row-access-modes";
 import { journalOptionsSchema, trackerSchema } from "@/modules/journal/journal-extras";
 import { parseLayout, layoutBytes, MAX_LAYOUT_BYTES } from "@/modules/shared/home-layout-schema";
+import { workspaceProperties } from "@/modules/documents/page-properties-server";
 import { parseInk, serializeInk, inkText, INK_LIMITS } from "@/modules/shared/ink/model";
 import { cleanRecognizedMap, parseRecognizedMap } from "@/modules/shared/ink/recognized";
 import { archivedEntries, archivedEntrySchema, importEntries, type ArchivedEntry } from "@/modules/databases/record-entries";
@@ -307,6 +308,7 @@ export async function importHomeLayout(user: string, workspaceId: string, raw: P
   const h = homeLayoutsTable;
   if ((await orm.select({ one: sql`1` }).from(h).where(and(eq(h.user_id, user), inArray(h.workspace_id, [workspaceId, ""]))).limit(1)).length) return;
   const layout = parseLayout(raw);
+  const known = new Set((await workspaceProperties(workspaceId)).map((d) => d.id));
   layout.widgets = layout.widgets.filter(({ config }) => {
     if ("pageId" in config && config.pageId !== undefined) {
       if (!maps.pages.has(config.pageId)) return false;
@@ -326,6 +328,9 @@ export async function importHomeLayout(user: string, workspaceId: string, raw: P
       if (!maps.spaces.has(config.spaceId)) delete config.spaceId;
       else config.spaceId = maps.spaces.get(config.spaceId);
     }
+    // The page property of "In your workspace" (#2121): only one of this
+    // workspace (an archive names properties, not their ids).
+    if ("propertyId" in config && config.propertyId !== undefined && !known.has(config.propertyId)) delete config.propertyId;
     if ("sources" in config)
       config.sources = config.sources
         .filter((s) => maps.pages.has(s.pageId))

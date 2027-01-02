@@ -7,7 +7,7 @@ import { ArrowClockwise } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api } from "@/modules/ui/ui/ui";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { GroupLoading, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import type { StorageOverview } from "@/modules/admin/storage-overview";
 import { cn } from "@/modules/ui/cn";
 import { STORAGE_PARTS } from "./admin-parts";
@@ -53,7 +53,7 @@ export function useStorageOverview(onError: (message: string) => void) {
       throw error;
     }
   });
-  return { data: query.isError ? null : query.data ?? null, busy: query.isFetching, load: query.refetch };
+  return { data: query.isError ? null : query.data ?? null, error: query.error, busy: query.isFetching, load: query.refetch };
 }
 
 // The server names the parts in German (modules/admin/storage-overview.ts); they are
@@ -124,7 +124,7 @@ function Breakdown({
         .filter((p) => p.tables?.length)
         .map((p) => (
           <details key={`${p.key}-tables`} className="mt-2 text-sm-plus">
-            <summary className="cursor-pointer text-muted-foreground">{t("Größte Tabellen in „{group}“", "Largest tables in “{group}”").replace("{group}", p.label)}</summary>
+            <summary className="fold-summary cursor-pointer text-muted-foreground">{t("Größte Tabellen in „{group}“", "Largest tables in “{group}”").replace("{group}", p.label)}</summary>
             <ul className="list-none m-0 mt-1.5 pl-4.5 display-grid gap-1">
               {p.tables!.map((row) => (
                 <li key={row.table} className="display-grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm-plus">
@@ -141,13 +141,19 @@ function Breakdown({
 
 export function StorageUsage({ storage }: { storage: Awaited<ReturnType<typeof useStorageOverview>> }) {
   const t = useT();
-  const { data, busy, load } = storage;
+  const { data, error, busy, load } = storage;
   const refresh = (
     <button type="button" className="button compact" onClick={() => load()} disabled={busy}>
       <ArrowClockwise size={15} className={busy ? "spin" : undefined} aria-hidden />
       {busy ? t("Prüfe …", "Checking …") : t("Neu berechnen", "Recalculate")}
     </button>
   );
+  if (error)
+    return (
+      <SettingGroup id="usage" title={t("Belegung", "Usage")}>
+        <GroupLoading error={error} onRetry={load} />
+      </SettingGroup>
+    );
   if (!data)
     return (
       <SettingGroup id="usage" title={t("Belegung", "Usage")} actions={refresh}>
@@ -231,7 +237,7 @@ export function StorageCounts({ data }: { data: StorageOverview }) {
     [t("Bereiche", "Spaces"), c.spaces],
     [t("Dokumente", "Documents"), c.documents],
     [t("Datenbanken", "Databases"), c.databases],
-    [t("Datensätze", "Records"), c.rows],
+    [t("Einträge", "Records"), c.rows],
     [t("Whiteboards", "Whiteboards"), c.whiteboards],
     [t("Journale", "Journals"), `${number(c.journals)} · ${counted(t, "days", c.journalDays)}`],
     [t("Dateien", "Files"), c.files],

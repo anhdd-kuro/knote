@@ -4,19 +4,24 @@
 // pages, pick the databases it may read and fill in its settings.
 import { errorMessage } from "@/modules/platform/error-message";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useState } from "react";
+import { z } from "zod";
 import { PuzzlePiece, Trash } from "@phosphor-icons/react";
 import { api } from "@/modules/ui/ui/ui";
-import { SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
-import { CONTROL, EmptyState, StatusBadge } from "@/modules/ui/ui/form-primitives";
+import { settingsToSave } from "@/modules/shared/plugin-settings-form";
+import { GroupLoading, SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
+import { CONTROL, EmptyState, SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primitives";
 
 type SettingValue = string | number | boolean;
+type Draft = Record<string, SettingValue | null>;
+const numericSetting = z.number();
 type SettingField = { type: "string" | "number" | "boolean"; label: string; default?: SettingValue };
 type PluginAction =
   | { action: "plugin.delete"; pluginId: string }
-  | { action: "plugin.update"; pluginId: string; enabled?: boolean; public?: boolean; databases?: string[]; settings?: Plugin["settings"] };
+  | { action: "plugin.update"; pluginId: string; enabled?: boolean; public?: boolean; databases?: string[]; settings?: ReturnType<typeof settingsToSave> };
 type Plugin = {
   id: string;
   name: string;
@@ -33,47 +38,53 @@ type Plugin = {
   public: boolean;
 };
 
-export function PluginSettings({
-  workspaceId,
-  owner,
-  pages,
-  onError,
-}: {
+type PluginSettingsProps = {
   workspaceId: string;
   owner: boolean;
   pages: { id: string; title: string; kind: string }[];
   onError: (message: string) => void;
-}) {
+};
+
+export function PluginSettings(props: PluginSettingsProps) {
+  return <WorkspacePlugins key={props.workspaceId} {...props} />;
+}
+
+function WorkspacePlugins({ workspaceId, owner, pages, onError }: PluginSettingsProps) {
   const t = useT();
-  const [plugins, setPlugins] = useState<Plugin[]>([]),
-    [url, setUrl] = useState(""),
+  const [data, setData] = useState<Plugin[] | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
+  const request = useCallback(async (signal?: AbortSignal) => {
+    const result = await api<{ plugins: (Plugin & { kind?: string })[] }>(`/api/plugins?workspace=${workspaceId}`, undefined, {}, signal);
+    return result.plugins.filter((p) => p.kind !== "bundle");
+  }, [workspaceId]);
+  useAbortableTask(request, { reload: retry, onStart: () => setError(null), onSuccess: setData, onError: setError });
+  const reload = () => setRetry((n) => n + 1);
+  const plugins = data ?? [];
+  const [status, run] = useSaveState();
+  const [savedIn, setSavedIn] = useState("");
+  const saving = status.state === "saving";
+  const [url, setUrl] = useState(""),
     [busy, setBusy] = useState(false),
-    [drafts, setDrafts] = useState<Record<string, Plugin["settings"]>>({});
+    [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const databases = pages.filter((p) => p.kind === "database");
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const r = await api<{ plugins: (Plugin & { kind?: string })[] }>(`/api/plugins?workspace=${workspaceId}`, undefined, {}, signal);
-      if (!signal?.aborted) setPlugins(r.plugins.filter((p) => p.kind !== "bundle"));
-    } catch (e) {
-      if (!signal?.aborted) onError(errorMessage(e) ?? "");
-    }
-  }, [onError, workspaceId]);
-  useAbortableTask(load, { onError: (e) => onError(e.message) });
-  const act = async (body: PluginAction) => {
-    try {
+  const act = (body: PluginAction, place = body.pluginId) => {
+    setSavedIn(place);
+    return run(async () => {
       await api("/api/command", body);
-      await load();
-    } catch (e) {
-      onError(errorMessage(e) ?? "");
-    }
+      setData(await request());
+      return true;
+    });
   };
+  const saveState = (place: string) => savedIn === place && status.state !== "idle" && <SaveState status={status} />;
   const register = async () => {
-    if (!url.trim()) return;
+    if (!url.trim() || busy || saving) return;
     setBusy(true);
     try {
       await api("/api/plugins", { workspaceId, url: url.trim() });
       setUrl("");
-      await load();
+      if (data) setData(await request());
+      else reload();
     } catch (e) {
       onError(errorMessage(e) ?? "");
     }
@@ -107,13 +118,14 @@ export function PluginSettings({
           >
             <SettingRow label={t("Adresse der Erweiterung", "Address of the extension")} id="plugin-url" description={t("Die Adresse ihres Manifests; die Administration muss die Domain freigegeben haben.", "The address of its manifest; the administrators must have allowed the domain.")}>
               <input id="plugin-url" type="url" className={CONTROL.lg} value={url} placeholder="https://plugins.example.org/poll/" onChange={(e) => setUrl(e.target.value)} />
-              <button className="button primary" disabled={busy || !url.trim()}>
+              <button className="button primary" disabled={busy || saving || !url.trim()}>
                 {busy ? t("Wird geprüft …", "Checking …") : t("Registrieren", "Register")}
               </button>
             </SettingRow>
           </form>
         )}
-        {!plugins.length && (
+        {!data && <GroupLoading error={error} onRetry={reload} />}
+        {data && !plugins.length && (
           <div className="setting-row wide">
             <EmptyState icon={<PuzzlePiece size={20} />} title={t("Noch keine Block-Erweiterungen", "No block extensions yet")}>
               {owner ? t("Registriere eine Erweiterung über ihre Adresse.", "Register an extension by its address.") : t("Eigentümer des Arbeitsbereichs registrieren Erweiterungen.", "Owners of the workspace register extensions.")}
@@ -138,13 +150,15 @@ export function PluginSettings({
             }
             actions={
               <>
+                {saveState(plugin.id)}
                 <StatusBadge tone={plugin.enabled ? "ok" : "off"}>{plugin.enabled ? t("Aktiv", "Active") : t("Aus", "Off")}</StatusBadge>
                 {owner && (
                   <button
                     type="button"
                     className="icon-button ws-danger-icon"
+                    disabled={busy || saving}
                     title={t("Erweiterung entfernen", "Remove extension")}
-                    aria-label={t("Erweiterung entfernen", "Remove extension")}
+                    aria-label={`${t("Erweiterung entfernen", "Remove extension")}: ${plugin.name}`}
                     onClick={async () => {
                       if (await confirmDanger(t("Erweiterung entfernen? Ihre Blöcke zeigen danach nur noch ihren Text.", "Remove the extension? Its blocks then only show their text."), t("Entfernen", "Remove")))
                         await act({ action: "plugin.delete", pluginId: plugin.id });
@@ -166,6 +180,7 @@ export function PluginSettings({
               <SwitchRow
                 label={t("Aktiv", "Active")}
                 description={t("Ausgeschaltet zeigen ihre Blöcke nur ihren Text.", "Switched off, its blocks only show their text.")}
+                disabled={busy || saving}
                 checked={plugin.enabled}
                 onChange={(enabled) => act({ action: "plugin.update", pluginId: plugin.id, enabled })}
               />
@@ -173,6 +188,7 @@ export function PluginSettings({
             {owner && (
               <SwitchRow
                 label={t("Auch auf veröffentlichten Seiten zeigen", "Also show on published pages")}
+                disabled={busy || saving}
                 checked={plugin.public}
                 onChange={(on) => act({ action: "plugin.update", pluginId: plugin.id, public: on })}
               />
@@ -185,6 +201,7 @@ export function PluginSettings({
                       <input
                         type="checkbox"
                         checked={granted.includes(d.id)}
+                        disabled={busy || saving}
                         onChange={(e) =>
                           act({
                             action: "plugin.update",
@@ -203,9 +220,11 @@ export function PluginSettings({
             {owner && Object.keys(plugin.settingsSchema).length > 0 && (
               <form
                 className="setting-row wide"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  act({ action: "plugin.update", pluginId: plugin.id, settings: draft }).catch(console.error);
+                  if (busy || saving) return;
+                  if (await act({ action: "plugin.update", pluginId: plugin.id, settings: settingsToSave(plugin.settingsSchema, draft) }, `${plugin.id}:settings`))
+                    setDrafts(({ [plugin.id]: now, ...others }) => (now && now !== draft ? { ...others, [plugin.id]: now } : others));
                 }}
               >
                 <div className="setting-text display-grid min-w-[0]">
@@ -215,21 +234,27 @@ export function PluginSettings({
                 <div className="ws-form display-grid gap-fixed-14">
                   {Object.entries(plugin.settingsSchema).map(([key, field]) => {
                     const id = `plugin-${plugin.id}-${key}`;
-                    const change = (value: SettingValue) => setDrafts((all) => ({ ...all, [plugin.id]: { ...draft, [key]: value } }));
+                    const change = (value: SettingValue | null) => setDrafts((all) => ({ ...all, [plugin.id]: { ...draft, [key]: value } }));
+                    const current = draft[key] === undefined ? field.default : draft[key];
                     return field.type === "boolean" ? (
                       <label key={key} className="ws-check">
-                        <input type="checkbox" checked={!!draft[key]} onChange={(e) => change(e.target.checked)} />
+                        <input type="checkbox" checked={!!current} onChange={(e) => change(e.target.checked)} />
                         <span>{field.label}</span>
                       </label>
                     ) : (
                       <div key={key} className="ws-field display-grid gap-fixed-6 min-w-[0]">
                         <label htmlFor={id}>{field.label}</label>
-                        <input id={id} type={field.type === "number" ? "number" : "text"} value={String(draft[key] ?? field.default ?? "")} onChange={(e) => change(field.type === "number" ? Number(e.target.value) : e.target.value)} />
+                        {field.type === "number" ? (
+                          <NumberInput id={id} whole={false} step="any" empty live value={numericSetting.safeParse(current).data ?? null} onValue={change} />
+                        ) : (
+                          <input id={id} type="text" value={String(current ?? "")} onChange={(e) => change(e.target.value)} />
+                        )}
                       </div>
                     );
                   })}
                   <div className="ws-form-actions">
-                    <button className="button" type="submit">
+                    {saveState(`${plugin.id}:settings`)}
+                    <button className="button" type="submit" disabled={busy || saving}>
                       {t("Einstellungen speichern", "Save settings")}
                     </button>
                   </div>

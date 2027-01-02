@@ -5,7 +5,9 @@
 // day takes the focus (roving tabindex): arrows move by a day or a week,
 // Page Up/Down by a month (Shift: a year), Home/End to the start and end of
 // the week, Enter or Space picks, Escape goes to `onEscape`. Today, the
-// picked day and a range have their own look (modules/ui/ui/date-picker.css). Used by
+// picked day and a range have their own look (modules/ui/ui/date-picker.css). With
+// "Kalenderwochen" (#1904, modules/shared/week-numbers-pref.ts) the week's number is
+// before each row. Used by
 // the date fields (modules/ui/ui/date-picker.tsx), the phone's date sheet
 // (modules/databases/ui/database-phone-date.tsx), the journal's month picker
 // (modules/journal/ui/journal-nav.tsx) and the editor's task dates. The day
@@ -15,6 +17,8 @@ import { useLayoutSync } from "./effects";
 import { useLiveRef } from "./use-live-ref";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { WeekNumberCell, WeekNumberHead } from "@/modules/ui/ui/week-number";
+import { useWeekNumbers } from "@/modules/ui/week-numbers-pref-client";
 import { shortWeekdays } from "@/modules/i18n/i18n";
 import { LOCALE_TAG, WEEK_START } from "@/modules/i18n/locale-tag";
 import { addMonths, clampDay, inBounds, isDay, monthOf, monthWeeks, moveFocus, rangePart, weekdayOrder, type DayRange, type WeekStart } from "@/modules/shared/date-grid";
@@ -80,6 +84,7 @@ export function CalendarGrid({
   className?: string;
 }) {
   const t = useT();
+  const numbered = useWeekNumbers();
   const start = () => {
     const first = [focusDay, selected, range?.from, today].find((d) => isDay(d)) ?? today;
     return clampDay(first, min, max);
@@ -148,7 +153,7 @@ export function CalendarGrid({
   };
 
   return (
-    <div className={`dp-calendar${className ? ` ${className}` : ""}`}>
+    <div className={`dp-calendar${numbered ? " with-weeks" : ""}${className ? ` ${className}` : ""}`}>
       <div className="dp-head">
         <button type="button" className="icon-button dp-nav" disabled={!canBefore} aria-label={t("Vorheriger Monat", "Previous month")} title={t("Vorheriger Monat", "Previous month")} onClick={() => toMonth(-1)}>
           <CaretLeft size={15} aria-hidden="true" />
@@ -164,6 +169,7 @@ export function CalendarGrid({
       <table ref={table} {...GRID} className="dp-grid" aria-label={label ?? monthName} onKeyDown={key}>
         <thead>
           <tr>
+            {numbered && <WeekNumberHead className="dp-week" />}
             {weekdayOrder(weekStart).map((n) => (
               <th key={n} scope="col" abbr={formats.long.format(weekday(n))}>
                 {formats.short[(n + 6) % 7]}
@@ -174,6 +180,7 @@ export function CalendarGrid({
         <tbody>
           {weeks.map((week) => (
             <tr key={week[0].day}>
+              {numbered && <WeekNumberCell day={week[0].day} first={weekStart} className="dp-week" />}
               {week.map(({ day, outside }) => {
                 if (outside && outsideDays === "hide") return <td key={day} className="dp-gap" />;
                 const state = dayState?.(day);

@@ -43,7 +43,7 @@ test("create a sub-space, its overview, own access and the settings", async ({ p
   const section = page.locator(`[data-space-id="${f.spaceId}"]`);
   await expect(section.getByRole("treeitem", { name: "Unterbereich hinzufügen" })).toHaveCount(0);
   await section.getByRole("button", { name: `Bereich ${f.name} verwalten` }).click();
-  await page.getByRole("menuitem", { name: "Unterbereich hinzufügen" }).click();
+  await page.getByRole("menuitem", { name: "Unterbereich hinzufügen …" }).click();
   const dialog = page.getByRole("dialog", { name: "Unterbereich hinzufügen" });
   await expect(async () => {
     if (!(await dialog.isVisible())) await section.getByRole("treeitem", { name: "Unterbereich hinzufügen" }).click({ timeout: 2000 });

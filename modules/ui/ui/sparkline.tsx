@@ -3,8 +3,7 @@
 // from the --chart-* tokens of app/globals.css (modules/ui/chart-colors.ts): in the
 // workspace's accent (#590) unless another tone is asked for (errors);
 // gaps (null) stay gaps.
-import { SERIES, seriesColor } from "@/modules/ui/chart-colors";
-export { SERIES };
+import { seriesColor } from "@/modules/ui/chart-colors";
 
 export function Sparkline({ values, label, tone = 1, height = 32, area = true }: { values: (number | null)[]; label: string; tone?: 1 | 2 | 3 | 4 | 5; height?: number; area?: boolean }) {
   const all = values.map((v) => (v !== null && Number.isFinite(v) ? v : null));

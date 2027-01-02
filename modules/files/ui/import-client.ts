@@ -14,7 +14,7 @@ import { uploading } from "./import-state";
 import { needsParts } from "@/modules/ui/upload-progress";
 import { explainFailure } from "@/modules/ui/unreadable-file";
 
-export { importErrorText, importLimitLine, importLimitOf, importTooLargeText, ImportRefused, type ImportLimit } from "@/modules/files/import-limit";
+export { importErrorText, importLimitLine, importLimitOf, importTooLargeText, type ImportLimit } from "@/modules/files/import-limit";
 type SourceResult = Partial<ImportOutcome> & { folders?: number; whiteboards?: number; databases?: number; notebooks?: number };
 type SourceReply = SourceResult & { job?: string; ok?: boolean; upload?: string };
 type JobReply = { error?: string } & JobState & (

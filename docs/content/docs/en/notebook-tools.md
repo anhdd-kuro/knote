@@ -19,12 +19,14 @@ Pens, eraser, shapes, lasso, pictures and audio in a notebook – and the keyboa
 | ++⇧ ⌘ ↵++ | New sheet after the current one |
 | ++⌥ ↓++ / ++⌥ ↑++ | Next / previous sheet |
 | ++⌘ S++ | Save now |
+| <kbd>Enter</kbd> (sheet focused) | Text: open a text box; lasso: select the next item, with ++⇧++ the one before; tape: stick a strip {since=0.18.0} |
+| Arrow keys (link or tape focused) | Move it, faster while held; with ++⇧++ change its size {since=0.18.0} |
 
 On Windows and Linux use <kbd>Ctrl</kbd> instead of <kbd>⌘</kbd> and <kbd>Alt</kbd> instead of <kbd>⌥</kbd>. On an iPad with a keyboard the same shortcuts apply.
 
 ## Tools, favourite pens and eraser
 
-Tap the selected tool again (or the gear) to open its settings: line width with presets and a slider, colour with a custom colour (colour area, hex value, eyedropper where the browser has one), and for text the size and font. + saves the current setting as a favourite pen (up to 8, text too); favourites appear in the toolbar and can be reordered or removed with the pencil button next to them. Favourites are kept per device. The eraser has three kinds: whole strokes, parts only (strokes are split, adjustable size) and highlighter only – the writing underneath stays. "Clear page" deletes everything on the sheet after asking; Undo brings it back.
+Tap the selected tool again (or the gear) to open its settings: line width with presets and a slider, colour with a custom colour (colour area, hex value, eyedropper where the browser has one), and for text the size and font. + saves the current setting as a favourite pen (up to 8, text too); favourites appear in the toolbar and can be reordered or removed with the pencil button next to them. Favourites are kept per device. The eraser has three kinds: whole strokes, parts only (strokes are split, adjustable size) and highlighter only – the writing underneath stays. "Clear page" deletes everything on the sheet after asking; Undo brings it back. {since=0.18.0} On a phone the settings open as a sheet from the bottom with the tool's name; a tap beside it, going back or dragging it down closes it.
 
 **Pen types and scratch-out** {since=0.13.0}. In the pen's panel pick the **pen type**: **Fountain pen** (the width follows the pressure, as before), **Ballpoint** (always the same width, no pressure) or **Brush** (strongly pressure-sensitive, the ends taper – with mouse and finger too). The pen type is kept per device and is part of a favourite pen. Scribble a fast zigzag over strokes and they disappear together with the zigzag; a zigzag over empty paper stays as ink, and text and pictures are never erased. Undo brings the strokes back. To switch it off: input settings → **Scratch out to erase**.
 
@@ -38,16 +40,19 @@ Hold the pen still at the end of a stroke and it straightens into a line, arrow,
 
 ## Selecting with the lasso
 With the lasso (key ++L++), tap a stroke or text to select just it, or draw a loop around several. Drag the selection to move it; the four corners resize it (Shift or a finger keeps the proportions), the round handle above it rotates it (snapping to 15° steps). On the iPad, two fingers on the selection scale and rotate it. The bar above the selection changes the colour (custom colours too) and line width, cuts, copies, duplicates, brings to front or sends to back, and deletes. Paste cut ink onto another sheet: tap the sheet, then ++⌘ V++ or "Paste". Copied ink is also put on the clipboard as a picture for other apps. Every action can be undone on its own.
+
+{since=0.18.0} **Size without dragging.** The **…** button (**More**) in the bar over a selection, a picture or a shape opens **Size …**: width and height in points and the rotation in degrees as numbers. Text, pictures, polygons and stars keep their proportions; lines and arrows only have a **length** and a rotation. Several items and handwriting are rotated as a whole, starting from 0°. Afterwards the sheet has the focus again, and the arrow keys move the selection. Drawing blocks and PDF annotations have **Size …** too.
+
 ## Converting handwriting to text
 When AI is set up on your instance and allowed for the page, "Convert to text" turns the selected handwriting into text with the instance's AI model (it must understand images, e.g. a vision model in Ollama). The selected snippet is sent to the model as a picture. You can edit the recognised text, then insert it in place of the handwriting or next to it, or copy it. The feature is not offered in journals with a PIN or on pages closed to the AI.
 
-{since=0.16.1} With **AI for pictures** on, the button is called **Use AI on this**: it also reads pictures in the selection and takes an [own instruction](/ai-writing#ai-for-pictures), e.g. to redraw a sketch as a diagram.
+{since=0.16.1} With **AI for pictures** on, the button is called **Use AI on this**: it also reads pictures in the selection and takes a [custom instruction](/ai-writing#ai-for-pictures), e.g. to redraw a sketch as a diagram.
 
 ## Pictures, stickers and own paper templates
 
 **Pictures and stickers.** Use **Insert** (picture icon) to put a picture from a file, straight from the camera, from the page's pictures, or a sticker on the sheet; you can also paste pictures (++⌘ V++) or drag them onto a sheet. A picture appears in a frame: drag to move, drag a corner to resize (Shift: freely), use the handle above to rotate. The frame offers crop, bring to front/send to back (over or under the handwriting), opacity, duplicate, delete and "Save as sticker". Tap a picture with the lasso to edit it again. Pictures are attachments of the page, included in search and in the PDF export. Your own stickers (from pictures or lasso selections) are visible only to you, in every notebook of the workspace.
 
-**Own paper templates.** In the paper dialog, **Own › Add template …** turns a picture or a PDF page (a planner page, say) into paper, stretched or tiled. Templates belong to the workspace; whoever added one (or an owner) can rename or delete it. Sheets keep their paper even when the template is deleted.
+**Custom paper templates.** In the paper dialog, **Custom › Add template …** turns a picture or a PDF page (a planner page, say) into paper, stretched or tiled. Templates belong to the workspace; whoever added one (or an owner) can rename or delete it. Sheets keep their paper even when the template is deleted.
 
 ## Tape {since=0.13.0}
 

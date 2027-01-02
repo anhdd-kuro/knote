@@ -15,7 +15,7 @@ import { automationRunsTable } from "@/modules/platform/db-schema/automation-run
 import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { moduleOff } from "@/modules/feature-modules/instance-modules";
-import { latestSlot } from "./automation-schedule";
+import { hourlySlotTime, latestSlot, type HourlyTrigger } from "./automation-schedule";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import type { Row } from "@/modules/shared/types";
 import { doneRule, isDone, type ScheduleTrigger } from "@/modules/database-model/database-settings-schema";
@@ -77,7 +77,12 @@ export async function processWorkflowSchedules(now = Date.now()) {
     const graph = await graphOf({ id: "", version_id: t.version_id });
     const c: WorkflowNode["config"] = JSON.parse(t.config);
     const freq = c.freq || "daily";
-    const trigger: ScheduleTrigger = {
+    const trigger: ScheduleTrigger | HourlyTrigger = freq === "hourly" ? {
+      freq,
+      minute: Number(c.minute || 0),
+      interval: Number(c.interval || 1),
+      timeZone: String(c.timeZone || graph?.settings.timeZone || "UTC"),
+    } : {
       type: "schedule",
       freq: freq === "daily" || freq === "weekly" ? freq : "monthly",
       interval: Number(c.interval || 1),
@@ -98,7 +103,12 @@ export async function processWorkflowSchedules(now = Date.now()) {
       .orderBy(desc(runs.key))
       .limit(1);
     let since = activated;
-    if (last && /^\d{4}-\d{2}-\d{2}T/.test(last.key)) {
+    if (trigger.freq === "hourly") {
+      // "Every 3 hours" counts from the last hourly slot itself; after
+      // another rhythm it starts anew with the activation.
+      const at = last ? hourlySlotTime(last.key) : null;
+      if (at !== null && at <= now) since = at;
+    } else if (last && /^\d{4}-\d{2}-\d{2}T/.test(last.key)) {
       try {
         // The start of that day in the schedule's time zone.
         const start = Temporal.PlainDate.from(last.key.slice(0, 10)).toZonedDateTime(trigger.timeZone).epochMilliseconds;
@@ -114,7 +124,7 @@ export async function processWorkflowSchedules(now = Date.now()) {
       if (!(await once(t.page_id, t.node_id, "@schedule", slot.key, now))) return;
       await emitWorkflowEvent("schedule", {
         workspaceId: t.workspace_id,
-        payload: { workflow: t.page_id, node: t.node_id, slot: { date: slot.date, time: trigger.time, key: slot.key } },
+        payload: { workflow: t.page_id, node: t.node_id, slot: { date: slot.date, time: slot.time, key: slot.key } },
         dedupeKey: `wf:${t.page_id}:${t.node_id}:${slot.key}`,
         checked: true,
       });

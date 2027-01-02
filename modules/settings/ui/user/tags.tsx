@@ -10,13 +10,15 @@
 // Several tags at once (#1874): a search, a box per tag, and merging and
 // deleting the chosen ones – or all unused – in dialogs (tag-bulk.tsx). A
 // workspace has up to 1000 tags: the list shows ROWS of them at a time.
-import { useCallback, useState } from "react";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useState } from "react";
 import { ArrowDown, ArrowUp, ArrowsLeftRight, MagnifyingGlass, PencilSimple, Plus, Smiley, Tag as TagIcon, Trash, X } from "@phosphor-icons/react";
+import { useAfterMove } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState } from "@/modules/ui/ui/form-primitives";
 import { PropertyDialog, TYPE_ICONS, typeLabel } from "@/modules/documents/ui/page-properties";
@@ -67,6 +69,7 @@ export default function TagsSection() {
     [newColor, setNewColor] = useState<PageTagColor | "">(""),
     [editing, setEditing] = useState<PagePropertyDef | "new" | null>(null),
     [rescoping, setRescoping] = useState<ScopeTarget | null>(null);
+  const moved = useAfterMove();
   const managed = allTags.filter(mayManage);
   const chosen = managed.filter((x) => picked.has(x.id));
   // "Alle auswählen": those of the filtered list, also below "Weitere anzeigen".
@@ -95,12 +98,12 @@ export default function TagsSection() {
       setBusy(false);
     }
   };
-  const move = (list: { id: string }[], index: number, delta: -1 | 1, action: string) => {
+  const move = async (list: { id: string; name: string }[], index: number, delta: -1 | 1, action: string, pressed: Element) => {
     const order = list.map((x) => x.id);
     const target = index + delta;
     if (target < 0 || target >= order.length) return;
     [order[index], order[target]] = [order[target], order[index]];
-    settingsHandler(run)({ action, order });
+    if (await run({ action, order })) moved(pressed, list[index].name, target, order.length);
   };
   return (
     <>
@@ -233,7 +236,7 @@ export default function TagsSection() {
                 last={i === tags.length - 1}
                 run={run}
                 // Found by a search the list is not in one piece: no order.
-                onMove={words ? undefined : (delta) => move(tags, i, delta, "tag.reorder")}
+                onMove={words ? undefined : (delta, pressed) => move(tags, i, delta, "tag.reorder", pressed)}
                 spaces={spaces}
                 onRescope={manage ? () => setRescoping({ kind: "tag", item: tag }) : undefined}
               />
@@ -290,10 +293,10 @@ export default function TagsSection() {
                   {mayManage(def) && (
                     <div className="ws-item-controls min-w-[0]">
                       <span className="ws-order-buttons inline-flex gap-(--action-gap)">
-                        <button type="button" className="icon-button" aria-label={t(`${def.name} nach oben`, `Move ${def.name} up`)} disabled={busy || i === 0} onClick={() => move(properties, i, -1, "property.reorder")}>
+                        <button type="button" className="icon-button" aria-label={t(`${def.name} nach oben`, `Move ${def.name} up`)} disabled={busy || i === 0} onClick={(e) => move(properties, i, -1, "property.reorder", e.currentTarget)}>
                           <ArrowUp size={16} />
                         </button>
-                        <button type="button" className="icon-button" aria-label={t(`${def.name} nach unten`, `Move ${def.name} down`)} disabled={busy || i === properties.length - 1} onClick={() => move(properties, i, 1, "property.reorder")}>
+                        <button type="button" className="icon-button" aria-label={t(`${def.name} nach unten`, `Move ${def.name} down`)} disabled={busy || i === properties.length - 1} onClick={(e) => move(properties, i, 1, "property.reorder", e.currentTarget)}>
                           <ArrowDown size={16} />
                         </button>
                       </span>
@@ -332,7 +335,7 @@ export default function TagsSection() {
         ) : (
           <EmptyState icon={<TagIcon size={20} />} title={t("Noch keine Eigenschaften", "No properties yet")}>
             {manage
-              ? t("Lege eine an, z. B. „Status“ als Auswahl oder „Kunde“ als Text.", "Add one, e.g. “Status” as a select or “Customer” as text.")
+              ? t("Erstelle eine, z. B. „Status“ als Auswahl oder „Kunde“ als Text.", "Add one, e.g. “Status” as a select or “Customer” as text.")
               : t("Die Eigentümer des Arbeitsbereichs und der Bereiche erstellen sie.", "The owners of the workspace and of the spaces create them.")}
           </EmptyState>
         )}
@@ -401,22 +404,16 @@ function ScopeDialog({
   const { kind, item } = target;
   const [to, setTo] = useState<string>(item.spaceId ? "" : (spaces[0]?.id ?? "")),
     [resolve, setResolve] = useState<"block" | "copy" | "remove">("copy"),
-    [merge, setMerge] = useState(false),
-    [check, setCheck] = useState<{ to: string; usage: Usage[]; clashes: { id: string; spaceName: string }[] } | null>(null);
+    [merge, setMerge] = useState(false);
   const toSpace = to || null;
   const unchanged = (item.spaceId ?? null) === toSpace;
-  const current = check && check.to === to ? check : null;
-  // Where it is used outside the chosen target (nothing changes yet).
-  const checkScope = useCallback(async (signal: AbortSignal) => {
-    if (unchanged) return null;
-    return api<{ usage: Usage[]; clashes: { id: string; spaceName: string }[] }>(
-      "/api/command", { action: "meta.usage", workspaceId, kind, id: item.id, spaceId: toSpace }, {}, signal,
-    );
-  }, [unchanged, workspaceId, kind, item.id, toSpace]);
-  useAbortableTask(checkScope, {
-    onSuccess: (result) => { if (result) setCheck({ to, ...result }); },
-    onError: () => setCheck({ to, usage: [], clashes: [] }),
-  });
+  // Where it is used outside the chosen target (nothing changes yet). Without
+  // an answer nothing is said about it, and nothing can be changed.
+  const { data, error, reload } = useLoad(
+    async () => (unchanged ? { usage: [], clashes: [] } : await api<{ usage: Usage[]; clashes: { id: string; spaceName: string }[] }>("/api/command", { action: "meta.usage", workspaceId, kind, id: item.id, spaceId: toSpace })),
+    { key: to },
+  );
+  const current = unchanged ? null : data;
   const where = (n: Usage) =>
     [
       n.pages ? (n.pages === 1 ? t("1 Seite", "1 page") : t(`${n.pages} Seiten`, `${n.pages} pages`)) : "",
@@ -454,7 +451,11 @@ function ScopeDialog({
             ))}
           </Select>
         </label>
-        {!unchanged && !current && <p className="muted">{t("Wird geprüft …", "Checking …")}</p>}
+        {!unchanged && !current && (
+          <LoadState size="sm" error={error} name={t("Konnte nicht geprüft werden", "Could not be checked")} onRetry={reload}>
+            <p className="muted">{t("Wird geprüft …", "Checking …")}</p>
+          </LoadState>
+        )}
         {current && current.usage.length > 0 && (
           <div className="scope-usage">
             <p>{t("Außerhalb des Zielbereichs verwendet:", "Used outside the target space:")}</p>
@@ -535,7 +536,7 @@ function TagRow({
   first: boolean;
   last: boolean;
   run: UserSettingsProps["mutate"];
-  onMove?: (delta: -1 | 1) => void;
+  onMove?: (delta: -1 | 1, pressed: Element) => void;
 }) {
   const t = useT();
   const [name, setName] = useState(tag.name),
@@ -593,10 +594,10 @@ function TagRow({
       <div className="ws-item-controls min-w-[0]">
         {onMove && (
           <span className="ws-order-buttons inline-flex gap-(--action-gap)">
-            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach oben`, `Move ${tag.name} up`)} disabled={busy || first} onClick={() => onMove(-1)}>
+            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach oben`, `Move ${tag.name} up`)} disabled={busy || first} onClick={(e) => onMove(-1, e.currentTarget)}>
               <ArrowUp size={16} />
             </button>
-            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach unten`, `Move ${tag.name} down`)} disabled={busy || last} onClick={() => onMove(1)}>
+            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach unten`, `Move ${tag.name} down`)} disabled={busy || last} onClick={(e) => onMove(1, e.currentTarget)}>
               <ArrowDown size={16} />
             </button>
           </span>

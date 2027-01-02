@@ -84,7 +84,13 @@ test("a database groups with one tap on a property", async ({ page }) => {
   await expect(panel.getByRole("radio", { name: "Keine Gruppierung", exact: true })).toBeChecked();
   // Before grouping only the choices; the options of a grouping follow.
   await expect(panel.getByLabel("Untergruppen nach", { exact: true })).toHaveCount(0);
-  await panel.getByRole("radio", { name: "Status", exact: true }).click();
+  // The arrow keys only move, the grouping is saved for everyone: Enter chooses (#2024).
+  await panel.getByRole("radio", { name: "Keine Gruppierung", exact: true }).focus();
+  for (let i = 0; i < 5 && !(await panel.getByRole("radio", { name: "Status", exact: true }).evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await expect(panel.getByRole("radio", { name: "Status", exact: true })).toBeFocused();
+  await expect(panel.getByRole("radio", { name: "Keine Gruppierung", exact: true })).toBeChecked();
+  expect((await read()).views[0].groupBy || "").toBe("");
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await read()).views[0].groupBy).toBe("status");
   await expect(panel.getByRole("radio", { name: "Status", exact: true })).toBeChecked();
   await expect(panel.getByRole("checkbox", { name: "Leere Gruppen ausblenden" })).toBeVisible();
@@ -106,10 +112,13 @@ test("the page menu is a flat list with a search, appearance and more as submenu
   await page.locator(".ProseMirror").first().waitFor();
   await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
   const menu = page.getByRole("menu").last();
-  for (const name of ["Link kopieren", "Duplizieren", "Verschieben", "In den Papierkorb"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  for (const name of ["Link kopieren", "Duplizieren", "Verschieben …", "In den Papierkorb"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  const first = ["Link kopieren", "Seiteninhalt kopieren", "Umbenennen …", "Duplizieren", "Verschieben …"];
+  if (info.project.name === "mobile") first.unshift("Teilen");
+  expect((await menu.getByRole("menuitem").allInnerTexts()).slice(0, first.length)).toEqual(first);
   await expect(page.getByRole("menuitem", { name: "In den Papierkorb" })).toBeInViewport({ ratio: 1 });
   await menuLevel(page);
-  for (const name of ["Als Vorlage speichern", "Drucken / PDF"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  for (const name of ["Als Vorlage speichern …", "Drucken / PDF"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
   if (info.project.name === "mobile") await menu.getByRole("menuitem", { name: "Zurück", exact: true }).click();
   else await page.keyboard.press("ArrowLeft");
   await expect(menu.getByRole("menuitem", { name: "In den Papierkorb" })).toBeVisible();
@@ -120,20 +129,23 @@ test("the page menu is a flat list with a search, appearance and more as submenu
     await expect(menu.getByRole("menuitemcheckbox", { name: "Lesemodus" })).toBeVisible();
     await menu.getByRole("menuitem", { name: "Zurück", exact: true }).click();
     await menuLevel(page);
-    await expect(menu.getByRole("menuitem", { name: "Icon ändern" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Seitensymbol ändern …" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Versionsverlauf", exact: true })).toBeVisible();
   } else {
     await expect(menu.getByRole("menuitem", { name: "Versionsverlauf", exact: true })).toBeVisible();
     // Submenus: closed at first, opened with the right arrow.
     await expect(page.getByRole("menuitemcheckbox", { name: "Lesemodus" })).toHaveCount(0);
-    await expect(page.getByRole("menuitem", { name: "Icon ändern" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Seitensymbol ändern …" })).toHaveCount(0);
     await menu.getByRole("menuitem", { name: "Darstellung & Layout", exact: true }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("menuitemcheckbox", { name: "Lesemodus" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     // The search lists the entries of every submenu flat.
+    await searchPageMenu(page, "Seitensymbol ändern");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Seitensymbol ändern …" })).toBeFocused();
     await searchPageMenu(page, "Cover ändern");
-    const entry = page.getByRole("menuitem", { name: "Cover ändern" });
+    const entry = page.getByRole("menuitem", { name: "Cover ändern …" });
     await expect(entry).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Duplizieren" })).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
@@ -190,7 +202,7 @@ test("a cover can be drawn, saved and drawn on again", async ({ page }, info) =>
   const openCovers = async () => {
     await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
     await searchPageMenu(page, "Cover ändern");
-    await page.getByRole("menuitem", { name: "Cover ändern" }).click();
+    await page.getByRole("menuitem", { name: "Cover ändern …" }).click();
     return page.getByRole("dialog", { name: "Cover auswählen" });
   };
   let picker = await openCovers();

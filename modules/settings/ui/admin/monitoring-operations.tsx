@@ -22,6 +22,7 @@ import { ResponsiveTable, SaveState, StatusBadge, Switch, useSaveState, type Ton
 import { AdminTableFrame } from "./admin-table-frame";
 import { AlertsForm } from "@/modules/admin/ui/admin-operations";
 import { useAdmin, useAdminData } from "../admin-context";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { AdminLoading } from "../shell";
 import { useLive } from "./use-live";
 import { ago, compact, dateTime, dayAt, longDay, ms, num, uptime, weekday } from "./monitoring-format";
@@ -43,7 +44,7 @@ export default function OperationsTab({ range, onRange }: { range: Range; onRang
             <System s={d.system} />
             <Queues d={d} />
             {d.system.litestream?.active && <LitestreamCard s={d.system} reload={reload} />}
-            <Workers ops={ops.data} />
+            <Workers ops={ops.data} error={ops.error} onRetry={ops.reload} />
             <Deliveries d={d} />
             <InstanceNumbers />
             <WarningsCard data={d.warnings} onChange={reload} />
@@ -124,13 +125,15 @@ function Deliveries({ d }: { d: MonitoringOperationsTab }) {
   );
 }
 
-function Workers({ ops }: { ops: OpsOverview | null }) {
+function Workers({ ops, error, onRetry }: { ops: OpsOverview | null; error: unknown; onRetry: () => void }) {
   const t = useT();
   const when = (at: number | null) => (at ? dateTime(at) : "–");
   return (
     <SettingGroup id="workers" title={t("Hintergrunddienste", "Background workers")} description={t("Letzter Lauf und letzter Fehler je Dienst.", "Last run and last error per worker.")}>
       {!ops ? (
-        <AdminLoading />
+        <LoadState size="sm" error={error} onRetry={onRetry}>
+          <AdminLoading />
+        </LoadState>
       ) : (
         <AdminTableFrame>
           <ResponsiveTable<WorkerStatus>
@@ -337,7 +340,7 @@ function InstanceNumbers() {
           ))
         : t(`${num(m.pages)} aktiv · ${num(m.trashedPages)} im Papierkorb`, `${num(m.pages)} active · ${num(m.trashedPages)} in trash`),
     ],
-    [t("Datensätze", "Records"), num(m.rows)],
+    [t("Einträge", "Records"), num(m.rows)],
     [t("Versionen", "Versions"), (m.retentionDays ? t(`${num(m.snapshots)} · Aufbewahrung ${m.retentionDays} Tage`, `${num(m.snapshots)} · kept ${m.retentionDays} days`) : t(`${num(m.snapshots)} · Aufbewahrung unbegrenzt`, `${num(m.snapshots)} · kept forever`))],
     [t("Erinnerungen", "Reminders"), num(m.reminders)],
     [

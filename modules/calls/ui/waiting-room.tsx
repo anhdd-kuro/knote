@@ -50,10 +50,10 @@ export function WaitingBanner({ guests, onDecide, onAll, className = "" }: { gue
         {waiting.map((g) => (
           <li key={g.id} className="flex min-w-0 items-center gap-2 [&_.button]:flex-none">
             <span className="min-w-0 flex-auto overflow-hidden text-md text-ellipsis whitespace-nowrap">{g.name}</span>
-            <button type="button" className="button compact" onClick={() => Promise.resolve(onDecide(g.id, false)).catch(() => showError("unknown"))}>
+            <button type="button" className="button compact" aria-label={`${t("Ablehnen", "Refuse")}: ${g.name}`} onClick={() => Promise.resolve(onDecide(g.id, false)).catch(() => showError("unknown"))}>
               {t("Ablehnen", "Refuse")}
             </button>
-            <button type="button" className="button compact primary" onClick={() => Promise.resolve(onDecide(g.id, true)).catch(() => showError("unknown"))}>
+            <button type="button" className="button compact primary" aria-label={`${t("Hereinlassen", "Admit")}: ${g.name}`} onClick={() => Promise.resolve(onDecide(g.id, true)).catch(() => showError("unknown"))}>
               {t("Hereinlassen", "Admit")}
             </button>
           </li>
@@ -194,6 +194,3 @@ export function useMeetingWaiting(meetingId: string | null) {
   }, [meetingId]);
   return { guests, decide, all };
 }
-
-// Whether a list of guests has someone waiting (for the small bar).
-export const waitingCount = (guests: readonly WaitingGuest[]) => guests.filter((g) => g.state === "waiting").length;

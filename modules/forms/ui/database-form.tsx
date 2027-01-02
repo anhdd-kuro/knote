@@ -95,6 +95,7 @@ export default function DatabaseForm({
     [design, setDesign] = useState(false),
     [qr, setQr] = useState(false),
     [builder, setBuilder] = useState(false),
+    [unfinished, setUnfinished] = useState(false),
     [draft, setDraft] = useState(config),
     designed = useChanged(draft, design),
     [busy, setBusy] = useState(false);
@@ -158,11 +159,13 @@ export default function DatabaseForm({
       .filter((f) => !draft.hiddenFields.includes(f.id))
       .map((f) => fieldTarget(f))
       .filter((x): x is ConditionTarget => !!x);
-  const addBlock = (kind: "text" | "page", before: string) =>
-    setDraft({
-      ...draft,
-      blocks: [...draft.blocks, { id: newItemId(), kind, before, title: kind === "text" ? t("Abschnitt", "Section") : "", body: "" }].slice(0, 100),
-    });
+  // The block just added: the caret goes into its title.
+  const [addedBlock, setAddedBlock] = useState("");
+  const addBlock = (kind: "text" | "page", before: string) => {
+    const id = newItemId();
+    setDraft({ ...draft, blocks: [...draft.blocks, { id, kind, before, title: "", body: "" }].slice(0, 100) });
+    setAddedBlock(id);
+  };
   const updateBlock = (id: string, patch: Partial<FormBlock>) => setDraft({ ...draft, blocks: draft.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
   const removeBlock = (id: string) => setDraft({ ...draft, blocks: draft.blocks.filter((b) => b.id !== id) });
   // The preview asks required properties (#443) as the form does.
@@ -190,8 +193,8 @@ export default function DatabaseForm({
   const suggestToken = form?.enabled && suggestionsAllowed ? form.token : undefined;
   const suggest = (suggestToken !== undefined && Object.keys(config.suggestions || {}).length ? formSuggestSource(suggestToken) : undefined);
   const builderModal = (
-    <Modal key="builder" sheet open={builder} onClose={() => setBuilder(false)} title={t("Umfrage bauen", "Build survey")} wide className="above-sheet:w-[min(70rem,calc(100vw-2rem))] above-sheet:max-w-[calc(100vw-var(--safe-left)-var(--safe-right)-2*var(--modal-margin))]">
-      {builder && <SurveyBuilder pageTitle={page.title} fields={fields} version={version} form={form} rows={rows} editable={editable} act={act} members={members} onForm={() => setBuilder(false)} />}
+    <Modal key="builder" sheet open={builder} onClose={() => setBuilder(false)} title={t("Umfrage bauen", "Build survey")} wide className="above-sheet:w-[min(70rem,calc(100vw-2rem))] above-sheet:max-w-[calc(100vw-var(--safe-left)-var(--safe-right)-2*var(--modal-margin))]" dirty={unfinished} discardText={t("Umfrage schließen? Was noch nicht fertig ist, geht verloren; der Rest ist gespeichert.", "Close the survey? What is not finished yet will be lost; the rest is saved.")}>
+      {builder && <SurveyBuilder pageTitle={page.title} fields={fields} version={version} form={form} rows={rows} editable={editable} act={act} members={members} onForm={() => setBuilder(false)} onDirty={setUnfinished} />}
     </Modal>
   );
   if (survey)
@@ -239,6 +242,7 @@ export default function DatabaseForm({
               className={HEADING_ACTION}
               onClick={() => {
                 setDraft(config);
+                setAddedBlock("");
                 setDesign(true);
               }}
             >
@@ -446,7 +450,7 @@ export default function DatabaseForm({
           {designFields.map((f, index) => (
             <Fragment key={f.id}>
             {draft.blocks.filter((b) => b.before === f.id).map((b) => (
-              <BlockDesign key={b.id} block={b} targets={targetsBefore(index)} onChange={(patch) => updateBlock(b.id, patch)} onRemove={() => removeBlock(b.id)} />
+              <BlockDesign key={b.id} block={b} added={b.id === addedBlock} targets={targetsBefore(index)} onChange={(patch) => updateBlock(b.id, patch)} onRemove={() => removeBlock(b.id)} />
             ))}
             <section className={FIELD_DESIGN}>
               <div className="property-order">
@@ -610,7 +614,7 @@ export default function DatabaseForm({
             </Fragment>
           ))}
           {draft.blocks.filter((b) => !designFields.some((f) => f.id === b.before)).map((b) => (
-            <BlockDesign key={b.id} block={b} targets={targetsBefore(designFields.length)} onChange={(patch) => updateBlock(b.id, patch)} onRemove={() => removeBlock(b.id)} />
+            <BlockDesign key={b.id} block={b} added={b.id === addedBlock} targets={targetsBefore(designFields.length)} onChange={(patch) => updateBlock(b.id, patch)} onRemove={() => removeBlock(b.id)} />
           ))}
           <div className="mt-1.5 flex flex-wrap gap-3">
             <button type="button" className="text-button" onClick={() => addBlock("text", "")}>
@@ -663,6 +667,14 @@ export default function DatabaseForm({
             portal={config.portal}
             onChange={(patch) => setDraft({ ...draft, ...patch })}
           />
+          {/* Why "save" waits; the field itself says it too, further up. */}
+          {(listsInvalid || !validRedirect(draft.redirectUrl)) && (
+            <p className="error small">
+              {listsInvalid
+                ? t("Noch nicht speicherbar: Eine Liste fester Vorschläge ist zu lang.", "Cannot be saved yet: a list of fixed suggestions is too long.")
+                : t("Die Weiterleitung braucht eine Adresse mit https://.", "The redirect needs an address starting with https://.")}
+            </p>
+          )}
           <button className="button primary" disabled={busy || listsInvalid || !validRedirect(draft.redirectUrl)}>
             {busy ? t("Wird gespeichert …", "Saving …") : t("Formular speichern", "Save form")}
           </button>
@@ -726,7 +738,7 @@ function SuggestionDesign({
               if (scope === "own" || scope === "all") onChange(scope);
             }}
           >
-            <option value="own">{t("Nur eigene Antworten", "Own answers")}</option>
+            <option value="own">{t("Nur eigene Antworten", "Only the person's own answers")}</option>
             <option value="all">{t("Alle Antworten", "All answers")}</option>
           </Select>
         </label>
@@ -777,11 +789,14 @@ function SuggestionDesign({
 // A text block or page break between the questions, with its condition.
 function BlockDesign({
   block,
+  added,
   targets,
   onChange,
   onRemove,
 }: {
   block: FormBlock;
+  // Just added.
+  added: boolean;
   targets: ConditionTarget[];
   onChange: (patch: Partial<FormBlock>) => void;
   onRemove: () => void;
@@ -801,7 +816,7 @@ function BlockDesign({
       </div>
       <label>
         {page ? t("Titel der neuen Seite (optional)", "Title of the new page (optional)") : t("Überschrift", "Heading")}
-        <input value={block.title} maxLength={300} onChange={(e) => onChange({ title: e.target.value })} />
+        <input autoFocus={added} placeholder={page ? undefined : t("Abschnitt", "Section")} value={block.title} maxLength={300} onChange={(e) => onChange({ title: e.target.value })} />
       </label>
       {!page && (
         <label>

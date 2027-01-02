@@ -20,6 +20,7 @@ export function refreshProblem(t: T, status: RefreshResult["status"], first = fa
       "Du wurdest abgemeldet – melde dich erneut an, um die Offline-Kopie zu aktualisieren.",
       "You were signed out – sign in again to update the offline copy.",
     );
+  if (first && status === "disabled") return t("Offline-Nutzung konnte nicht eingeschaltet werden.", "Offline use could not be switched on.");
   if (status === "storage") return storageText(t);
   if (status === "incomplete")
     return first

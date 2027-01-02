@@ -13,14 +13,15 @@ import { DownloadSimple, UploadSimple } from "@phosphor-icons/react";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ApiError } from "@/modules/ui/ui/ui";
 import { DangerZone, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { confirmOf, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { StorageCounts, StorageUsage, bytes, useStorageOverview } from "@/modules/admin/ui/admin-storage";
 import { useAdminData, type AdminData } from "../admin-context";
-import { AdminLoading } from "../shell";
 import { useAdminAction, useAdminSaveButton, AdminStatus, FixLink, InstanceNumber, InstanceSwitch, useDocs, type StatusItem } from "./parts";
+import { AdminPending } from "../shell";
 import { ago } from "./format";
 import { InstanceMove } from "./instance-move";
 import { SftpBackup, SftpSpaceRow } from "./sftp-backup";
@@ -35,7 +36,7 @@ export default function StorageSection() {
   const docs = useDocs();
   const { data, load, onError } = useAdminData("base", "people");
   const storage = useStorageOverview(onError);
-  if (!data) return <AdminLoading />;
+  if (!data) return <AdminPending />;
   const s3 = storage.data?.objectStorage;
   const backup = data.backup;
   const items: StatusItem[] = [];
@@ -363,21 +364,16 @@ function Restore({ pending, instanceName, onChange, onError }: { pending: AdminD
             "A ZIP file from “Download” (or .enc, encrypted). With PostgreSQL also a scheduled backup (flowplan-….dump): only the database, the files stay.",
           )}
         >
-          <label className={`button danger file-label${busy ? " disabled" : ""}`}>
+          <FileButton
+            className="button danger"
+            accept=".zip,.dump,.enc"
+            inputLabel={t("Instanzsicherung hochladen", "Upload instance backup")}
+            disabled={busy}
+            onFiles={([chosen]) => setFile(chosen)}
+          >
             <UploadSimple size={16} aria-hidden />
             {busy ? t("Sicherung wird geprüft …", "Checking backup …") : t("Sicherung auswählen", "Choose backup")}
-            <input
-              type="file"
-              accept=".zip,.dump,.enc"
-              hidden
-              aria-label={t("Instanzsicherung hochladen", "Upload instance backup")}
-              disabled={busy}
-              onChange={(e) => {
-                setFile(e.currentTarget.files?.[0] ?? null);
-                e.currentTarget.value = "";
-              }}
-            />
-          </label>
+          </FileButton>
         </SettingRow>
       )}
       {file && <RestoreConfirm choice={{ name: file.name }} instanceName={instanceName} busy={busy} onClose={() => setFile(null)} onConfirm={() => upload(file)} />}

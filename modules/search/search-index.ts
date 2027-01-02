@@ -44,7 +44,7 @@ import { pageLinksIn } from "@/modules/document-model/link-labels";
 // no write path needs to know about searching.
 export const SEARCH_LIMIT = 50;
 
-export { htmlText } from "@/modules/document-model/html-text";
+export { htmlText, excerptText } from "@/modules/document-model/html-text";
 export { JOURNAL_DAY_SQL } from "@/modules/document-model/journal-day-sql";
 
 // At most this many short terms per scan: each one is an instr() over the

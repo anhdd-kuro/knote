@@ -5,6 +5,7 @@ import { isCellText } from "@/modules/database-model/empty-value";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { displayDate } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { fieldWritable, recordWritable, scheduleEdge, scheduleWritable, type ScheduleEdge } from "@/modules/database-model/record-rights";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -17,9 +18,8 @@ import {
 } from "react";
 import { ChipPopover } from "@/modules/ui/ui/chip-popover";
 import { ArrowLineRight, ArrowsInLineVertical, ArrowsOutLineVertical, CalendarBlank, Info, SlidersHorizontal, Warning, X } from "@phosphor-icons/react";
-import { friendlyError, Modal, ApiError } from "@/modules/ui/ui/ui";
+import { ApiError, friendlyError, Modal } from "@/modules/ui/ui/ui";
 import { cellText } from "@/modules/database-model/database";
-import { changedMeanwhile } from "@/modules/databases/row-patch";
 import {
   dateDay,
   dayKey,
@@ -53,15 +53,16 @@ import {
 } from "@/modules/database-model/timeline-plan";
 import { anchoredLinks, descendants, groupRange, summaryRanges, timelineOutline, type OutlineLine } from "@/modules/database-model/timeline-tree";
 import { barColor, timelineColorField, timelineGroupField, timelineGroups } from "@/modules/databases/timeline-groups";
+import { formatFieldDate } from "@/modules/database-model/field-format";
+import { datesChanged } from "@/modules/databases/row-patch";
 import type { Field, Row, View } from "@/modules/shared/types";
 import { tagByName, useTagOptions } from "@/modules/document-model/ui/tag-options-context";
 import { dragCursor, startPointerDrag } from "@/modules/ui/ui/pointer-drag";
 import { glide, layoutPosition, motionAllowed, prefersReducedMotion, type Point } from "@/modules/ui/motion";
-import { dataRange, dayAt, keyDay, outsideLabel, RESIZE_MIN_WIDTH, SCALE_DAY_WIDTH, scaleOf, scheduleSpan, type SavedRange } from "@/modules/database-model/timeline-scale";
+import { besideLabel, dataRange, dayAt, keyDay, outsideLabel, RESIZE_MIN_WIDTH, SCALE_DAY_WIDTH, scaleOf, scheduleSpan, type SavedRange } from "@/modules/database-model/timeline-scale";
 import {
   barPlacement,
   BarText,
-  besideLabel,
   GoToDate,
   scaleOptions,
   ZoomSlider,
@@ -167,6 +168,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
 }) {
   const t = useT();
   const dragHintId = useId();
+  const keyHints = useKeyboardHints();
   const [localRange, setLocalRange] = useState<{ value: SavedRange | undefined } | null>(null),
     [localScale, setLocalScale] = useState<TimelineConfig["scale"]>(),
     [localWeekends, setLocalWeekends] = useState<boolean>(),
@@ -181,9 +183,8 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       // The end date was set up in the dialog (#1021): saved against the
       // properties as they are now.
       setUp?: boolean;
-      // The server said that someone else changed the record: the next press
-      // saves this period knowingly.
-      told?: boolean;
+      // The dates were changed meanwhile, and the dialog has said so.
+      warned?: boolean;
     } | null>(null);
   const [measured, setMeasured] = useState<{ links: MeasuredLink[]; obstacles: ArrowObstacle[] }>({ links: [], obstacles: [] });
   const [, setMeasureTick] = useState(0);
@@ -259,7 +260,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
     canEdit
       ? end
         ? t("Balken verschieben, an den Rändern verlängern oder über das Kalendersymbol planen. Alt + Pfeiltaste verschiebt um einen Tag; zusätzlich Umschalt ändert das Ende, Strg den Beginn.", "Move bars, stretch them at the edges or plan via the calendar icon. Alt + arrow key moves by one day; adding Shift changes the end, Ctrl the start.")
-        : t("Balken verschieben oder über das Kalendersymbol planen. Alt + Pfeiltaste verschiebt um einen Tag. Für längere Zeiträume in den Ansichtseinstellungen ein separates Enddatumsfeld auswählen.", "Move bars or plan via the calendar icon. Alt + arrow key moves by one day. For longer periods choose a separate end date field in the view settings.")
+        : t("Balken verschieben oder über das Kalendersymbol planen. Alt + Pfeiltaste verschiebt um einen Tag. Für längere Zeiträume in den Timeline-Einstellungen ein separates Enddatumsfeld auswählen.", "Move bars or plan via the calendar icon. Alt + arrow key moves by one day. For longer periods choose a separate end date field in the timeline settings.")
       : t("Einträge öffnen oder den angezeigten Zeitraum ändern.", "Open records or change the period shown."),
     canEdit ? t("Auf Touchscreens einen Balken kurz halten, dann ziehen.", "On touch screens, hold a bar briefly, then drag it.") : "",
     canEdit
@@ -274,7 +275,12 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
           "Dragging a bar back into the title column unschedules it; so do the context menu and the period dialog.",
         )
       : "",
-    t("Strg/⌘ + Mausrad oder zwei Finger zoomen; T springt zu heute, F passt ein.", "Ctrl/⌘ + mouse wheel or two fingers zoom; T jumps to today, F fits."),
+    keyHints.visible
+      ? t(
+          `${keyHints.mac ? "⌘" : "Ctrl"} + Mausrad oder zwei Finger zoomen; ${keyHints.keys("T")} springt zu heute, ${keyHints.keys("F")} passt ein.`,
+          `${keyHints.mac ? "⌘" : "Ctrl"} + mouse wheel or two fingers zoom; ${keyHints.keys("T")} jumps to today, ${keyHints.keys("F")} fits.`,
+        )
+      : t("Zwei Finger zoomen.", "Two fingers zoom."),
     t("Vorhandene Uhrzeiten bleiben erhalten.", "Existing times are kept."),
   ]
     .filter(Boolean)
@@ -469,7 +475,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
     if (key) setHoverLink(key);
     else linkTimer.current = window.setTimeout(() => setHoverLink(null), 300);
   }
-  const title = (row: Row) => (titleText ? titleText(row) : cellText(row.cells[fields[0]?.id])) || t("Unbenannt", "Untitled");
+  const title = (row: Row) => (titleText ? titleText(row) : cellText(row.cells[fields[0]?.id])) || t("Ohne Titel", "Untitled");
   const titleOf = (id: string) => {
     const row = rows.find((r) => r.id === id);
     return row ? title(row) : "";
@@ -505,6 +511,15 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
     extra: { resolve?: boolean } = {},
   ) {
     if (pending.current) return;
+    // Somebody else moved the record while its dialog was open: said once,
+    // with the dates as they are now. Saved again, the draft counts.
+    const now = close && !draft?.warned ? rows.find((r) => r.id === row.id) : undefined;
+    if (now && datesChanged(now.cells, row.cells, [start, end])) {
+      const dates = [start, end].flatMap((f) => (f && now.cells[f.id] ? [formatFieldDate(now.cells[f.id], f)] : [])).join(" – ") || t("ohne Datum", "without a date");
+      setDraft((d) => d && { ...d, row: now, warned: true });
+      setError(t(`Der Eintrag wurde inzwischen geändert (jetzt ${dates}). Wiederhole den Schritt, um das zu ersetzen.`, `The record was changed in the meantime (now ${dates}). Repeat the step to replace this.`));
+      return;
+    }
     pending.current = true;
     setBusy(true);
     setError("");
@@ -521,7 +536,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       if (close) setDraft(null);
     } catch (error) {
       setError(error instanceof Error && error.message ? error.message : friendlyError(error));
-      if (close && error instanceof ApiError && error.status === 409) setDraft((d) => d && { ...d, told: true });
+      if (close && error instanceof ApiError && error.status === 409) setDraft((d) => d && { ...d, warned: true });
     } finally {
       // The reloaded rows are in place by now (or the change failed).
       setLanding(null);
@@ -968,17 +983,6 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
           : "",
     });
   }
-  // The record's dates moved while its dialog was open (someone else's change,
-  // shown behind it by now): the period typed here was made on the old ones.
-  // Said first, as the server does for a change not shown yet
-  // (modules/databases/row-schedule.ts); the next press saves it over them.
-  function movedMeanwhile(open: NonNullable<typeof draft>) {
-    const now = rows.find((r) => r.id === open.row.id);
-    if (open.told || !now || !changedMeanwhile(now.cells, open.row.cells, { ...(start && { [start.id]: open.start }), ...(end && { [end.id]: open.end }) }).length) return false;
-    setDraft({ ...open, row: now });
-    setError(t("Datensatz wurde inzwischen geändert. Dein Entwurf bleibt erhalten.", "The record was changed in the meantime. Your draft is kept."));
-    return true;
-  }
   // Links that a longer way already implies (a hint in the settings).
   const redundant = settingsOpen && dependencyField ? redundantLinks(timelineDependencies(rows, dependencyField, start, end, dependencyType).links, 20) : [];
   // The ghost bar of a record being scheduled (#869), snapped to the grid
@@ -1018,7 +1022,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
         line.type === "group"
           ? count === 1 ? t(`${name}: ${dayKey(summary.start)} bis ${dayKey(summary.end)}, 1 Eintrag`, `${name}: ${dayKey(summary.start)} to ${dayKey(summary.end)}, 1 record`) : t(`${name}: ${dayKey(summary.start)} bis ${dayKey(summary.end)}, ${count} Einträge`, `${name}: ${dayKey(summary.start)} to ${dayKey(summary.end)}, ${count} records`)
           : t(`${name}: ${dayKey(summary.start)} bis ${dayKey(summary.end)} (aus ${count} Untereinträgen)`, `${name}: ${dayKey(summary.start)} to ${dayKey(summary.end)} (from ${count} sub-records)`);
-      const side = box ? besideLabel(box, width) : null;
+      const side = box ? besideLabel(box, name, width, frame.seen) : null;
       return (
         <div className="timeline-lane">
           {todayLine}
@@ -1027,7 +1031,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
             <span
               className="timeline-baseline absolute bottom-fixed-8 h-fixed-3 rounded-[theme(--spacing-fixed-2)] [background:color-mix(in_srgb,_var(--muted)_45%,_transparent)]"
               aria-hidden="true"
-              title={t(`Eigene Daten: ${dayKey(own!.start)} – ${dayKey(own!.end)}`, `Own dates: ${dayKey(own!.start)} – ${dayKey(own!.end)}`)}
+              title={t(`Eigene Daten: ${dayKey(own!.start)} – ${dayKey(own!.end)}`, `Its own dates: ${dayKey(own!.start)} – ${dayKey(own!.end)}`)}
               style={{ left: baseline.left, width: baseline.width }}
             />
           )}
@@ -1076,7 +1080,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       // A bar too short for its title (a day in the month scale showed
       // "O…") has it beside it instead: right of the bar, or left where
       // the period ends (#346).
-      outside = bar ? (milestone ? besideLabel(bar, width) : outsideLabel(bar, name, width)) : null;
+      outside = bar ? (milestone ? besideLabel(bar, name, width, frame.seen) : outsideLabel(bar, name, width, frame.seen)) : null;
     const handlers = {
       onPointerMove: pointerMove,
       onPointerUp: finish,
@@ -1171,9 +1175,12 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
                 ),
               )}
             {linkable && !bar.clippedEnd && (
+              // Only for dragging; with the keyboard the record's dependency
+              // property sets what it waits for.
               <button
                 className="timeline-link-handle absolute w-fixed-12 h-fixed-12 p-[0] [translate:0_-50%] touch-none z-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-fixed-18 pointer-coarse:after:-right-fixed-34 pointer-coarse:after:-left-fixed-2"
-                aria-label={t(`Abhängigkeit von ${name} auf einen anderen Eintrag ziehen`, `Drag a dependency from ${name} onto another record`)}
+                tabIndex={-1}
+                aria-hidden="true"
                 title={t("Auf einen anderen Balken ziehen: Er wartet dann auf diesen.", "Drag onto another bar: it then waits for this one.")}
                 disabled={busy}
                 onPointerDown={(event) => beginLink(event, row)}
@@ -1556,7 +1563,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
                   disabled={busy || !viewEditable}
                   onChange={(event) => runAction(configure({ summaryBaseline: event.target.checked || undefined }))}
                 />
-                {t("Eigene Daten als Grundlinie zeigen", "Show own dates as a baseline")}
+                {t("Eigene Daten als Grundlinie zeigen", "Show a parent's own dates as a baseline")}
               </label>
             )}
             <label>
@@ -1630,7 +1637,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
             {dependencyField && (
               <>
                 <label>
-                  {t("Verknüpfung", "Link")}
+                  {t("Art der Abhängigkeit", "Kind of dependency")}
                   <Select
                     aria-label={t("Timeline: Art der Abhängigkeit", "Timeline: kind of dependency")}
                     value={dependencyType}
@@ -1778,7 +1785,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       </div>
       {!start || invalidEnd ? (
         <p className="timeline-notice p-fixed-15 text-secondary-text [font-size:var(--text-md)]">
-          {t("In den Ansichtseinstellungen gültige, unterschiedliche Datumsfelder für Beginn und Ende auswählen.", "Choose valid, different date fields for start and end in the view settings.")}
+          {t("In den Timeline-Einstellungen gültige, unterschiedliche Datumsfelder für Beginn und Ende auswählen.", "Choose valid, different date fields for start and end in the timeline settings.")}
         </p>
       ) : (
         <>
@@ -1896,7 +1903,6 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (movedMeanwhile(draft)) return;
               runAction(apply(
                 draft.row,
                 draft.setUp ? version : draft.version,

@@ -7,7 +7,6 @@
 // the shared bundle. Each entry shows only when the person may do it; the
 // workspace passes what applies and does the work.
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
 import {
   Archive,
   ArrowDown,
@@ -108,11 +107,10 @@ export default function SpaceMenu(props: SpaceMenuProps) {
             <small className="dropdown-hint">{t("Verschlüsselte Bereiche bleiben nur online.", "Encrypted spaces stay online-only.")}</small>
           </PageMenu.Item>
         ) : (
-          <PageMenu.CheckboxItem className="dropdown-item" checked={offline.kept} onSelect={() => props.onOffline?.(!offline.kept)}>
+          <PageMenu.SwitchItem className="dropdown-item" checked={offline.kept} onChange={() => props.onOffline?.(!offline.kept)}>
             <CloudCheck />
             {t("Offline behalten", "Keep offline")}
-            <MenuSwitch on={offline.kept} />
-          </PageMenu.CheckboxItem>
+          </PageMenu.SwitchItem>
         )),
       entry(<DownloadSimple />, t("Als Markdown exportieren …", "Export as Markdown …"), props.onExport),
       entry(<Globe />, t("Im Web veröffentlichen …", "Publish on the web …"), props.onPublish),
@@ -149,7 +147,7 @@ export default function SpaceMenu(props: SpaceMenuProps) {
             {entry(<ArrowSquareOut />, t("Öffnen", "Open"), props.onOpen)}
             {entry(<GearSix />, t("Bereichseinstellungen …", "Space settings …"), props.onSettings)}
             {entry(<FilePlus />, t("Neue Seite", "New page"), props.onNewPage)}
-            {entry(<FolderSimplePlus />, t("Unterbereich hinzufügen", "Add sub-space"), props.onNewSubspace)}
+            {entry(<FolderSimplePlus />, t("Unterbereich hinzufügen …", "Add sub-space …"), props.onNewSubspace)}
             {place && props.onMove && (
               <>
                 {entry(<ArrowUp />, t("Nach oben", "Move up"), () => props.onMove!(-1), place.at === 0)}

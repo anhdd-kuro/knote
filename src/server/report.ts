@@ -3,6 +3,7 @@
 // is about comes from the address (share, page, row, form or collect) and is shown,
 // not editable. Without the instance setting, or for an address that is
 // not public, the page does not exist (404). No cookies, no tracking.
+import { brandHead } from "@/modules/publishing/publication-meta"
 import { translatorFor } from "@/modules/i18n/i18n-labels"
 import { notFound } from "@tanstack/react-router"
 import { requestLocale } from "@/modules/auth/i18n-server"
@@ -17,7 +18,7 @@ export async function loadReport() {
   const single = (key: string) => (search.getAll(key).length === 1 ? search.get(key)! : undefined)
   const locale = await requestLocale()
   const t = translatorFor(locale)
-  const base = { footer: { links: legalLinks(), locale }, title: t("Inhalt melden", "Report content") }
+  const base = { brand: await brandHead(), footer: { links: legalLinks(), locale }, title: t("Inhalt melden", "Report content") }
   const done = single("done")
   if (done) {
     if (!/^R-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(done)) throw notFound()

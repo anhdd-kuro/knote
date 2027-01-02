@@ -3,7 +3,7 @@
 // the meeting – title, time, organiser, agenda – and the answer, or the
 // poll's times to vote on. Nothing about the other people invited. An
 // answer is sent only with a click (POST), never by opening the link.
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -13,34 +13,31 @@ import type { publicInvitation } from "@/modules/scheduling/public";
 import { formatWhen, formatWholeDay } from "@/modules/ui/ui/meeting-format";
 import { MEET_CARD, MEET_PUBLIC, MEET_TITLE, ask } from "./meet-page";
 import { ANSWERS, VoteSelect, answerText } from "./meeting-answers";
+import { LoadState } from "@/modules/ui/ui/load-state";
 
 type Invitation = Awaited<ReturnType<typeof publicInvitation>>;
 
 // A cell of the poll's table: a line below each time.
 const POLL_CELL = cn("border-b border-b-border px-2 py-1.5 text-left");
 
-export function InvitationAnswer({ token }: { token: string }) {
-  return <InvitationForm key={token} token={token} />;
+export function InvitationAnswer({ token, footer }: { token: string; footer?: ReactNode }) {
+  return <InvitationForm key={token} token={token} footer={footer} />;
 }
 
 function refusal(error: Error | undefined, fallback: string) {
-  return error && "status" in error && error.message.trim() ? error.message : fallback;
+  return error && ("status" in error || error instanceof TypeError) && error.message.trim() ? error.message : fallback;
 }
 
-function InvitationForm({ token }: { token: string }) {
+function InvitationForm({ token, footer }: { token: string; footer?: ReactNode }) {
   const t = useT();
   const [inv, setInv] = useState<Invitation | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const fallback = t("Unbekannter Fehler.", "Unknown error.");
-  const load = useCallback(async (signal: AbortSignal) => {
-    try {
-      return await ask<Invitation>(`/api/meet/invite?t=${encodeURIComponent(token)}`, undefined, signal);
-    } catch (e) {
-      throw new Error(refusal(e instanceof Error ? e : undefined, fallback));
-    }
-  }, [token, fallback]);
-  useAbortableTask(load, { onSuccess: setInv, onError: (e) => setError(e.message) });
+  const load = useCallback((signal: AbortSignal) => ask<Invitation>(`/api/meet/invite?t=${encodeURIComponent(token)}`, undefined, signal), [token]);
+  useAbortableTask(load, { reload: retry, onStart: () => setFailed(null), onSuccess: setInv, onError: (e) => setFailed("status" in e || e instanceof TypeError ? e : new Error(fallback)) });
   const respond = (response: MeetingResponse) => {
     setError(null);
     setSaved(null);
@@ -51,15 +48,18 @@ function InvitationForm({ token }: { token: string }) {
       })
       .catch((e) => setError(refusal(e instanceof Error ? e : undefined, fallback)));
   };
-  const vote = (slot: string, value: string) => {
+  const vote = async (slot: string, value: string) => {
     setError(null);
     setSaved(null);
-    ask<{ poll: Invitation["poll"] }>("/api/meet/vote", { t: token, votes: { [slot]: value } })
-      .then(({ poll }) => {
-        setInv((i) => (i ? { ...i, poll } : i));
-        setSaved(t("Deine Stimme ist gespeichert.", "Your vote is saved."));
-      })
-      .catch((e) => setError(refusal(e instanceof Error ? e : undefined, fallback)));
+    try {
+      const { poll } = await ask<{ poll: Invitation["poll"] }>("/api/meet/vote", { t: token, votes: { [slot]: value } });
+      setInv((i) => (i ? { ...i, poll } : i));
+      setSaved(t("Deine Stimme ist gespeichert.", "Your vote is saved."));
+      return true;
+    } catch (e) {
+      setError(refusal(e instanceof Error ? e : undefined, fallback));
+      return false;
+    }
   };
   return (
     <main className={MEET_PUBLIC}>
@@ -67,7 +67,9 @@ function InvitationForm({ token }: { token: string }) {
         {!inv ? (
           <>
             <h1 className={MEET_TITLE}>{t("Einladung", "Invitation")}</h1>
-            <p role={error ? "alert" : "status"}>{error ?? t("Lädt …", "Loading …")}</p>
+            <LoadState size="sm" error={failed} onRetry={() => setRetry((n) => n + 1)}>
+              <p role="status">{t("Wird geladen …", "Loading …")}</p>
+            </LoadState>
           </>
         ) : (
           <>
@@ -91,14 +93,17 @@ function InvitationForm({ token }: { token: string }) {
             {inv.poll && (
               <table className="w-full border-collapse">
                 <tbody>
-                  {inv.poll.map((s) => (
-                    <tr key={s.id}>
-                      <td className={POLL_CELL}>{formatWhen(s.startsAt, inv.duration, inv.timeZone, LOCALE_TAG)}</td>
-                      <td className={POLL_CELL}>
-                        <VoteSelect value={s.vote} onChange={(value) => vote(s.id, value)} />
-                      </td>
-                    </tr>
-                  ))}
+                  {inv.poll.map((s) => {
+                    const time = formatWhen(s.startsAt, inv.duration, inv.timeZone, LOCALE_TAG);
+                    return (
+                      <tr key={s.id}>
+                        <th scope="row" className={cn(POLL_CELL, "font-normal")}>{time}</th>
+                        <td className={POLL_CELL}>
+                          <VoteSelect time={time} value={s.vote} onChange={(value) => vote(s.id, value)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -109,11 +114,12 @@ function InvitationForm({ token }: { token: string }) {
                 </a>
               </p>
             )}
-            {saved && <p role="status">{saved}</p>}
+            <p role={error ? undefined : "status"} className={saved ? "m-0" : "sr-only"}>{saved}</p>
             {error && <p role="alert">{error}</p>}
           </>
         )}
       </div>
+      {footer}
     </main>
   );
 }

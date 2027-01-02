@@ -2,11 +2,12 @@
 // marks, a dashboard tile's look). Without a colour: the page with a line around.
 import type { OptionColor } from "@/modules/shared/option-colors";
 
-export function ColorSwatch({ color, name, checked, onChoose }: { color: OptionColor | undefined; name: string; checked: boolean; onChoose: () => void }) {
+export function ColorSwatch({ color, name, checked, tabIndex, onChoose }: { color: OptionColor | undefined; name: string; checked: boolean; tabIndex?: number; onChoose: () => void }) {
   return (
     <button
       type="button"
       role="radio"
+      tabIndex={tabIndex}
       aria-checked={checked}
       aria-label={name}
       title={name}

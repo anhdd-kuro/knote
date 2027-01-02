@@ -46,6 +46,8 @@ export function BookingClient({ offer, link, embed }: { offer: PublicOffer; link
   const [start, setStart] = useState<number | null>(null);
   // The time as the history's listener sees it.
   const picked = useLiveRef(start);
+  // The time chosen last, also when it was taken meanwhile.
+  const [previousTime, setPreviousTime] = useState<number | null>(null);
   const [step, setStep] = useState<"time" | "details" | "held" | "confirmed">("time");
   const [round, setRound] = useState(0);
   const [name, setName] = useState(""),
@@ -87,7 +89,8 @@ export function BookingClient({ offer, link, embed }: { offer: PublicOffer; link
     setStep("details");
   };
   const toTimes = () => (inForm.current ? window.history.back() : setStep("time"));
-  // A new step is read out from its heading.
+  // A new step is read out from its heading; back at the times it is the
+  // picker's, once they are loaded.
   useLayoutSync(() => {
     if (step !== "time") heading.current?.focus();
   }, [step]);
@@ -176,8 +179,10 @@ export function BookingClient({ offer, link, embed }: { offer: PublicOffer; link
             onZone={setZone}
             lastDay={offer.lastDay}
             start={start}
+            back={previousTime}
             onPick={(ms) => {
               setStart(ms);
+              setPreviousTime(ms);
               setError(null);
               toForm();
             }}

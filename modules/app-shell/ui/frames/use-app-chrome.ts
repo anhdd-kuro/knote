@@ -1,3 +1,4 @@
+import { topLayer } from "@/modules/ui/back-layers";
 import { connectDesktop, installHistory, installMouseButtons } from "@/modules/settings-kit/history-nav";
 import { addBackCloser, installAppBack } from "@/modules/settings-kit/app-back";
 import { installPhoneBack } from "@/modules/settings-kit/phone-back";
@@ -86,7 +87,7 @@ export function useAppChrome({ env, frames, shortcutState }: { env: ShellEnviron
     if (!mobile) return () => {};
     const sidebar = document.querySelector<HTMLElement>(".app-shell > .sidebar");
     const main = mainRef.current;
-    if (sidebar && !sidebar.contains(document.activeElement)) sidebar.focus({ preventScroll: true });
+    if (sidebar && !topLayer() && !sidebar.contains(document.activeElement)) sidebar.focus({ preventScroll: true });
     return () => {
       const active = document.activeElement;
       if (!active || active === document.body || sidebar?.contains(active)) main?.focus({ preventScroll: true });

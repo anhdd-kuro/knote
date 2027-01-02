@@ -12,6 +12,7 @@ const win = new Window({ url: "https://flowplan.test/#page=p1&row=r1" });
 const browser = {
   window: win,
   IS_REACT_ACT_ENVIRONMENT: true,
+  EventTarget: win.EventTarget,
   document: win.document,
   HTMLElement: win.HTMLElement,
   Element: win.Element,

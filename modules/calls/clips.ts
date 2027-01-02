@@ -43,10 +43,10 @@ import { fileTextsTable } from "@/modules/files/db-schema/file-texts";
 import { pendingClips } from "./calls-indexes";
 import type { Identity } from "@/modules/shared/types";
 
-import { CLIP_MAX_SECONDS, CLIP_SOURCES, type ClipSource, type ClipTranscriptState, type ClipView } from "@/modules/files/clips-shared";
+import { CLIP_MAX_SECONDS, CLIP_SOURCES, type ClipView } from "@/modules/files/clips-shared";
 
 export { CLIP_MAX_SECONDS, CLIP_SOURCES };
-export type { ClipSource, ClipTranscriptState, ClipView };
+export type { ClipView };
 
 // English in modules/i18n/i18n-errors.ts.
 export const CLIP_TEXTS = {

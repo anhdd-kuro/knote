@@ -7,7 +7,7 @@ import { id } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { shareLiveTable } from "@/modules/platform/db-schema/share-live";
 import { tokenPrefix } from "@/modules/workspaces/live-projections";
-import { cleanHtml, htmlState, stateHtml, htmlJson } from "@/modules/document-model/document-server";
+import { cleanHtml, htmlState, htmlJson } from "@/modules/document-model/document-server";
 import { documentSchema } from "@/modules/document-model/document-schema";
 
 // Live editing for guests. Each share link works on its own projection of
@@ -84,4 +84,3 @@ export function newProjection(html: string) {
   Y.applyUpdate(doc, htmlState(html));
   return { doc, pgen: id() };
 }
-export { stateHtml };

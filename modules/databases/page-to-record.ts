@@ -471,6 +471,7 @@ async function afterRecord(user: Identity, database: Page, page: Page, rid: stri
       "SELECT state,html,html_gzip,created_by,created_at,kind FROM snapshots WHERE page_id=? ORDER BY created_at,seq",
       page.id,
     )) {
+      if (!snapshot.state && snapshot.html === null && snapshot.html_gzip === null) continue;
       const html = versionHtml(snapshot);
       await run(
         "INSERT INTO row_snapshots(id,row_id,state,html,created_by,created_at,kind) VALUES(?,?,?,?,?,?,?)",

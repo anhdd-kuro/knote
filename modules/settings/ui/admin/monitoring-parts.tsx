@@ -9,15 +9,17 @@ export type { Range } from "@/modules/settings/ui/admin/monitoring-range";
 import { monitoringCardBody } from "./monitoring-card-body";
 import { monitoringRange, monitoringToolbar } from "./monitoring-toolbar";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { useSettingsResource } from "../panel-resource";
 import { CheckCircle, Info, WarningCircle, XCircle, type Icon } from "@phosphor-icons/react";
+
 import type { MonitoringEvent } from "@/modules/admin-console/admin-monitoring";
 import type { OpsOverview } from "@/modules/admin/admin-ops";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { classifyError, describeError } from "@/modules/shared/error-kinds";
 import { api } from "@/modules/ui/ui/ui";
+import { Select } from "@/modules/ui/ui/select";
 import { EmptyState, type Tone } from "@/modules/ui/ui/form-primitives";
 import { useAdmin } from "../admin-context";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { AdminLoading } from "../shell";
 import { LiveBadge } from "./live";
 import type { useLive } from "./use-live";
@@ -78,14 +80,14 @@ export function RangePicker({ range, onRange }: { range: Range; onRange: (range:
   return (
     <label className={monitoringRange}>
       <span>{t("Zeitraum", "Range")}</span>
-      <select value={range} onChange={(e) => {
+      <Select value={range} onChange={(e) => {
         const { value } = e.target;
         if (isOneOf(["1h", "24h", "7d"], value)) onRange(value);
       }}>
         <option value="1h">{t("1 Stunde", "1 hour")}</option>
         <option value="24h">{t("24 Stunden", "24 hours")}</option>
         <option value="7d">{t("7 Tage", "7 days")}</option>
-      </select>
+      </Select>
     </label>
   );
 }
@@ -201,34 +203,26 @@ export const eventTone = (e: MonitoringEvent): Tone => (e.level === "error" ? "e
 export function useOps(load = true) {
   const t = useT();
   const { onError } = useAdmin();
-  const failed = (error: string) => onError(describeError({ kind: classifyError(error).kind }, t).title);
-  const { query, replace: setData } = useSettingsResource<OpsOverview>("/api/admin/operations", { enabled: load, onError: failed });
-  const data = query.isError ? null : query.data ?? null;
+  const { data, error, reload, set } = useLoad<OpsOverview | null>(async () => (load ? await api<OpsOverview>("/api/admin/operations") : null), { onError });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const send = async (body: Parameters<ComponentProps<typeof AlertsForm>["send"]>[0]) => {
     setBusy(true);
     setNote("");
-    const work = async () => {
-      try {
-        const { test, sent, ...overview } = await api<OpsOverview & { test?: { status: number | null; error: string | null }; sent?: unknown[] }>("/api/admin/operations", body);
-        await setData(overview);
-        if (test) {
-          const { status, error } = test;
-          const detail = status !== null && Number.isInteger(status) && status >= 100 && status <= 599 ? `HTTP ${status}` : t("Netzwerkfehler", "Network error");
-          setNote(error ? t(`Test fehlgeschlagen: ${detail}`, `Test failed: ${detail}`) : "");
-        }
-        if (sent) setNote(sent.length === 1 ? t("1 Warnung gesendet.", "1 alert sent.") : t(`${sent.length} Warnungen gesendet.`, `${sent.length} alerts sent.`));
-        return !test?.error;
-      } catch (error) {
-        onError(describeError({ kind: classifyError(error).kind }, t).title);
-        return false;
-      }
-    };
-    return await work().finally(() => {
+    try {
+      const answer = await api<OpsOverview & { test?: { status: number | null; error: string | null }; sent?: unknown[] }>("/api/admin/operations", body);
+      set(answer);
+      if (answer.test)
+        setNote(answer.test.error ? t(`Test fehlgeschlagen: ${answer.test.error}`, `Test failed: ${answer.test.error}`) : "");
+      if (answer.sent) setNote(answer.sent.length === 1 ? t("1 Warnung gesendet.", "1 alert sent.") : t(`${answer.sent.length} Warnungen gesendet.`, `${answer.sent.length} alerts sent.`));
+      return !answer.test?.error;
+    } catch (e) {
+      onError((e as Error).message);
+      return false;
+    } finally {
       setBusy(false);
-    });
+    }
   };
-  return { data, busy, note, send };
+  return { data, error, reload, busy, note, send };
 }
 export type Ops = ReturnType<typeof useOps>;

@@ -529,7 +529,8 @@ function SharePanel({
                             className="sh-value inline-flex items-center gap-fixed-4 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)] text-end wrap-anywhere"
                             aria-expanded={protection === key}
                             aria-controls={`${id}-${key}-panel`}
-                            aria-describedby={`${id}-${key}`}
+                            id={`${id}-${key}-value`}
+                            aria-labelledby={`${id}-${key} ${id}-${key}-value`}
                             onClick={() => setProtection(protection === key ? null : key)}
                           >
                             {value}
@@ -567,7 +568,7 @@ function SharePanel({
                 <p className="sh-note sh-web-note flex flex-wrap items-center gap-[0_theme(--spacing-fixed-4)]">
                   {count === 1 ? t("1 Seite veröffentlicht.", "1 page published.") : t(`${count} Seiten veröffentlicht.`, `${count} pages published.`)}{" "}
                   {t("Kommentare und Mitgliederangaben bleiben privat.", "Comments and member details stay private.")}
-                  <Hint text={t("Dokumente, Datensatzinhalte und darin verlinkte Uploads sind öffentlich.", "Documents, record contents and uploads linked in them are public.")} />
+                  <Hint text={t("Dokumente, Eintragsinhalte und darin verlinkte Uploads sind öffentlich.", "Documents, record contents and uploads linked in them are public.")} />
                 </p>
               </>
             )}

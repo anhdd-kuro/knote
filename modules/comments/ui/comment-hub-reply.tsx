@@ -6,12 +6,13 @@
 // without scrolling to the passage. Loaded with the first text comment the
 // panel shows, not with the page.
 import { errorText } from "@/modules/platform/error-message";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowCircleUp } from "@phosphor-icons/react";
 import { commentReady, type CommentNode } from "@/modules/document-model/comment-content";
 import type { InlineMessage, InlineThread } from "@/modules/document-model/inline-comment-types";
 import { CommentBody } from "@/modules/editor-kit/ui/comment-body";
 import { CommentComposer } from "@/modules/editor-kit/ui/comment-composer";
+import { focusSoon, useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Avatar } from "@/modules/ui/ui/ui";
 import { threadsUrl } from "./thread-feed";
@@ -40,6 +41,8 @@ export default function CommentHubReply({
     [replies, setReplies] = useState<InlineMessage[] | null>(null),
     [loading, setLoading] = useState(false),
     [replying, setReplying] = useState(false);
+  const { form, opener } = useInlineForm<HTMLFormElement>(replying);
+  const list = useRef<HTMLUListElement>(null);
   const ready = !busy && commentReady(body, content);
   const sendLabel = t("Antwort senden", "Send reply");
   const count = Math.max(0, thread.messageCount - 1);
@@ -59,7 +62,7 @@ export default function CommentHubReply({
     <div className="mt-1.5 display-grid gap-1.5">
       {count > 0 &&
         (replies ? (
-          <ul className="comment-hub-replies m-0 display-grid list-none gap-1.5 border-l border-l-border py-0 pr-0 pl-2.5" aria-label={t("Antworten", "Replies")}>
+          <ul ref={list} className="comment-hub-replies m-0 display-grid list-none gap-1.5 border-l border-l-border py-0 pr-0 pl-2.5" aria-label={t("Antworten", "Replies")}>
             {replies.map((m) => (
               <li key={m.id} className="flex items-start gap-1.5">
                 <span className="mt-0.5 flex-none [&_.avatar]:size-5 [&_.avatar]:text-[0.5rem]">
@@ -73,16 +76,17 @@ export default function CommentHubReply({
             ))}
           </ul>
         ) : (
-          <button type="button" className="text-button [justify-self:start]" aria-expanded={false} disabled={loading} onClick={async () => { await loadReplies(); }}>
+          <button type="button" className="text-button [justify-self:start]" aria-expanded={false} disabled={loading} onClick={async () => { await loadReplies(); focusSoon(() => list.current, document.body); }}>
             {count === 1 ? t("1 Antwort zeigen", "Show 1 reply") : t(`${count} Antworten zeigen`, `Show ${count} replies`)}
           </button>
         ))}
       {thread.resolved ? null : !replying ? (
-        <button type="button" className="text-button justify-self-start" onClick={() => setReplying(true)}>
+        <button ref={opener} type="button" className="text-button justify-self-start" onClick={() => setReplying(true)}>
           {t("Antworten", "Reply")}
         </button>
       ) : (
         <form
+          ref={form}
           className="flex items-start gap-2"
           onSubmit={async (e) => {
             e.preventDefault();

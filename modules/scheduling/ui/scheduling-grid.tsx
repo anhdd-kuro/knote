@@ -123,11 +123,11 @@ export function SchedulingGrid({
     onError: reportError,
   });
 
-  // The hours 7–20 fill the visible width (at least 40 px an hour).
+  // The hours 7–20 fill the visible width (an hour at least as wide as "10 AM").
   useLayoutSync(() => {
     const el = scroller.current;
     if (!el) return;
-    const measure = () => setHourWidth(Math.max(40, Math.floor(el.clientWidth / (LAST_HOUR - FIRST_HOUR))));
+    const measure = () => setHourWidth(Math.max(48, Math.floor(el.clientWidth / (LAST_HOUR - FIRST_HOUR))));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);

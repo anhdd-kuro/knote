@@ -18,6 +18,7 @@ import { rollupAggregates } from "@/modules/database-model/rollups";
 import { calculationsSchema } from "./database-summary";
 import { pickerFilterSchema } from "@/modules/database-model/relation-default-filter";
 import { fieldDefaultSchema } from "@/modules/database-model/field-defaults";
+import { BUTTON_LABEL_MAX } from "@/modules/shared/record-button";
 const str = z.string().min(1).max(500);
 // Field-level permissions (modules/record-access/field-access.ts).
 const accessRule = z.union([
@@ -59,6 +60,7 @@ export const field = z.object({
     "sla",
     "last_contact",
     "next_step",
+    "button",
   ]),
   // Up to 100 own options; a property with the workspace's tags as its
   // options (`tagOptions`) mirrors all tags (modules/databases/tag-fields.ts).
@@ -132,6 +134,8 @@ export const field = z.object({
   // "In Suche einbeziehen" (#1170): false leaves the property out of the
   // search.
   searchable: z.boolean().optional(),
+  // "Knopf" (#2087, modules/shared/record-button.ts): what the button says.
+  buttonLabel: z.string().trim().max(BUTTON_LABEL_MAX).optional().describe("Since 0.18.0 (#2087), buttons only: what the button says; without it the property's name"),
 });
 export const view = z
   .object({
@@ -157,6 +161,8 @@ export const view = z
       "flowlet",
     ]),
     flowlet: flowletPlacementSchema.optional(),
+    // The same block, with the same settings, in every record (#2092).
+    flowletInRecords: z.boolean().optional(),
     chart: chartSchema.optional(),
     checklist: checklistSchema.optional(),
     study: studyViewSchema.optional(),

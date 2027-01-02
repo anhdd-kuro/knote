@@ -6,12 +6,14 @@
 // person's own numbers only (modules/study/study-stats.ts; "reif"/mature: stability
 // of 21 days or more, said in plain words). Every chart has its
 // table; colours are levels of one token, never meaning on their own.
-import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
+import { useState } from "react";
+import { usePanelKey, usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { displayDate, displayWeekdayDate } from "@/modules/shared/display-date";
 import { Fire } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api } from "@/modules/ui/ui/ui";
 import { cn } from "@/modules/ui/cn";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
 import { BarChart, ChartTable } from "@/modules/ui/ui/charts";
 import { formatNumber } from "@/modules/database-model/field-format";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -53,10 +55,15 @@ function useStudyStats(query: { pageId?: string; workspaceId?: string }, version
   const params = new URLSearchParams({ zone: localZone() });
   if (query.pageId) params.set("page", query.pageId);
   if (query.workspaceId) params.set("workspace", query.workspaceId);
-  const { data, error } = usePanelQuery(["study-stats", params.toString(), version], (signal) =>
+  const { data, error, refetch } = usePanelQuery(["study-stats", params.toString(), version], (signal) =>
     api<StudyStatsData>(`/api/study/stats?${params}`, undefined, {}, signal),
   );
-  return { stats: data ?? null, error: error?.message ?? "" };
+  // A refresh can fail while the last answer is still useful. Never carry
+  // it over to a different account, workspace, deck, language or zone.
+  const scope = JSON.stringify(usePanelKey(["study-stats", params.toString()]));
+  const [last, setLast] = useState({ scope, data });
+  if (last.scope !== scope || (data && last.data !== data)) setLast({ scope, data });
+  return { stats: data ?? (scope === last.scope ? last.data : null) ?? null, error, retry: () => refetch() };
 }
 
 // A year of study days, one column per week (Monday on top), as the
@@ -248,13 +255,22 @@ function ModelLine({ model }: { model: StudyModel }) {
 // The panel with loading and errors.
 export function StudyStatsPanel({ pageId, workspaceId, version }: { pageId?: string; workspaceId?: string; version?: number }) {
   const t = useT();
-  const { stats, error } = useStudyStats({ pageId, workspaceId }, version);
-  if (error) return <p className="study-error" role="alert">{error}</p>;
-  if (!stats) return <p className="muted">{t("Statistik wird geladen …", "Loading statistics …")}</p>;
+  const { stats, error, retry } = useStudyStats({ pageId, workspaceId }, version);
+  const failed = error !== null && <LoadFailed size="sm" error={error} onRetry={retry} />;
+  if (!stats)
+    return (
+      failed || (
+        <>
+          <SlowLoad onRetry={retry} />
+          <p className="muted">{t("Statistik wird geladen …", "Loading statistics …")}</p>
+        </>
+      )
+    );
   if (!stats.studiedDays && !stats.states.learning && !stats.states.young && !stats.states.mature)
-    return <p className="muted">{t("Noch keine Statistik: Sobald du Karten wertest, erscheinen hier deine Zahlen. Nur du siehst sie.", "No statistics yet: once you rate cards, your numbers show here. Only you see them.")}</p>;
+    return failed || <p className="muted">{t("Noch keine Statistik: Sobald du Karten wertest, erscheinen hier deine Zahlen. Nur du siehst sie.", "No statistics yet: once you rate cards, your numbers show here. Only you see them.")}</p>;
   return (
     <>
+      {failed}
       <StudyStats stats={stats} />
       <p className="muted text-sm">{t(`Nur du siehst diese Zahlen. Ein Lerntag beginnt um ${formatClockTime("04:00")}.`, `Only you see these numbers. A study day starts at ${formatClockTime("04:00")}.`)}</p>
     </>

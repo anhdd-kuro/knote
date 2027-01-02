@@ -59,6 +59,7 @@ const place = {
 Object.defineProperty(win, "location", { value: place });
 const pageGlobals = {
   window: win,
+  EventTarget: win.EventTarget,
   document: win.document,
   history: win.history,
   location: place,

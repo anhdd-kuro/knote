@@ -7,7 +7,7 @@ import { createdResult } from "../helpers/created-result";
 // Flashcards phase 2 and 3a (docs/specs/flashcards.md): cards imported from
 // pasted Quizlet text, cloze, typed and multiple choice cards in the focus
 // mode, the screen #study with "Alle Stapel lernen", the start page's
-// widget "Fällige Karten" and the line "… Karten gelernt" under a journal
+// widget "Karten für heute" and the line "… Karten gelernt" under a journal
 // day.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const localDay = () => {
@@ -95,6 +95,27 @@ test("cards imported from Quizlet text, with an error per line", async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("a card import that fails half way goes on with the rest, no card twice", async ({ page }, info) => {
+  const { boot, command } = await signedIn(page);
+  const pageId = await deck(command, boot, page, `Zweiter Versuch ${info.project.name} ${Date.now()}`);
+  await page.goto(`/#page=${pageId}`);
+  await page.getByRole("button", { name: "Karten importieren" }).click();
+  const wizard = page.getByRole("dialog", { name: "Karten importieren" });
+  await wizard.getByLabel("Text", { exact: true }).fill(Array.from({ length: 1003 }, (_, i) => `Wort ${i}\tAntwort ${i}`).join("\n"));
+  // The second batch of 1,000 does not get through.
+  let batches = 0;
+  await page.route("**/api/command", async (route) => {
+    if (route.request().postData()?.includes('"rows.import"') && ++batches === 2) await route.fulfill({ status: 500, json: { error: "Serverfehler" } });
+    else await route.continue();
+  });
+  await wizard.getByRole("button", { name: "1003 Karten importieren" }).click();
+  await expect(wizard.getByText("1000 von 1003 Karten sind schon importiert")).toBeVisible({ timeout: 60_000 });
+  await wizard.getByRole("button", { name: "3 Karten importieren" }).click();
+  await expect(wizard).toBeHidden({ timeout: 60_000 });
+  const csv = await (await page.request.get(`/api/pages/${pageId}/study/export?zone=UTC`)).text();
+  expect(csv.match(/Wort \d+/g)?.length).toBe(1003);
+});
+
 test("cloze, typed and multiple choice cards in the focus mode", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -131,7 +152,9 @@ test("cloze, typed and multiple choice cards in the focus mode", async ({ page }
   await expect(focus.locator(".study-diff ins")).toHaveText("h");
   // The expected answer once: the back that only repeats it is left out (#346).
   await expect(focus.locator(".study-typed-expected")).toContainText("der Bahnhof");
-  await expect(focus.locator(".study-back")).not.toContainText("der Bahnhof");
+  await expect(focus.locator(".study-back")).toHaveCount(0);
+  // Nor an empty frame in its place: the card has the focus, and the keys rate.
+  await expect(focus.getByRole("region", { name: /^Karte / })).toBeFocused();
   await expect(focus.getByRole("button", { name: /^Schwer ?, .*\(Vorschlag\)$/ })).toBeVisible();
   await page.screenshot({ path: `test-results/study-typed-${info.project.name}.png` });
   // The person may rate otherwise: Easy instead of the suggestion.
@@ -156,7 +179,7 @@ test("cloze, typed and multiple choice cards in the focus mode", async ({ page }
   // Right and wrong not by colour alone; the answer not again below.
   await expect(focus.locator(".study-choice.right .study-choice-mark")).toHaveText("richtig");
   await expect(focus.locator(".study-choice.wrong .study-choice-mark")).toHaveText("deine Wahl, falsch");
-  await expect(focus.locator(".study-back")).not.toContainText("Madrid");
+  await expect(focus.locator(".study-back")).toHaveCount(0);
   await expect(focus.getByRole("button", { name: /^Nochmal ?, .*\(Vorschlag\)$/ })).toBeVisible();
   await page.screenshot({ path: `test-results/study-choice-${info.project.name}.png` });
   await page.keyboard.press("Enter");
@@ -215,7 +238,9 @@ test("#study lists the due decks, the widget counts them, the journal shows what
   await page.goto("/#home");
   await page.reload();
   const widget = page.locator('[data-widget-id="cards"]');
-  await expect(widget.getByRole("heading", { name: "Fällige Karten" })).toBeVisible();
+  await expect(widget.getByRole("heading", { name: "Karten für heute" })).toBeVisible();
+  // New cards count in the total, "fällig" is only a deck's reviews (#2060).
+  await expect(widget.locator(".home-study-total")).toContainText("für heute");
   await expect(widget.locator(".home-study-decks")).toContainText(`Alpha ${stamp}`);
   await expect(widget.locator(".home-study-streak")).toContainText("Serie 1");
   await page.screenshot({ path: `test-results/study-widget-${info.project.name}.png` });

@@ -56,7 +56,7 @@ import { ALL_DAY_OFFSETS, TIMED_OFFSETS, reminderOffsets, reminderTarget } from 
 import { markdownToHtml } from "@/modules/import-export/markdown-import";
 import { captureTarget, type UploadFile, subPage } from "@/modules/mobile/mobile-widget-actions";
 import { captureTargetList, pageAccess, writableJournals, writerOf } from "@/modules/mobile/mobile-widgets";
-import { contentNodes, inboxTarget, MAX_CAPTURE_FILES, mediaHtml, prepareCaptureFiles, storeCaptureFiles, type Prepared } from "@/modules/mobile/mobile-capture";
+import { contentNodes, inboxTarget, MAX_CAPTURE_FILES, mediaHtml, prepareCaptureFiles, storeCaptureFiles } from "@/modules/mobile/mobile-capture";
 import { recordPageEdit } from "@/modules/documents/page-activity";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { rowTemplates } from "@/modules/databases/row-documents";
@@ -822,5 +822,3 @@ export async function captureUndo(user: Identity, raw: Parameters<typeof undoSch
   publish();
   return undone ? { undone: true } : { undone: false, reason: "changed" as const };
 }
-
-export type { Prepared };

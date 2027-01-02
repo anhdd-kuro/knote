@@ -5,14 +5,17 @@
 // preview, "Neu aufnehmen" and "Verwenden" (the chat's composer attaches
 // it, a page inserts it as a clip block). WebM or MP4, whatever the
 // browser's MediaRecorder makes (modules/files/clip-media.ts).
+import { useSubscription } from "@/modules/ui/ui/effects";
 import "@/modules/files/ui/clips.css";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ArrowCounterClockwise, Monitor, Record, Stop, VideoCamera } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { CLIP_AUDIO_BITS, CLIP_MAX_SECONDS, CLIP_VIDEO_BITS, clipBaseType, clipFileName, clipTime, compositeSize, pickClipType, pipRect, type ClipSource } from "@/modules/files/clip-media";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { reportError, Modal } from "@/modules/ui/ui/ui";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
+import { useAnnounced } from "@/modules/ui/ui/focus-after";
 
 type Phase = "choose" | "starting" | "recording" | "done";
 // What one recording holds open. `over`: released, also while the browser still
@@ -110,7 +113,7 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
   const live = useRef<Live | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
 
-  const release = () => {
+  const release = useCallback(() => {
     const rec = recorder.current;
     recorder.current = null;
     if (rec?.state === "recording") rec.stop();
@@ -123,10 +126,8 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
     if (session.draw !== null) window.clearInterval(session.draw);
     for (const s of session.streams) s.getTracks().forEach((track) => track.stop());
     session.audio?.close().catch(console.error);
-  };
-  const attach = (node: HTMLDivElement | null) => {
-    if (node && open) return release;
-  };
+  }, []);
+  useSubscription(() => open ? release : () => {}, [open, release]);
 
   const reset = () => {
     setStream(null);
@@ -224,9 +225,12 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
     { value: "screen", label: t("Bildschirm", "Screen"), icon: <Monitor size={18} /> },
     { value: "both", label: t("Beides", "Both"), icon: <span className="clip-both-icon inline-flex items-end" aria-hidden="true"><Monitor size={18} /><VideoCamera size={11} /></span> },
   ];
+  const body = useRef<HTMLDivElement>(null);
+  // Only the phase is said, never the running time.
+  useAnnounced(phase === "recording" ? t("Aufnahme läuft", "Recording||running") : phase === "done" ? t("Aufnahme beendet", "Recording finished") : "", body);
   return (
     <Modal sheet open={open && !away} onClose={busy ? () => setAway(true) : onClose} dirty={!busy && (phase === "recording" || phase === "done")} discardText={discardText} title={t("Clip aufnehmen", "Record a clip")}>
-      <div ref={attach} className="clip-recorder">
+      <div className="clip-recorder" ref={body}>
         {phase === "done" && clip ? (
           <>
             <video ref={playback} className="clip-preview block w-full max-h-half-screen rounded-fixed-8" controls playsInline aria-label={t("Vorschau des Clips", "Preview of the clip")} />
@@ -245,7 +249,7 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
         ) : phase === "recording" || phase === "starting" ? (
           <>
             <video ref={preview} className="clip-preview block w-full max-h-half-screen rounded-fixed-8 live" autoPlay muted playsInline aria-label={t("Aufnahme läuft", "Recording||running")} />
-            <p className="clip-time flex items-center justify-center gap-fixed-8 m-0 tabular-nums" aria-live="polite">
+            <p className="clip-time flex items-center justify-center gap-fixed-8 m-0 tabular-nums" role="timer">
               <span className="voice-live rounded-full bg-recording" aria-hidden="true" />
               <strong>{clipTime(seconds)}</strong>
               <span className="muted"> / {clipTime(CLIP_MAX_SECONDS)}</span>
@@ -258,9 +262,9 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
           </>
         ) : (
           <>
-            <div className="clip-sources display-grid grid-cols-3 gap-fixed-8" role="radiogroup" aria-label={t("Was aufnehmen?", "What to record?")}>
-              {sources.map((s) => (
-                <button key={s.value} type="button" role="radio" aria-checked={source === s.value} className={`clip-source display-grid justify-items-center gap-fixed-6 p-[theme(--spacing-fixed-14)_theme(--spacing-fixed-8)]${source === s.value ? " selected" : ""}`} onClick={() => setSource(s.value)}>
+            <div className="clip-sources display-grid grid-cols-3 gap-fixed-8" role="radiogroup" aria-label={t("Was aufnehmen?", "What to record?")} onKeyDown={choiceKeys}>
+              {sources.map((s, i) => (
+                <button key={s.value} type="button" role="radio" aria-checked={source === s.value} tabIndex={tabStop(i, sources.findIndex((x) => x.value === source))} className={`clip-source display-grid justify-items-center gap-fixed-6 p-[theme(--spacing-fixed-14)_theme(--spacing-fixed-8)]${source === s.value ? " selected" : ""}`} onClick={() => setSource(s.value)}>
                   {s.icon}
                   <span>{s.label}</span>
                 </button>

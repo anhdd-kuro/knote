@@ -27,7 +27,8 @@ enterContentLocale("de");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, pageData } = await import("../modules/api/api");
 const { HttpError } = await import("../modules/platform/http-error");
-const { setMailSender, flushMailQueue } = await import("../modules/notifications/mail");
+const { setMailSender } = await import("../modules/notifications/mail");
+const { mailsSent } = await import("./helpers/mail-queue");
 const inbound = await import("../modules/capture/inbound-mail");
 const requester = await import("../modules/capture/requester-mail");
 const { rowActivity } = await import("../modules/databases/row-activity");
@@ -47,7 +48,7 @@ after(() => {
 // What went out since the last call (a reply also starts sending at once).
 const flush = async () => {
   await new Promise((r) => setTimeout(r, 30));
-  await flushMailQueue(Date.now() + 1000);
+  await mailsSent();
   const out = [...sent];
   sent.length = 0;
   return out;

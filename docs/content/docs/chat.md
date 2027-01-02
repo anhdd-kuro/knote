@@ -54,7 +54,7 @@ Das Eingabefeld versteht Markdown wie der Editor: `**fett**`, `_kursiv_`, `` `Co
 - **@** öffnet die Liste der Personen der Unterhaltung; **@channel** erreicht alle, die den Kanal lesen.
 - **#** verlinkt eine Seite oder einen Eintrag. Wer die Seite nicht lesen darf, sieht statt des Titels nur „Kein Zugriff“ – ein Link verrät nie den Titel einer Seite, die jemand nicht öffnen darf.
 - Die Büroklammer hängt Dateien aus der Mediathek an. Die Datei wird nicht kopiert: Wer die Unterhaltung lesen darf, sieht sie darin.
-- **Hochladen** im selben Fenster lädt Dateien von deinem Gerät direkt in die Unterhaltung. Sie gehören zur Unterhaltung: Bis du die Nachricht sendest, siehst nur du sie, danach alle, die die Unterhaltung lesen dürfen – sonst niemand. Löschst du die Nachricht, ist auch die Datei gelöscht. Hochgeladene Dateien zählen zum Speicher des Arbeitsbereichs und erscheinen in der [Mediathek](/media-library) mit dem Namen ihrer Unterhaltung; ein Klick führt zur Nachricht.
+- **Hochladen** im selben Fenster lädt Dateien von deinem Gerät in die Unterhaltung. Bis du die Nachricht sendest, siehst nur du sie, danach alle, die die Unterhaltung lesen dürfen. Löschst du die Nachricht, ist auch die Datei gelöscht. Hochgeladene Dateien zählen zum Speicher des Arbeitsbereichs und erscheinen in der [Mediathek](/media-library) mit dem Namen ihrer Unterhaltung; ein Klick führt zur Nachricht.
 - Dateien und Bildschirmfotos kannst du auch in das Feld einfügen oder darauf ziehen, außer in verschlüsselten Bereichen. Angehängte Bilder zeigen vor dem Senden eine kleine Vorschau; ein Klick darauf öffnet sie groß. {since=0.17.0}
 - Die Kamera **Clip aufnehmen** nimmt ein kurzes Video auf – deine Kamera, deinen Bildschirm oder beides – und hängt es an, siehe [Video-Clips](#video-clips). {since=0.14.0}
 - Die Uhr neben **Senden** schickt die Nachricht später: Wähle einen Zeitpunkt bis zu einem Jahr voraus. Geplante Nachrichten stehen über dem Eingabefeld und lassen sich bis dahin zurücknehmen. Sie gehen in deinem Namen und nur, wenn du dann noch schreiben darfst.
@@ -87,7 +87,7 @@ Was aus einer Nachricht entstanden ist, steht als Verweis unter ihr.
 
 ## Threads {since=0.14.0}
 
-**Im Thread antworten** öffnet den Thread neben der Unterhaltung, auf dem Telefon an ihrer Stelle. Antworten erscheinen nur dort, außer du setzt **Auch in den Kanal senden**. Wer in einem Thread geschrieben hat, wird über neue Antworten benachrichtigt.
+**Im Thread antworten** öffnet den Thread neben der Unterhaltung, auf dem Telefon an ihrer Stelle; <kbd>Esc</kbd> schließt ihn {since=0.18.0}. Antworten erscheinen nur dort, außer du setzt **Auch in den Kanal senden**. Wer in einem Thread geschrieben hat, wird über neue Antworten benachrichtigt.
 
 ## Benachrichtigungen {since=0.14.0}
 
@@ -97,11 +97,11 @@ Direktnachrichten und Erwähnungen melden sich; Kanäle sind standardmäßig sti
 - **Nur Erwähnungen** – der Standard für Kanäle.
 - **Stumm** – gar nichts, auch keine Erwähnungen.
 
-In den [Kanaleinstellungen](#kanaleinstellungen) schaltest du eine Unterhaltung außerdem für eine Stunde oder bis morgen 8:00 stumm; danach gilt wieder deine Stufe.
+In den [Kanaleinstellungen](#kanaleinstellungen) schaltest du eine Unterhaltung außerdem für eine Stunde oder bis morgen 8:00 stumm; danach gilt wieder deine Stufe. Stumme Unterhaltungen zeigen in der Seitenleiste eine durchgestrichene Glocke statt einer Zahl. {since=0.18.0}
 
-Wie Benachrichtigungen dich erreichen (Posteingang, Push, E-Mail), stellst du wie gewohnt unter [Benachrichtigungen](/notifications) ein. Chatnachrichten kommen standardmäßig nur per Push, Erwähnungen auch in den Posteingang.
+Wie Benachrichtigungen dich erreichen (Posteingang, Push, E-Mail), stellst du unter [Benachrichtigungen](/notifications) ein. Chatnachrichten kommen standardmäßig nur per Push, Erwähnungen auch in den Posteingang.
 
-In den [Apps für iPhone, iPad und Android](/mobile-apps) beantwortet **Antworten** eine Nachricht direkt aus ihrer Mitteilung – in ihren Thread, wenn sie dort eine Antwort war. Auf Android bietet **Teilen** in einer anderen App auch deine Unterhaltungen an: Text, Links und Dateien werden dort zu einer Nachricht. Die [Desktop-App](/desktop-app#anrufe-in-der-desktop-app) zeigt Chatnachrichten und Erwähnungen als Mitteilung, außer bei Nicht stören und in Ruhezeiten.
+In den [Apps für iPhone, iPad und Android](/mobile-apps) beantwortet **Antworten** eine Nachricht direkt aus ihrer Benachrichtigung – in ihren Thread, wenn sie dort eine Antwort war. Auf Android bietet **Teilen** in einer anderen App auch deine Unterhaltungen an: Text, Links und Dateien werden dort zu einer Nachricht. Die [Desktop-App](/desktop-app#anrufe-in-der-desktop-app) zeigt Chatnachrichten und Erwähnungen als Benachrichtigung, außer bei Nicht stören und in Ruhezeiten.
 
 ## Anwesenheit und Status {since=0.14.0}
 
@@ -110,18 +110,18 @@ Ein Punkt neben dem Namen zeigt, wer gerade da ist – in den Direktnachrichten 
 | Punkt | Bedeutung |
 |---|---|
 | grün | **Online** – Flowplan ist offen und die Person arbeitet gerade darin. |
-| orange Ring | **Abwesend** – Flowplan ist offen, aber seit ein paar Minuten unberührt, oder die Person war vor Kurzem da. |
+| orange Ring | **Abwesend** – K-Note ist offen, aber seit Minuten unberührt, oder die Person war vor Kurzem da. |
 | rot | **Im Anruf** (oder im Meeting). |
 | leerer Ring | **Offline**. |
 | roter Rand | **Bitte nicht stören**. |
 
-Das sehen nur Mitglieder desselben Arbeitsbereichs, und nur den Zustand – keine Seiten, keine Anrufe. Gespeichert wird die Anwesenheit nicht.
+Das sehen nur Mitglieder desselben Arbeitsbereichs, und nur den Zustand, keine Seiten, keine Anrufe. Gespeichert wird er nicht.
 
-**Aus Kalendern** {since=0.16.0}: Wer in einem Meeting, einem verbundenen Kalender oder einem Kalendereintrag, der die Person nennt, belegt ist, erscheint mit **Im Termin bis 15:00**, wer abwesend ist, mit **Abwesend bis …** (ein orange gefüllter Punkt). Zu sehen sind nur der Zustand und sein Ende, nie ein Titel. Ein selbst gesetzter Status geht vor; ist **In der Terminsuche zeigen, wann ich beschäftigt bin** aus, erscheint nichts davon.
+**Aus Kalendern** {since=0.16.0}: Wer belegt ist, erscheint mit **Im Termin bis 15:00**, wer abwesend ist, mit **Abwesend bis …** (ein orange gefüllter Punkt) – aus Meetings, verbundenen Kalendern und Kalendereinträgen, nie mit einem Titel. Ein selbst gesetzter Status geht vor; ist **In der Terminsuche zeigen, wann ich beschäftigt bin** aus, erscheint nichts davon.
 
 **Dein Status** (das Smiley im Abschnitt **Chat** oder **Status** auf der Übersicht) setzt ein Emoji mit kurzem Text, etwa „🌴 Im Urlaub“, auf Wunsch mit einem Ende. Dort stellst du auch ein:
 
-- **Bitte nicht stören** für 30 Minuten bis morgen früh: Keine Push-Benachrichtigungen, Anrufe klingeln ohne Ton und ohne Push. Der Posteingang sammelt weiter alles.
+- **Bitte nicht stören** für 30 Minuten bis morgen früh: Keine Push-Benachrichtigungen, Anrufe klingeln ohne Ton und Push. Der Posteingang sammelt weiter alles.
 - **Ruhezeit jeden Tag**, etwa von 22 bis 7 Uhr in deiner Zeitzone – solange gilt „Bitte nicht stören“ von selbst.
 
 ## Anrufe in Unterhaltungen {since=0.14.0}
@@ -182,7 +182,7 @@ Eigentümer übernehmen einen Slack-Workspace unter **Einstellungen → Arbeitsb
 
 Was daraus wird:
 
-- Öffentliche Kanäle werden Kanäle im Zielbereich, private Kanäle private Kanäle mit ihren zugeordneten Mitgliedern. Gibt es den Namen dort schon, heißt der Kanal „Name (Slack)“.
+- Öffentliche Kanäle werden Kanäle im Zielbereich, private Kanäle bleiben privat, mit ihren zugeordneten Mitgliedern. Gibt es den Namen dort schon, heißt der Kanal „Name (Slack)“.
 - Direkt- und Gruppennachrichten (nur in einem Export aller Unterhaltungen) werden Direktnachrichten, wenn alle Beteiligten zugeordnet sind – sonst werden sie übersprungen.
 - Nachrichten behalten Zeit und Reihenfolge, Threads bleiben Threads, Reaktionen zugeordneter Personen bleiben Reaktionen. Formatierung, Erwähnungen, Links und Emoji werden übernommen.
 - Wer kein Konto hat, erscheint als „Name (Slack)“ – Flowplan legt keine Konten an.

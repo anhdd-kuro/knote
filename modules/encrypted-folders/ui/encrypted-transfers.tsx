@@ -57,7 +57,7 @@ function Job({ job }: { job: SecretJob }) {
           </Names>
           {job.state !== "running" && (
             <Button size="sm" className="justify-self-start" onClick={() => retryJob(job.id)}>
-              {t("Erneut versuchen", "Retry")}
+              {t("Erneut versuchen", "Try again")}
             </Button>
           )}
         </>
@@ -70,7 +70,7 @@ function Names({ files, children }: { files: SecretJob["failed"]; children: Reac
   if (!files.length) return null;
   return (
     <details className="folder-tree-names text-md" open>
-      <summary className="cursor-pointer">{children}</summary>
+      <summary className="fold-summary cursor-pointer">{children}</summary>
       <ul className={NAME_LIST}>
         {files.slice(0, 100).map((f, i) => (
           <li key={i} className="wrap-anywhere">

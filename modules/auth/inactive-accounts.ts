@@ -193,8 +193,8 @@ async function deletionMail(
       : `you have not used ${instance} for ${away} days. Accounts without use are deleted here after ${days} days – yours on ${date}.`,
     locked
       ? de
-        ? "Dein Konto ist gesperrt. Wenn du es behalten möchtest, wende dich vor diesem Tag an die Administration dieser K-Note-Instanz – sie kann es wieder freischalten."
-        : "Your account is locked. If you want to keep it, contact the administrators of this K-Note instance before that day – they can enable it again."
+        ? "Dein Konto ist gesperrt. Wenn du es behalten möchtest, wende dich vor diesem Tag an die Administration dieser K-Note-Instanz – sie kann es wieder entsperren."
+        : "Your account is blocked. If you want to keep it, contact the administrators of this K-Note instance before that day – they can unblock it."
       : p.disabled
         ? de
           ? "Dein Konto ruht, weil du dich länger nicht angemeldet hast. Wenn du es behalten möchtest, klicke vorher auf „Konto behalten“ – dann ist es sofort wieder aktiv, und alles bleibt, wie es ist."

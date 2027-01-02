@@ -20,7 +20,6 @@ import { conditionReady, usesMovingDate } from "./database-filters";
 import { isCellText, isEmptyValue } from "./empty-value";
 import { movingDateText } from "./moving-dates";
 import { isTagField } from "@/modules/shared/tag-field";
-import { isMultiPerson } from "./person-values";
 import { doneRule, type DatabaseSettings } from "./database-settings-schema";
 import type { Field, FilterGroup, FilterNode, Row, View } from "@/modules/shared/types";
 
@@ -30,7 +29,7 @@ export const PHONE_CARD_MAX = 4;
 export const QUICK_ADD_MAX = 3;
 
 /** Properties that are computed: shown, never typed. */
-const COMPUTED = new Set(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sla", "last_contact", "next_step"]);
+const COMPUTED = new Set(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sla", "last_contact", "next_step", "button"]);
 
 type Kind = "status" | "date" | "person" | "checkbox" | "tags";
 const KINDS: Kind[] = ["status", "date", "person", "checkbox", "tags"];
@@ -383,9 +382,6 @@ export function filterSentence(
   const shown = c.op === "between" && c.to ? t(`${person(c.value)} und ${person(c.to)}`, `${person(c.value)} and ${person(c.to)}`) : values.join(", ");
   return (shown ? `${name} ${words} ${shown}` : `${name} ${words} …`).slice(0, 120);
 }
-
-/** Whether a person property takes several people (the bulk bar's picker). */
-export const takesSeveralPeople = (field: Field) => isMultiPerson(field);
 
 // ---- The date sheet of the full-screen record and quick add ----
 // Quick choices as chips, a month to tap a day in, the time of day as two

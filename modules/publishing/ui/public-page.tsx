@@ -25,7 +25,7 @@ import { publicBoardItems } from "@/modules/publishing/share-canvas";
 import { rowOrderRanks } from "@/modules/database-model/row-order";
 import { PageIcon } from "@/modules/ui/ui/ui";
 import { notFound } from "@tanstack/react-router";
-import { cookies } from "@/modules/platform/http-context";
+import { cookies, headers } from "@/modules/platform/http-context";
 import { SHARE_COOKIE, shareState, withShareCookie } from "@/modules/publishing/share-access";
 import { SharePasswordForm } from "./share-password-form";
 import { all, one } from "@/modules/platform/db";
@@ -71,6 +71,7 @@ import {
   publicLayout,
   publicMonth,
 } from "./public-views";
+import { PublicViewTabs } from "./public-view-tabs";
 import { mapAsync } from "@/modules/shared/each-async";
 import { recordScope } from "@/modules/publishing/record-share";
 import { renderPublicRecord } from "./public-record";
@@ -81,6 +82,8 @@ import { recordCrumb, recordHref, viewHref, viewScrollKey, viewStateOf, type Vie
 import { LocalDay } from "@/modules/ui/ui/local-day";
 import { around, DAY } from "@/modules/publishing/text-around";
 import { PublicThemeToggle } from "./public-theme-toggle";
+import { PublicWidthToggle } from "./public-width-toggle";
+import { hasReadingWidth, publicWidthScript } from "@/modules/shared/public-width";
 import { PublicSiteNav } from "./public-site-nav";
 import { showsSidebar, siteAncestors, siteNodes } from "@/modules/publishing/public-site";
 import { PublicBackLink, PublicViewMemory } from "./public-view-memory";
@@ -92,8 +95,8 @@ import { appOrigin } from "@/modules/publishing/public-pages";
 import { servedOnPublicHost } from "@/modules/publishing/public-pages-server";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { compactHeaderOn } from "@/modules/database-model/compact-header";
-import { publicBranding } from "@/modules/publishing/publication-meta";
-import { requestBrand } from "@/modules/publishing/branding";
+import { brandHead, publicBranding } from "@/modules/publishing/publication-meta";
+import { PublicBrand } from "./public-brand";
 
 // A property value on a published page; formatted text (#126) with its
 // formatting (no links inside a card that is itself a link; line breaks
@@ -162,10 +165,7 @@ export async function PublishedPage(props: PublishedPageProps) {
     const t = await serverT();
     return (
       <main className="public-page share-gate">
-        <a href="/" className="public-brand flex items-center gap-fixed-8 [font-weight:700]">
-          {/* The host's or the instance's own logo (#1127), else K-Note's name. */}
-          {PublicBrandLogo({ logo: (await requestBrand())?.logo ?? null, alt: t("Startseite", "Home") })} <span className="muted">/ {t("Geteilte Seite", "Shared page")}</span>
-        </a>
+        <PublicBrand brand={await brandHead()} place={t("Geteilte Seite", "Shared page")} />
         <section className="share-gate-card max-w-fixed-420 m-[10vh_auto_0] p-fixed-28 [background:var(--surface)]">
           {state === "expired" ? (
             <>
@@ -230,9 +230,7 @@ async function renderPublishedPage({
   if (await moduleOff(pageModule(page)))
     return (
       <main className="public-page">
-        <a className="public-brand flex items-center gap-fixed-8 [font-weight:700]" href="/">
-          K-Note
-        </a>
+        <PublicBrand brand={await brandHead(root.workspace_id)} />
         <h1>{page.title || t("Ohne Titel", "Untitled")}</h1>
         <p>{t("Diese Seite ist nicht verfügbar: Seiten dieser Art sind auf dieser Instanz ausgeschaltet.", "This page is not available: pages of this kind are switched off on this instance.")}</p>
       </main>
@@ -274,6 +272,8 @@ async function renderPublishedPage({
             (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity) ||
             a.position - b.position,
         );
+  // Table, list, gallery and feed; the other views say it themselves.
+  const none = !records.length && <p className="muted">{t("Keine Einträge.", "No records.")}</p>;
   // Images are shown only when the publication serves them.
   const publicImage = async (url: Row["cells"][string]) => {
     const fid = isTextCell(url) ? imageFileId(url) : undefined;
@@ -367,6 +367,12 @@ async function renderPublishedPage({
   const href = (id: string) =>
     customHost ? `/${id === root.id ? "" : id}` : `/share/${token}${id === root.id ? "" : "/" + id}`;
   const rowHref = (rowId: string) => recordHref(href(page.id), rowId, viewState);
+  const viewTabs = publicViews.length > 1 && (
+    <PublicViewTabs
+      label={t("Ansichten", "Views")}
+      tabs={publicViews.map((v) => ({ id: v.id, name: v.name, href: `${href(page.id)}?view=${encodeURIComponent(v.id)}`, active: v.id === activeView?.id }))}
+    />
+  );
   // A record opened from one of the views (its address names it, #393):
   // "← Back to <view>" with the same month, scale and scroll position.
   const fromView = record && d && viewId && activeView?.id === viewId ? activeView : undefined;
@@ -402,6 +408,10 @@ async function renderPublishedPage({
   // link (#280, modules/publishing/ui/shared-canvas.tsx), the picture until it starts.
   const canvasKind = page.kind === "notebook" || page.kind === "whiteboard" ? page.kind : null;
   const liveCanvas = canvasKind && context.role === "editor" && !page.locked && !(await isEncryptedPage(page)) ? canvasKind : null;
+  // Normal or full width for readers (#2084, modules/shared/public-width.ts): from the
+  // owner's setting; databases, whiteboards and notebooks have no choice.
+  const wide = !!page.full_width || (await folderWideFromAbove(page));
+  const widthChoice = hasReadingWidth(page.kind);
   const canvas = (picture: React.ReactNode) =>
     liveCanvas ? (
       <SharedCanvas
@@ -418,8 +428,17 @@ async function renderPublishedPage({
     );
   return (
     <main
-      className={`${publicPageClass({ wide: !!page.full_width || (await folderWideFromAbove(page)), database: page.kind === "database", compactHeader: compactHead, externalLinkIcon: !publication || !!publication.external_link_icon, appearance: look })}${nodes ? " with-site-nav" : ""}`}
+      className={`${publicPageClass({ wide, database: page.kind === "database", compactHeader: compactHead, externalLinkIcon: !publication || !!publication.external_link_icon, appearance: look })}${nodes ? " with-site-nav" : ""}`}
+      suppressHydrationWarning
     >
+      {/* The reader's width before the text is painted. */}
+      {widthChoice && <script nonce={(await headers()).get("x-nonce") || undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: publicWidthScript(root.id) }} />}
+      {/* Past the tree of pages: the first Tab stop of a published site. */}
+      {nodes && (
+        <a className="skip-link position-fixed top-fixed-8 left-fixed-8 z-60 p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-14)] [font-weight:600] [text-decoration:none]" href="#page-title">
+          {t("Zum Inhalt", "Skip to content")}
+        </a>
+      )}
       {/* The look of the workspace (#196) with the publication's own accent
           over it – its palette derived for light and dark (#732). */}
       <WorkspaceThemeStyle look={withPublicationAccent(await workspaceLook(root.workspace_id), theme?.accent)} fontUrl={(id) => `/api/share/${token}/fonts/${id}`} />
@@ -443,17 +462,21 @@ async function renderPublishedPage({
             <img src={theme.logo} alt={siteTitle} />
           </a>
         ) : branding.logo ? (
-          <a href={href(root.id)} className="public-brand public-logo">
+          <a href={href(root.id)} className="public-brand flex items-center gap-fixed-8 [font-weight:700] public-logo">
             <img src={branding.logo} alt={branding.own ? branding.workspaceName : siteTitle} />
             {!customHost && <span className="muted">/ {t("Geteilte Seite", "Shared page")}</span>}
           </a>
-        ) : (
+        ) : customHost ? (
           <a href="/" className="public-brand flex items-center gap-fixed-8 [font-weight:700]">
-            {customHost ? siteTitle : "K-Note"}{" "}
-            {!customHost && <span className="muted">/ {t("Geteilte Seite", "Shared page")}</span>}
+            {siteTitle}
           </a>
+        ) : (
+          <PublicBrand brand={{ logo: null, name: branding.siteName }} place={t("Geteilte Seite", "Shared page")} />
         )}
-        <PublicThemeToggle />
+        <span className="public-header-tools">
+          {widthChoice && <PublicWidthToggle id={root.id} own={wide} />}
+          <PublicThemeToggle />
+        </span>
       </header>
       {publication && (
         <div className="publication-meta">
@@ -535,20 +558,8 @@ async function renderPublishedPage({
         // "Kompakter Kopf" (#1078): the title and the views in one row,
         // without icon and cover.
         <div className="public-compact-head flex flex-wrap items-end gap-x-fixed-20 m-[0_0_theme(--spacing-fixed-14)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
-          <h1>{page.title}</h1>
-          {publicViews.length > 1 && (
-            <nav className="public-views" aria-label={t("Ansichten", "Views")}>
-              {publicViews.map((v) => (
-                <a
-                  key={v.id}
-                  href={`${href(page.id)}?view=${encodeURIComponent(v.id)}`}
-                  aria-current={v.id === activeView?.id ? "page" : undefined}
-                >
-                  {v.name}
-                </a>
-              ))}
-            </nav>
-          )}
+          <h1 id="page-title" tabIndex={-1}>{page.title}</h1>
+          {viewTabs}
         </div>
       ) : !record && look.pageIcon === "inline" ? (
         // "Neben dem Titel" (#214, #526, app/page-icon-inline.css).
@@ -556,27 +567,15 @@ async function renderPublishedPage({
           <span className="public-title-icon">
             <PageIcon name={shownPageIcon(iconUrl, page.kind)} size={40} />
           </span>
-          <h1>{page.title}</h1>
+          <h1 id="page-title" tabIndex={-1}>{page.title}</h1>
         </div>
       ) : (
         <>
           {!record && <PageIcon name={shownPageIcon(iconUrl, page.kind)} size={40} />}
-          <h1>{record ? cellText(record.cells["title"]) : page.title}</h1>
+          <h1 id="page-title" tabIndex={-1}>{record ? cellText(record.cells["title"]) : page.title}</h1>
         </>
       )}
-      {d && !record && !compactHead && publicViews.length > 1 && (
-        <nav className="public-views" aria-label={t("Ansichten", "Views")}>
-          {publicViews.map((v) => (
-            <a
-              key={v.id}
-              href={`${href(page.id)}?view=${encodeURIComponent(v.id)}`}
-              aria-current={v.id === activeView?.id ? "page" : undefined}
-            >
-              {v.name}
-            </a>
-          ))}
-        </nav>
-      )}
+      {d && !record && !compactHead && viewTabs}
       {page.kind === "folder" ? (
         await PublicFolder({
           ...(await publicFolder(token, page, publicFolderState(query))),
@@ -614,6 +613,7 @@ async function renderPublishedPage({
         await PublicTimeline({ pageId: page.id, records, fields: d.fields, view: activeView, recordLink: (r) => rowHref(r.id), sprints: reader.sprints })
       ) : d && !record && activeView?.type === "feed" ? (
         <div className={activeView.feed?.columns === 2 ? "public-feed two-columns" : "public-feed display-grid gap-fixed-28"}>
+          {none}
           {await mapAsync(records.slice(0, 50), async (r) => {
             const body = String(
               (await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", r.id))?.html || r.content || "",
@@ -661,6 +661,7 @@ async function renderPublishedPage({
         await PublicBoard({ records, fields: d.fields, view: activeView, visible: visible || [], link: (r) => rowHref(r.id), reader })
       ) : d && !record && activeView?.type === "gallery" ? (
         <div className="gallery gallery-size-medium public-gallery">
+          {none}
           {await mapAsync(records, async (r) => {
             const image =
               await publicImage(r.cover) ||
@@ -694,6 +695,7 @@ async function renderPublishedPage({
         </div>
       ) : d && !record && activeView?.type === "list" ? (
         <div className="record-list relative public-list">
+          {none}
           {records.map((r) => (
             <a
               key={r.id}
@@ -747,6 +749,7 @@ async function renderPublishedPage({
               ))}
             </tbody>
           </table>
+          {none}
         </div>
       ) : (
         <>
@@ -987,11 +990,4 @@ async function publicStudySection({
       memberHref={memberHref}
     />
   );
-}
-
-// The logo of a page before its content is known (a link's password or
-// end): the host's or the instance's own (#1127), else K-Note's name.
-function PublicBrandLogo({ logo, alt }: { logo: string | null; alt: string }) {
-  if (!logo) return <>K-Note</>;
-  return <img className="public-brand-logo" src={logo} alt={alt} />;
 }

@@ -45,7 +45,7 @@ import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import { notificationUrl } from "@/modules/ui/page-location";
 import type { Field, Identity, Page, Row, View } from "@/modules/shared/types";
 import { mapAsync } from "@/modules/shared/each-async";
-import { joinUrl, meetingHosts, stripHtml } from "@/modules/shared/meeting-links";
+import { joinUrl, stripHtml } from "@/modules/shared/meeting-links";
 import { clip, pageAccess, spaceInfo, untitled } from "./widget-page-access";
 import { listedPage, rank, readablePages, workspaceIds } from "@/modules/document-model/readable-pages";
 import { isInstanceAdmin } from "./widget-admin";
@@ -72,7 +72,7 @@ import type { WidgetConfig, WidgetKind } from "./mobile-widget-schema";
 const iso = (ms: number) => new Date(ms).toISOString();
 
 // Join links of video meetings: modules/shared/meeting-links.ts.
-export { joinUrl, meetingHosts };
+export { joinUrl };
 const LOCATION = /^(ort|location|lieu|place|venue|raum|room|adresse|address|地点|地址|会议室|장소|위치|주소|회의실)$/i;
 
 // The location and join link of one appointment: from its visible
@@ -379,7 +379,7 @@ export async function inboxData(ctx: Context, config: WidgetConfig<"inbox">) {
     const line = clip(toPlain(localizedMessage(n.body || "", locale)), 160);
     const base = { id: n.id, at: msOf(n.created_at), link: notificationUrl(n) };
     if (access && (access.locked || access.encrypted)) {
-      items.push({ ...base, title: headingOf(access) || ct("Geschützte Seite", "Protected page"), text: ct("Neue Mitteilung in einer geschützten Seite", "New notification in a protected page") });
+      items.push({ ...base, title: headingOf(access) || ct("Geschützte Seite", "Protected page"), text: ct("Neue Benachrichtigung in einer geschützten Seite", "New notification in a protected page") });
       continue;
     }
     let title = access ? clip(access.page.title || untitled()) : "";
@@ -390,7 +390,7 @@ export async function inboxData(ctx: Context, config: WidgetConfig<"inbox">) {
       const record = row && first && (await visibleFields(user, access.page, fields)).includes(first) ? clip(cellText(parse<Row["cells"]>(row.cells, {})[first.id])) : "";
       if (record) title = record;
     }
-    items.push(title ? { ...base, title, ...(!!line && { text: line }) } : { ...base, title: line || ct("Mitteilung", "Notification") });
+    items.push(title ? { ...base, title, ...(!!line && { text: line }) } : { ...base, title: line || ct("Benachrichtigung", "Notification") });
   }
   return { title: config.filter === "mentions" ? ct("Erwähnungen", "Mentions") : ct("Posteingang", "Inbox"), filter: config.filter, unread, items, url: "/#inbox" };
 }
@@ -571,7 +571,7 @@ export async function kindOptions(user: Identity, kind: Extract<WidgetKind, "eve
       return {
         kind,
         filters: [
-          { id: "all", name: t("Alle Mitteilungen", "All notifications") },
+          { id: "all", name: t("Alle Benachrichtigungen", "All notifications") },
           { id: "mentions", name: t("Nur Erwähnungen", "Mentions only") },
         ],
         max: 10,

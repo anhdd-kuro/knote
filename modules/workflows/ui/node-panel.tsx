@@ -5,6 +5,7 @@
 import { useId, useState } from "react";
 import { Lightning, Trash, X, Warning, WarningCircle } from "@phosphor-icons/react";
 import { useLocale } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import { Select } from "@/modules/ui/ui/select";
 import { isTrigger, nodeSpec } from "@/modules/workflows/catalog";
@@ -155,16 +156,7 @@ export function NodePanel({
                 <label className={FIELD_LABEL} htmlFor={retryId}>
                   {t("Wiederholen", "Retries")}
                 </label>
-                <input
-                  id={retryId}
-                  type="number"
-                  className="max-w-30"
-                  min={0}
-                  max={5}
-                  value={node.onError?.retry ?? 0}
-                  disabled={!editable}
-                  onChange={(e) => onChange({ ...node, onError: { [ERROR_ACTION_KEY]: node.onError?.then || "fail", retry: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })}
-                />
+                <NumberInput id={retryId} className="max-w-30" min={0} max={5} value={node.onError?.retry ?? 0} disabled={!editable} onValue={(retry) => onChange({ ...node, onError: { [ERROR_ACTION_KEY]: node.onError?.then || "fail", retry } })} />
               </div>
               <div className={FIELD}>
                 <label className={FIELD_LABEL} htmlFor={thenId}>
@@ -198,7 +190,7 @@ export function NodePanel({
         </div>
         {step && (
           <details className="rounded-[0.5rem] border border-border px-2.5 py-2 text-md" open>
-            <summary className="cursor-pointer font-[550]">
+            <summary className="fold-summary cursor-pointer font-[550]">
               {t("Ein- und Ausgabe des Laufs", "Input and output of the run")} · {stepStatus(step.status, t)}
               {step.startedAt && step.finishedAt ? ` · ${duration(step.finishedAt - step.startedAt, locale)}` : ""}
             </summary>
@@ -206,14 +198,14 @@ export function NodePanel({
             {step.input?.config !== undefined && (
               <>
                 <h3 className={IO_HEADING}>{t("Eingabe", "Input")}</h3>
-                <pre className={IO_PRE}>{JSON.stringify(step.input.config, null, 2)}</pre>
+                <pre tabIndex={0} role="region" aria-label={t("Eingabe", "Input")} className={IO_PRE}>{JSON.stringify(step.input.config, null, 2)}</pre>
               </>
             )}
             {step.input?.warnings?.length ? <p className="muted">{step.input.warnings.map((w) => localizedMessage(w, locale)).join(" · ")}</p> : null}
             {step.output !== null && step.output !== undefined && (
               <>
                 <h3 className={IO_HEADING}>{t("Ausgabe", "Output")}</h3>
-                <pre className={IO_PRE}>{JSON.stringify(step.output, null, 2)}</pre>
+                <pre tabIndex={0} role="region" aria-label={t("Ausgabe", "Output")} className={IO_PRE}>{JSON.stringify(step.output, null, 2)}</pre>
               </>
             )}
           </details>

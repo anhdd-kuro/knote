@@ -5,8 +5,10 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, CalendarBlank, MapPin, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import type { AdminRoom } from "@/modules/rooms/types";
+import { useAfterMove } from "@/modules/ui/ui/focus-after";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { useT } from "@/modules/i18n/ui/i18n";
-import type { JsonMembers } from "@/modules/shared/json-value";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { equipmentLabel, roomDetails, seats } from "@/modules/rooms/ui/room-data";
 import { browserZone, timeZones } from "@/modules/ui/ui/meeting-format";
@@ -15,7 +17,6 @@ import { DialogFooter, SettingsBlock, SettingsGroup, SettingsRow, SettingsToggle
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, NumberField, SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { Modal, api } from "@/modules/ui/ui/ui";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useChanged } from "@/modules/ui/ui/use-changed";
 import { useAdmin } from "../admin-context";
 import { AdminLoading } from "../shell";
@@ -30,25 +31,33 @@ const MAX_MINUTES = [0, 15, 30, 60, 90, 120, 240];
 
 const draftOf = ({ upcoming: _upcoming, source: _source, calendar: _calendar, ...room }: AdminRoom): Draft => room;
 
-const loadRoomsAdmin = async (signal: AbortSignal) => await api<Data>("/api/rooms/admin", undefined, undefined, signal);
 
 export default function RoomsSection() {
   const t = useT();
   const docs = useDocs();
   const { onError } = useAdmin();
-  const [data, setData] = useState<Data | null>(null);
+  const { data, error, reload, set: setData } = useLoad(() => api<Data>("/api/rooms/admin"), { onError });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [calendarRoom, setCalendarRoom] = useState<string | null>(null);
   const [saveState, run] = useSaveState();
-  useAbortableTask(loadRoomsAdmin, { onSuccess: setData, onError: (e) => onError(e.message) });
-  if (!data) return <AdminLoading />;
-  const post = (body: JsonMembers) => run(async () => setData(await api<Data>("/api/rooms/admin", body)));
+  const moved = useAfterMove();
+  if (!data)
+    return (
+      <LoadState error={error} onRetry={reload}>
+        <AdminLoading />
+      </LoadState>
+    );
+  const post = (body: Record<string, unknown>) =>
+    run(async () => {
+      setData(await api<Data>("/api/rooms/admin", body));
+      return true;
+    });
   const add = () =>
     setDraft({ id: null, name: "", capacity: 6, equipment: ["screen"], building: "", floor: "", allWorkspaces: true, workspaces: [], timeZone: browserZone(), checkin: false, checkinMin: 10, spontaneousMax: 60, guestQr: [] });
-  const move = (index: number, by: number) => {
+  const move = async (index: number, by: number, pressed: Element) => {
     const ids = data.rooms.map((r) => r.id);
     [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
-    return post({ action: "order", ids });
+    if (await post({ action: "order", ids })) moved(pressed, data.rooms[index].name, index + by, ids.length);
   };
   const n = data.rooms.length;
   const troubled = data.rooms.filter((r) => r.calendar && calendarNote(t, r.calendar)).length;
@@ -72,7 +81,7 @@ export default function RoomsSection() {
             <SaveState status={saveState} />
             {n > 0 && (
               <button type="button" className="button primary" onClick={add}>
-                <Plus size={16} aria-hidden /> {t("Raum hinzufügen", "Add a room")}
+                <Plus size={16} aria-hidden /> {t("Raum hinzufügen …", "Add a room …")}
               </button>
             )}
           </>
@@ -101,10 +110,10 @@ export default function RoomsSection() {
                   {r.calendar && calendarNote(t, r.calendar) && <small className="room-taken">{calendarNote(t, r.calendar)}</small>}
                 </span>
                 <span className="display-list-side display-tools">
-                  <button type="button" className="icon-button" disabled={i === 0} aria-label={t(`${r.name} nach oben`, `Move ${r.name} up`)} onClick={() => move(i, -1)}>
+                  <button type="button" className="icon-button" disabled={i === 0} aria-label={t(`${r.name} nach oben`, `Move ${r.name} up`)} onClick={(e) => move(i, -1, e.currentTarget)}>
                     <ArrowUp size={16} aria-hidden />
                   </button>
-                  <button type="button" className="icon-button" disabled={i === n - 1} aria-label={t(`${r.name} nach unten`, `Move ${r.name} down`)} onClick={() => move(i, 1)}>
+                  <button type="button" className="icon-button" disabled={i === n - 1} aria-label={t(`${r.name} nach unten`, `Move ${r.name} down`)} onClick={(e) => move(i, 1, e.currentTarget)}>
                     <ArrowDown size={16} aria-hidden />
                   </button>
                   <button type="button" className="icon-button" aria-label={t(`Externer Kalender von ${r.name}`, `External calendar of ${r.name}`)} title={t("Externer Kalender", "External calendar")} onClick={() => setCalendarRoom(r.id)}>
@@ -136,7 +145,7 @@ export default function RoomsSection() {
             title={t("Noch keine Räume", "No rooms yet")}
             action={
               <button type="button" className="button primary" onClick={add}>
-                <Plus size={16} aria-hidden /> {t("Raum hinzufügen", "Add a room")}
+                <Plus size={16} aria-hidden /> {t("Raum hinzufügen …", "Add a room …")}
               </button>
             }
           >

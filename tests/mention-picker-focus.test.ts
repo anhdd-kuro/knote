@@ -12,6 +12,7 @@ const names = ["document", "location", "localStorage", "sessionStorage", "HTMLEl
 Object.assign(g, {
   ...Object.fromEntries(names.map((key) => [key, win[key]])),
   window: win,
+  EventTarget: win.EventTarget,
   getComputedStyle: win.getComputedStyle.bind(win),
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
   cancelAnimationFrame: (handle: number) => clearTimeout(handle),

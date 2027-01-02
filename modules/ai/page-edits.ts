@@ -19,7 +19,7 @@
 // deletion, new ones as insertion – one suggestion per edit, so each can be
 // accepted or rejected on its own. Pure functions on ProseMirror nodes;
 // modules/ai/page-edit.ts runs them on the stored document.
-import { Fragment, type Mark, type Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { RECORD_VALUE } from "@/modules/document-model/record-value-node";
 import { Transform } from "@tiptap/pm/transform";
 import { validBlockId } from "@/modules/document-model/block-ids";
@@ -453,6 +453,3 @@ export function applyPageEdits(doc: PMNode, edits: PageEdit[], snapshots: BlockS
   }
   return { doc: tr.doc, applied, unchanged, failed };
 }
-
-// Marks of a suggestion in a document, for tests and summaries.
-export const suggestionMarks = (node: PMNode): Mark[] => node.marks.filter((m) => m.type.name === "suggestion");

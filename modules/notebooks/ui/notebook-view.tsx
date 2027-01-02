@@ -12,7 +12,7 @@
 // strips over the handwriting, tapped to reveal; their sheet can become
 // image occlusion flashcards (tape-cards.tsx).
 import { postUpload } from "@/modules/ui/upload-progress";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useEventListener, useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useResizeMeasure } from "@/modules/ui/ui/observer-effects";
@@ -20,16 +20,8 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowsOut,
-  BookmarkSimple,
-  CopySimple,
-  FolderSimple,
-  LinkSimple,
+import { ArrowsOut,
   ListBullets,
-  PencilSimpleLine,
   Presentation,
   SquaresFour,
   ArrowCounterClockwise,
@@ -46,14 +38,14 @@ import {
   Plus,
   Rows,
   SidebarSimple,
-  Trash,
-  X,
-} from "@phosphor-icons/react";
+  X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { FileSrcContext, fileSrc } from "./ink/ink-picture";
 import { shareFileUrl, shareNotebookUrl, type ShareGuest } from "@/modules/ui/ui/share-guest";
 import { api, downloadBlob, Modal, needsConnection } from "@/modules/ui/ui/ui";
 import { InkLayer } from "./ink/ink-layer";
+import { InkWords } from "./ink/ink-words";
 import type { InkAiInsert } from "./ink/ai-convert";
 import { InkToolbar } from "./ink/ink-toolbar";
 import { InkMenu } from "./ink/ink-menu";
@@ -70,16 +62,17 @@ import { pdfOutline, pdfPageSheet, type PdfPlace } from "@/modules/shared/pdf-li
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { emptyInk, parseInk, type InkDoc } from "@/modules/shared/ink/model";
 import { recognitionAvailable } from "@/modules/notebooks/ink/recognition";
-import type { PageSize } from "@/modules/shared/ink/coords";
-import {
-  effectivePaper,
+import { clientToPage, type PageSize } from "@/modules/shared/ink/coords";
+import { itemBounds } from "@/modules/notebooks/ink/geometry";
+import { nextPick } from "@/modules/notebooks/ink/selection";
+import { announce } from "@/modules/ui/announce";
+import { effectivePaper,
   moveTo,
   paperLayout,
   MAX_IMPORT_PAGES,
   MAX_SHEETS,
   type Paper,
-  type PaperOverride,
-} from "@/modules/shared/notebook-paper";
+  type PaperOverride } from "@/modules/shared/notebook-paper";
 import type { NotebookPayload, NotebookSheet, NotebookAttachment } from "@/modules/notebooks/notebook";
 import { idempotencyHeaders } from "@/modules/platform/idempotency-key";
 import { Select } from "@/modules/ui/ui/select";
@@ -92,6 +85,7 @@ import { PaperImageLayer } from "./custom-paper";
 import { NotebookOverview, type OverviewActions } from "./notebook-overview";
 import { BookmarkRibbon, SheetPicture } from "./sheet-thumb";
 import { SheetLinks } from "./sheet-links";
+import { SheetMenu, sheetMenuAt, type SheetMenuAt } from "./sheet-menu";
 import { SheetTapes } from "./sheet-tapes";
 import { LinkDialog, TitleDialog, TransferDialog, TrashDialog } from "./notebook-dialogs";
 // "Lernkarten aus Klebeband" (#814): loaded when opened.
@@ -104,7 +98,7 @@ import { NotebookAttachments, SheetSources } from "./notebook-attachments";
 import { clipFileName, pdfFileId, registerClipTarget, trackClipTarget, type PdfClip } from "@/modules/ui/pdf-clip";
 import { notebookStructure, sheetAfterGone, type NotebookStructure } from "@/modules/notebooks/notebook-structure";
 import { addOutlineHeading, NOTEBOOK_STRUCTURE_EVENT, type NotebookStructureEvent } from "./outline-api";
-import { TAPE_COLORS, type NotebookLink, type NotebookLinkTarget, type NotebookTape, type OutlineEntry, type TapeColor } from "@/modules/notebooks/notebook-organize-model";
+import { freeBox, TAPE_COLORS, tapeId, type NotebookLink, type NotebookLinkTarget, type NotebookTape, type OutlineEntry, type TapeColor } from "@/modules/notebooks/notebook-organize-model";
 import { shortcutLetter } from "@/modules/ui/keymap";
 
 export type { NotebookPayload };
@@ -183,8 +177,6 @@ function NotebookSession({
 }: NotebookProps & { sessionKey: string; switchAccount?: () => void }) {
   const t = useT();
   const keyHints = useKeyboardHints();
-  // The menus of the bar open under their button, those of the overview
-  // from the left edge of theirs; all stay inside the window.
   const canEdit = !switchAccount && editable && notebook.canEdit;
   // What only members have.
   const member = !guest;
@@ -585,7 +577,7 @@ function NotebookSession({
   const hasTapes = sheets.some((s) => s.tapes?.length);
   const revealAll = (on: boolean) => setRevealed(on ? new Set(sheets.flatMap((s) => (s.tapes || []).map((tape) => tape.id))) : new Set());
   useEventListener(taping ? globalThis.window : null, "keydown", (e) => {
-    if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable='true'], [role='dialog']"))) setTaping(false);
+    if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable='true'], [role='dialog'], [role='menu']"))) setTaping(false);
   });
   // Links on a sheet.
   const [linking, setLinking] = useState<{ sheet: string; link: NotebookLink | null } | null>(null);
@@ -952,6 +944,65 @@ function NotebookSession({
     }
   });
 
+  // Enter on a sheet does what a pen or the mouse does there with the tool
+  // in hand: sticks tape, opens a text box or picks the next item (Shift:
+  // the one before).
+  const sheetKey = (event: ReactKeyboardEvent) => {
+    const el = event.target as HTMLElement;
+    if (event.key !== "Enter" || event.repeat || event.metaKey || event.ctrlKey || event.altKey || !el.matches(".notebook-sheet")) return;
+    const id = el.dataset.sheet!;
+    const size = sizes.get(id);
+    if (!size || !scroller.current) return;
+    // The middle of what is visible of the sheet, a little to its left.
+    const box = el.getBoundingClientRect(),
+      view = scroller.current.getBoundingClientRect();
+    const left = Math.max(box.left, view.left),
+      right = Math.min(box.right, view.right);
+    const seen = clientToPage(left + (right - left) / 6, (Math.max(box.top, view.top) + Math.min(box.bottom, view.bottom)) / 2, box, size);
+    // Always on the sheet, also when it was scrolled away.
+    const at = { x: Math.max(0, Math.min(size.width * 0.75, seen.x)), y: Math.max(0, Math.min(size.height - 48, seen.y)) };
+    const items = editor.docRef.current.pages[id] || [];
+    if (taping && member) {
+      const tapes = sheets.find((s) => s.id === id)?.tapes || [];
+      const tape: NotebookTape = { ...freeBox({ id: tapeId(), x: at.x, y: at.y, w: size.width / 4, h: 24 }, tapes, size), ...(tapeColor !== "blue" && { color: tapeColor }) };
+      saveTapes(id, [...tapes, tape]).catch(reportFailure);
+      requestAnimationFrame(() => el.querySelector<HTMLElement>(`[data-tape="${tape.id}"]`)?.focus({ preventScroll: true }));
+    } else if (editor.tool === "text") {
+      const line = editor.style.width * 1.5;
+      const texts = items.filter((item) => item.type === "text").map(itemBounds);
+      editor.typeAt.current.get(id)?.(freeBox({ x: at.x, y: at.y, w: size.width / 4, h: line }, texts, size));
+    } else if (editor.tool === "lasso") {
+      const now = editor.selection?.page === id ? editor.selection.ids[0] : editor.picked?.page === id ? editor.picked.id : null;
+      const next = nextPick(items, now, event.shiftKey);
+      if (!next) return;
+      const { item } = next;
+      if (item.type === "image") editor.pick({ page: id, id: item.id });
+      else editor.setSelection({ page: id, ids: [item.id] });
+      requestAnimationFrame(() => el.querySelector(".ink-selection, .ink-image-frame")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      const name =
+        item.type === "text"
+          ? `${t("Text", "Text")} ${item.text.slice(0, 200)}`
+          : item.type === "image"
+            ? item.sticker
+              ? t("Sticker", "Sticker")
+              : t("Bild", "Picture")
+            : (item.type === "pen" && item.shape)
+              ? t("Form", "Shape")
+              : t("Strich", "Stroke");
+      announce(t(`${name}, ${next.index + 1} von ${next.count} ausgewählt`, `${name}, ${next.index + 1} of ${next.count} selected`));
+    } else return;
+    event.preventDefault();
+  };
+  const sheetKeyHint = !canEdit
+    ? undefined
+    : taping && member
+      ? t("Enter klebt einen Streifen auf.", "Enter sticks a strip of tape.")
+      : editor.tool === "text"
+        ? t("Enter öffnet ein Textfeld.", "Enter opens a text box.")
+        : editor.tool === "lasso"
+          ? t("Enter wählt nacheinander aus, was auf dem Blatt steht.", "Enter selects what is on the sheet, one after the other.")
+          : undefined;
+
   // ---- Rendering ----
   const layouts = new Map(
         sheets.map((s) => {
@@ -982,58 +1033,37 @@ function NotebookSession({
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
 
-  const sheetMenu = (sheet: NotebookSheet, index: number, closeArg?: () => void) => {
-    const close = closeArg === undefined ? () => setMenu(null) : closeArg;
+  // A sheet's menu, in the strip and in the overview (sheet-menu.tsx).
+  const [sheetAt, setSheetAt] = useState<SheetMenuAt | null>(null);
+  const sheetMenu = (at: SheetMenuAt, close: () => void) => {
+    const index = sheets.findIndex((s) => s.id === at.sheet);
+    const sheet = sheets[index];
+    if (!sheet) return null;
+    const id = sheet.id;
     return (
-    <InkMenu label={t(`Blatt ${index + 1}`, `Sheet ${index + 1}`)} className="notebook-menu" align="start" close={close}>
-      {member && (<>
-      <button type="button" role="menuitem" onClick={() => { close(); bookmark([sheet.id], !sheet.bookmark).catch(reportFailure); }}>
-        <BookmarkSimple size={16} weight={sheet.bookmark ? "fill" : "regular"} /> {sheet.bookmark ? t("Lesezeichen entfernen", "Remove bookmark") : t("Als Lesezeichen", "Bookmark||action")}
-      </button>
-      <button type="button" role="menuitem" onClick={() => (close(), setTitleFor({ kind: "rename", sheet: sheet.id }))}>
-        <PencilSimpleLine size={16} /> {t("Umbenennen …", "Rename …")}
-      </button>
-      <button type="button" role="menuitem" onClick={() => (close(), setTitleFor({ kind: "chapter", sheet: sheet.id }))}>
-        <ListBullets size={16} /> {t("Seite als Kapitel markieren …", "Mark page as a chapter …")}
-      </button>
-      <button type="button" role="menuitem" onClick={() => (close(), setLinking({ sheet: sheet.id, link: null }))}>
-        <LinkSimple size={16} /> {t("Link einfügen …", "Insert link …")}
-      </button>
-      </>)}
-      <button type="button" role="menuitem" onClick={() => { close(); addSheet(sheet.id).catch(reportFailure); }}>
-        <Plus size={16} /> {t("Neues Blatt danach", "New sheet after")}
-      </button>
-      {member && (<>
-      <button type="button" role="menuitem" onClick={() => (close(), choosePdf(index === 0 ? { at: "start" } : { after: sheets[index - 1].id }))}>
-        <FilePdf size={16} /> {t("PDF davor einfügen …", "Insert PDF before …")}
-      </button>
-      <button type="button" role="menuitem" onClick={() => (close(), choosePdf({ after: sheet.id }))}>
-        <FilePdf size={16} /> {t("PDF danach einfügen …", "Insert PDF after …")}
-      </button>
-      </>)}
-      <button type="button" role="menuitem" onClick={() => { close(); duplicate(sheet.id).catch(reportFailure); }}>
-        <CopySimple size={16} /> {t("Duplizieren", "Duplicate")}
-      </button>
-      {!sheet.background && member && (
-        <button type="button" role="menuitem" onClick={() => (close(), openPaper(sheet.id))}>
-          <Rows size={16} /> {t("Papier ändern …", "Change paper …")}
-        </button>
-      )}
-      {member && (
-        <button type="button" role="menuitem" onClick={() => (close(), setTransferring([sheet.id]))}>
-          <FolderSimple size={16} /> {t("In anderes Notizbuch …", "To another notebook …")}
-        </button>
-      )}
-      <button type="button" role="menuitem" disabled={index === 0} onClick={() => { close(); move(sheet.id, index - 1).catch(reportFailure); }}>
-        <ArrowUp size={16} /> {t("Nach oben", "Move up")}
-      </button>
-      <button type="button" role="menuitem" disabled={index === sheets.length - 1} onClick={() => { close(); move(sheet.id, index + 1).catch(reportFailure); }}>
-        <ArrowDown size={16} /> {t("Nach unten", "Move down")}
-      </button>
-      <button type="button" role="menuitem" className="danger" disabled={sheets.length <= 1} onClick={() => { close(); remove([sheet.id]).catch(reportFailure); }}>
-        <Trash size={16} /> {t("Löschen", "Delete")}
-      </button>
-    </InkMenu>
+      <SheetMenu
+        at={at}
+        label={t(`Blatt ${index + 1}`, `Sheet ${index + 1}`)}
+        onClose={close}
+        actions={{
+          bookmarked: !!sheet.bookmark,
+          add: () => addSheet(id).catch(reportFailure),
+          duplicate: () => duplicate(id).catch(reportFailure),
+          up: { run: () => move(id, index - 1).catch(reportFailure), disabled: index === 0 },
+          down: { run: () => move(id, index + 1).catch(reportFailure), disabled: index === sheets.length - 1 },
+          remove: { run: () => remove([id]).catch(reportFailure), disabled: sheets.length <= 1 },
+          ...(member && {
+            bookmark: () => bookmark([id], !sheet.bookmark).catch(reportFailure),
+            rename: () => setTitleFor({ kind: "rename", sheet: id }),
+            chapter: () => setTitleFor({ kind: "chapter", sheet: id }),
+            link: () => setLinking({ sheet: id, link: null }),
+            pdfBefore: () => choosePdf(index === 0 ? { at: "start" } : { after: sheets[index - 1].id }),
+            pdfAfter: () => choosePdf({ after: id }),
+            paper: sheet.background ? undefined : () => openPaper(id),
+            transfer: () => setTransferring([id]),
+          }),
+        }}
+      />
     );
   };
 
@@ -1250,13 +1280,14 @@ function NotebookSession({
         // The tape tool (#814): drag over a sheet to stick a strip.
         <div className="notebook-tape-bar flex flex-wrap items-center gap-fixed-8 p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--blue-light)] text-foreground [font-size:var(--text-md)] ink-ui" role="toolbar" aria-label={t("Klebeband", "Tape")}>
           <span className="notebook-tape-hint flex-[1_1_theme(--spacing-fixed-220)] min-w-[0]">{t("Über das Blatt ziehen, um Klebeband aufzukleben. Antippen wählt einen Streifen aus.", "Drag over the sheet to stick tape. Tap a strip to select it.")}</span>
-          <span className="notebook-tape-colors inline-flex gap-fixed-6" role="radiogroup" aria-label={t("Farbe des Klebebands", "Tape colour")}>
+          <span className="notebook-tape-colors inline-flex gap-fixed-6" role="radiogroup" aria-label={t("Farbe des Klebebands", "Tape colour")} onKeyDown={choiceKeys}>
             {TAPE_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
                 role="radio"
                 aria-checked={tapeColor === c}
+                tabIndex={tapeColor === c ? 0 : -1}
                 className={`notebook-tape-swatch tape-${c}${tapeColor === c ? " is-chosen" : ""}`}
                 aria-label={{ blue: t("Blau", "Blue"), yellow: t("Gelb", "Yellow"), green: t("Grün", "Green"), pink: t("Rosa", "Pink"), grey: t("Grau", "Grey") }[c]}
                 onClick={() => setTapeColor(c)}
@@ -1311,6 +1342,19 @@ function NotebookSession({
                       move(moving, at > from ? at - 1 : at).catch(reportFailure);
                     }}
                   >
+                    {/* Beside the button, whose area covers it: what is written on the sheet is not its label. */}
+                    <span className="notebook-thumb-frame relative block" aria-hidden="true">
+                      <SheetPicture
+                        sheet={sheet}
+                        size={size}
+                        layout={look.layout}
+                        dark={look.paper.color === "dark" && !sheet.background}
+                        doc={editor.doc}
+                        width={120}
+                        label={t(`Vorschau von Blatt ${index + 1}`, `Preview of sheet ${index + 1}`)}
+                      />
+                      {sheet.bookmark && <BookmarkRibbon label={t("Lesezeichen", "Bookmark")} />}
+                    </span>
                     <button
                       type="button"
                       className="notebook-thumb-open display-grid justify-items-center gap-fixed-4 w-full p-fixed-6"
@@ -1334,20 +1378,10 @@ function NotebookSession({
                         move(sheet.id, index + (e.key === "ArrowUp" ? -1 : 1)).catch(reportFailure);
                       }}
                     >
-                      <span className="notebook-thumb-frame relative block">
-                        <SheetPicture
-                          sheet={sheet}
-                          size={size}
-                          layout={look.layout}
-                          dark={look.paper.color === "dark" && !sheet.background}
-                          doc={editor.doc}
-                          width={120}
-                          label={t(`Vorschau von Blatt ${index + 1}`, `Preview of sheet ${index + 1}`)}
-                        />
-                        {sheet.bookmark && <BookmarkRibbon label={t("Lesezeichen", "Bookmark")} />}
-                      </span>
                       <span className="notebook-thumb-number [font-size:var(--text-sm)] text-secondary-text [font-variant-numeric:tabular-nums]">
                         {index + 1}
+                        {/* The space keeps number and title apart when read. */}
+                        {sheet.title && " "}
                         {sheet.title && <span className="notebook-thumb-title block max-w-fixed-120 overflow-hidden text-foreground [font-size:var(--text-sm)] text-ellipsis whitespace-nowrap">{sheet.title}</span>}
                       </span>
                     </button>
@@ -1357,13 +1391,12 @@ function NotebookSession({
                         className="icon-button"
                         aria-label={t(`Aktionen für Blatt ${index + 1}`, `Actions for sheet ${index + 1}`)}
                         aria-haspopup="menu"
-                        aria-expanded={menu === `sheet:${sheet.id}`}
+                        aria-expanded={sheetAt?.sheet === sheet.id}
                         hidden={!canEdit}
-                        onClick={() => setMenu(menu === `sheet:${sheet.id}` ? null : `sheet:${sheet.id}`)}
+                        onClick={(e) => setSheetAt(sheetAt?.sheet === sheet.id ? null : sheetMenuAt(sheet.id, e.currentTarget))}
                       >
                         <DotsThreeVertical size={16} weight="bold" />
                       </button>
-                      {menu === `sheet:${sheet.id}` && sheetMenu(sheet, index)}
                     </div>
                   </li>
                 );
@@ -1394,22 +1427,25 @@ function NotebookSession({
           />
         )}
         <div className="notebook-scroll relative flex-1 min-w-[0] overflow-auto overscroll-contain [touch-action:pan-x_pan-y]" ref={scroller} onScroll={onScroll} {...insert.dropProps}>
-          <div className="notebook-sheets" ref={sheetsBox} style={{ width }}>
+          <div className="notebook-sheets" ref={sheetsBox} style={{ width }} onKeyDown={canEdit ? sheetKey : undefined}>
             {sheets.map((sheet, index) => {
               const size = sizes.get(sheet.id)!;
               const look = layouts.get(sheet.id)!;
               const dark = !sheet.background && look.paper.color === "dark";
               return (
-                <section
+                <div
                   key={sheet.id}
                   className={`notebook-sheet${dark ? " is-dark" : ""}`}
+                  role="region"
                   data-sheet={sheet.id}
-                  tabIndex={-1}
+                  tabIndex={sheet.id === current ? 0 : -1}
                   aria-label={t(`Blatt ${index + 1} von ${sheets.length}`, `Sheet ${index + 1} of ${sheets.length}`)}
+                  aria-describedby={sheetKeyHint ? `${sheet.id}-keys` : undefined}
                   style={{ width, aspectRatio: `${size.width} / ${size.height}` }}
                 >
+                  {sheetKeyHint && <span id={`${sheet.id}-keys`} className="sr-only">{sheetKeyHint}</span>}
                   {sheet.background ? (
-                    <PdfBackground src={fileUrl(sheet.background.file)} page={sheet.background.page} width={width} eager={index < 2} />
+                    <PdfBackground src={fileUrl(sheet.background.file)} page={sheet.background.page} width={width} eager={index < 2} text={!sheet.tapes?.some((tape) => !revealed.has(tape.id))} />
                   ) : (
                     <>
                       <PaperSvg layout={look.layout!} />
@@ -1446,7 +1482,9 @@ function NotebookSession({
                     aiInsert={canEdit && member ? aiDiagram(sheet.id) : undefined}
                     onOutline={canEdit && member ? (title, y) => outlineFromSelection(sheet.id, title, y) : undefined}
                     label={t(`Handschrift auf Blatt ${index + 1}`, `Handwriting on sheet ${index + 1}`)}
+                    words={false}
                   />
+                  <InkWords items={editor.doc.pages[sheet.id]} recognized={recognized[sheet.id]} tapes={sheet.tapes} revealed={revealed} />
                   <SheetSources items={editor.doc.pages[sheet.id]} size={size} fileUrl={fileUrl} />
                   {sheet.background && (
                     // The PDF's own links (#813): they take taps when no
@@ -1486,7 +1524,7 @@ function NotebookSession({
                       onEdit={(link) => setLinking({ sheet: sheet.id, link })}
                     />
                   )}
-                </section>
+                </div>
               );
             })}
             {canEdit && (
@@ -1649,6 +1687,7 @@ function NotebookSession({
           />
         );
       })()}
+      {sheetAt && sheetMenu(sheetAt, () => setSheetAt(null))}
       <TrashDialog open={trashOpen} pageId={pageId} onClose={() => setTrashOpen(false)} onRestore={restore} />
       {presentation && (!presentation.follow || followed) && (
         <NotebookPresentation
@@ -1658,6 +1697,7 @@ function NotebookSession({
           sizes={sizes}
           layouts={layouts}
           doc={editor.doc}
+          recognized={recognized}
           start={current}
           follow={presentation.follow ? followed : null}
           onPoint={live.onPoint}

@@ -9,6 +9,8 @@ import { CaretLeft, CaretRight, CornersOut, Notepad, X } from "@phosphor-icons/r
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { enterFullscreen, fullscreenElement, leaveFullscreen, watchFullscreen } from "@/modules/shared/fullscreen";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { prefersReducedMotion } from "@/modules/ui/motion";
 import type { Deck, Slide } from "./model";
 import { slideText } from "./model";
@@ -37,6 +39,7 @@ const Layer = memo(function Layer({ slide, deck, frame, scale, coming }: { slide
 
 export default function Present({ deck, start, frame, fonts, presenter, second, onClose }: Presenting & { deck: Deck; start: string; frame: Omit<Frame, "number">; fonts: Face[]; second: boolean; onClose: (slide: string) => void }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const stage = useRef<HTMLDivElement>(null),
     view = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => deck.slides.filter((s) => !s.hidden || s.id === start), [deck, start]),
@@ -121,7 +124,7 @@ export default function Present({ deck, start, frame, fonts, presenter, second, 
       else if (event.key === "Home") toFirst();
       else if (event.key === "End") toLast();
       else if (event.key === "Escape") close();
-      else if (event.key.toLowerCase() === "f" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      else if (event.key.toLowerCase() === "f" && !event.metaKey && !event.ctrlKey && !event.altKey && !singleKeyOff(event)) {
         if (fullscreenElement(document)) leaveFullscreen(document);
         else enterFullscreen(el);
       }
@@ -212,7 +215,7 @@ export default function Present({ deck, start, frame, fonts, presenter, second, 
         </div>
       )}
       <p className="sr-only" aria-live="polite">
-        {ended ? "" : `${t(`Folie ${at + 1} von ${shown.length}`, `Slide ${at + 1} of ${shown.length}`)}. ${slideText(slide)}`}
+        {ended ? t("Ende der Präsentation. Ein Klick schließt sie.", "End of the presentation. Click to close it.") : `${t(`Folie ${at + 1} von ${shown.length}`, `Slide ${at + 1} of ${shown.length}`)}. ${slideText(slide)}`}
       </p>
       <div className="os-present-bar absolute inset-x-0 bottom-4 mx-auto mb-(--safe-bottom) flex w-max items-center gap-1 rounded-(--radius-lg) bg-black/72 p-1 text-md text-white tabular-nums ring-1 ring-white/20 transition-opacity duration-(--motion-slow) ease-plain motion-reduce:transition-none in-data-quiet:not-focus-within:opacity-0">
         <button type="button" className={BUTTON} onClick={() => go(-1)} disabled={!at && !ended} aria-label={t("Vorige Folie", "Previous slide")} title={t("Vorige Folie", "Previous slide")}>
@@ -235,7 +238,7 @@ export default function Present({ deck, start, frame, fonts, presenter, second, 
           </button>
         )}
         {bigger && (
-          <button type="button" className={BUTTON} onClick={() => enterFullscreen(stage.current)} aria-label={t("Vollbild", "Full screen")} title={t("Vollbild (F)", "Full screen (F)")}>
+          <button type="button" className={BUTTON} onClick={() => enterFullscreen(stage.current)} aria-label={t("Vollbild", "Full screen")} title={t("Vollbild", "Full screen") + keyHints.suffix("F")}>
             <CornersOut size={20} aria-hidden />
           </button>
         )}

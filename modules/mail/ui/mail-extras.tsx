@@ -14,6 +14,7 @@ import { addressedTo, ownAddresses } from "@/modules/mail/mail-app/accounts";
 import { invitePeople } from "@/modules/mail/mail-app/invite-contacts";
 import { datedViews } from "@/modules/calendar/calendar-sync-view";
 import { scheduleFields } from "@/modules/database-model/database-timeline";
+import { formatDateTime, formatTimeOfDay } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -96,7 +97,30 @@ function UnsubscribeDialog({ unsubscribe, envelope, onClose }: { unsubscribe: Un
     onClose();
   };
   return (
-    <Modal open onClose={onClose} title={t("Abmelden", "Unsubscribe")}>
+    <Modal
+      open
+      onClose={onClose}
+      title={t("Abmelden", "Unsubscribe")}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
+          {unsubscribe.mailto && unsubscribe.https && (
+            <Button variant="ghost" onClick={openPage}>
+              {t("Stattdessen Seite öffnen", "Open the page instead")}
+            </Button>
+          )}
+          {unsubscribe.mailto ? (
+            <Button variant="primary" disabled={!account} onClick={sendMail}>
+              {t("Abmelde-Mail senden", "Send unsubscribe mail")}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={openPage}>
+              {t("Abmeldeseite öffnen", "Open unsubscribe page")}
+            </Button>
+          )}
+        </>
+      }
+    >
       <div className="mail-form">
         {unsubscribe.mailto ? (
           <p>
@@ -121,23 +145,6 @@ function UnsubscribeDialog({ unsubscribe, envelope, onClose }: { unsubscribe: Un
             )}
           </p>
         )}
-        <div className="mail-actions-row">
-          <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
-          {unsubscribe.mailto && unsubscribe.https && (
-            <Button variant="ghost" onClick={openPage}>
-              {t("Stattdessen Seite öffnen", "Open the page instead")}
-            </Button>
-          )}
-          {unsubscribe.mailto ? (
-            <Button variant="primary" disabled={!account} onClick={sendMail}>
-              {t("Abmelde-Mail senden", "Send unsubscribe mail")}
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={openPage}>
-              {t("Abmeldeseite öffnen", "Open unsubscribe page")}
-            </Button>
-          )}
-        </div>
         {!unsubscribe.mailto && ctx.phone && <p className="muted">{t("Danach kommst du hierher zurück.", "Come back here afterwards.")}</p>}
       </div>
     </Modal>
@@ -147,14 +154,14 @@ function UnsubscribeDialog({ unsubscribe, envelope, onClose }: { unsubscribe: Un
 // ---- Invitations ----
 
 function whenText(invite: Invite) {
-  const date = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(LOCALE_TAG, { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const date = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(LOCALE_TAG, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   if (invite.allDay) return invite.end !== invite.start ? `${date(invite.start)} – ${date(invite.end)}` : date(invite.start);
   const ms = (v: string) => Date.parse(v.replace(/Z$/, ":00Z"));
   const start = new Date(ms(invite.start)),
     end = new Date(ms(invite.end));
-  const day = start.toLocaleDateString(LOCALE_TAG, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
-  const time = (d: Date) => d.toLocaleTimeString(LOCALE_TAG, { hour: "2-digit", minute: "2-digit" });
-  return end.toDateString() === start.toDateString() ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)} – ${end.toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}`;
+  const day = start.toLocaleDateString(LOCALE_TAG, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const time = (d: Date) => formatTimeOfDay(d, LOCALE_TAG);
+  return end.toDateString() === start.toDateString() ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)} – ${formatDateTime(end, LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
 function InviteCard({ invite }: { invite: Invite }) {
@@ -300,7 +307,7 @@ function InviteDialog({ invite, onClose }: { invite: Invite; onClose: () => void
             {error}
           </p>
         )}
-        <div className="mail-actions-row">
+        <div className="modal-actions">
           <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
           <Button type="submit" variant="primary" loading={busy || (!!pageId && !database && !error)} disabled={!dated.length}>
             {t("Übernehmen", "Add")}

@@ -1,4 +1,5 @@
 "use client";
+import { NumberInput } from "./number-field";
 import { useLeaveGuard } from "@/modules/ui/ui/use-leave-guard";
 // Form and status primitives that panels in settings and elsewhere share:
 // fixed control widths, a switch, a number with its unit, a usage bar,
@@ -53,23 +54,7 @@ export function NumberField({
   const own = useId();
   return (
     <span className="number-field inline-flex items-center [background:var(--bg)] overflow-hidden">
-      <input
-        id={id || own}
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        required={required}
-        aria-label={label}
-        placeholder={placeholder}
-        value={value ?? ""}
-        onChange={(e) => {
-          const raw = e.target.value.trim();
-          if (raw === "") return onChange(null);
-          const n = Math.round(Number(raw));
-          if (Number.isFinite(n)) onChange(Math.min(max ?? n, Math.max(min, n)));
-        }}
-      />
+      <NumberInput id={id || own} min={min} max={max} required={required} aria-label={label} placeholder={placeholder} value={value} empty={!required} live onValue={onChange} />
       {unit && <span aria-hidden>{unit}</span>}
     </span>
   );
@@ -249,12 +234,13 @@ export type Column<T> = { key: string; header: string; render: (row: T) => React
 export function ResponsiveTable<T>({ label, columns, rows, rowKey, empty }: { label: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; empty?: ReactNode }) {
   const t = useT();
   if (!rows.length && empty) return <>{empty}</>;
+  const atEnd = (c: Column<T>) => c.align === "end" || !c.header;
   return (
     <table className="responsive-table" aria-label={label}>
       <thead>
         <tr>
           {columns.map((c) => (
-            <th key={c.key} scope="col" className={c.align === "end" ? "end" : undefined}>
+            <th key={c.key} scope="col" className={atEnd(c) ? "end" : undefined}>
               {c.header || <span className="sr-only">{t("Aktionen", "Actions")}</span>}
             </th>
           ))}
@@ -264,7 +250,7 @@ export function ResponsiveTable<T>({ label, columns, rows, rowKey, empty }: { la
         {rows.map((row) => (
           <tr key={rowKey(row)}>
             {columns.map((c) => (
-              <td key={c.key} data-label={c.primary ? undefined : c.header} className={[c.primary ? "primary" : "", c.align === "end" ? "end" : "", c.hideOnPhone ? "hide-phone" : ""].filter(Boolean).join(" ") || undefined}>
+              <td key={c.key} data-label={c.primary ? undefined : c.header} className={[c.primary ? "primary" : "", atEnd(c) ? "end" : "", c.hideOnPhone ? "hide-phone" : ""].filter(Boolean).join(" ") || undefined}>
                 {c.render(row)}
               </td>
             ))}

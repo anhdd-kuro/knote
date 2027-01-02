@@ -1,23 +1,25 @@
 "use client";
 // The workspace as a graph: pages are dots, links between them are lines.
 // A small force layout places linked pages close together; drag to pan,
-// scroll or pinch to zoom, click a page to open it.
+// scroll or pinch to zoom, click a page to open it. By keyboard the graph is
+// one Tab stop: arrow keys go from dot to dot, + and - zoom, 0 shows all.
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { z } from "zod";
-import { elementOf } from "@/modules/ui/dom-target";
-import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { documentError } from "./document-action";
+import { useSubscription, useLayoutSync } from "@/modules/ui/ui/effects";
 import { counted } from "@/modules/i18n/counted";
 import type { Positions } from "@/modules/documents/graph-layout";
 import { layOutInWorker } from "./graph-layout";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { Graph, MagnifyingGlass } from "@phosphor-icons/react";
+import { Graph, MagnifyingGlass, Minus, Plus } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { api } from "@/modules/ui/ui/ui";
 import { GraphOptions, type ChosenPlaces, type GraphPlaces, type GraphSettings } from "./graph-options";
+import { graphRows, MIN_ZOOM, nextDot, zoomGraph } from "@/modules/documents/graph-view";
 
 // Records carry the database they belong to (pageId); a month of a journal
 // the journal it opens (journalId) and how many days it stands for.
@@ -45,8 +47,6 @@ const keep = (key: string, value: string) => {
     localStorage.setItem(`flowplan:graph-${key}`, value);
   } catch {}
 };
-// Small enough for the largest graph to fit on a phone.
-const MIN_ZOOM = 0.05;
 // With more dots than this they get smaller, and zoomed out only the best
 // connected ones carry their title.
 const CROWDED = 300;
@@ -113,7 +113,12 @@ function WorkspaceGraph({
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
+  // Fingers on the graph, and what two of them started from.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ distance: number; middle: { x: number; y: number }; view: typeof view } | null>(null);
+  // The dot Tab leads to: the one last focused.
+  const [stop, setStop] = useState<string | null>(null);
   const loadGraph = useCallback((signal: AbortSignal) => {
     const query = new URLSearchParams({
       workspace: workspaceId,
@@ -172,7 +177,7 @@ function WorkspaceGraph({
     return limits;
   }, [positions]);
   // Fit the graph into view once it is laid out.
-  useLayoutSync(() => {
+  const fit = useCallback(() => {
     if (!svg.current || !nodes.length) return;
     const xs = [...positions.values()].map((p) => p.x);
     const ys = [...positions.values()].map((p) => p.y);
@@ -185,6 +190,7 @@ function WorkspaceGraph({
     const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
     setView({ x: width / 2 - cx * k, y: height / 2 - cy * k, k });
   }, [positions, nodes.length]);
+  useLayoutSync(() => { if (svg.current) fit(); }, [fit]);
   const neighbours = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const e of edges) {
@@ -212,13 +218,8 @@ function WorkspaceGraph({
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
-      setView((v) => {
-        const k = Math.min(4, Math.max(MIN_ZOOM, v.k * factor));
-        const f = k / v.k;
-        return { k, x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f };
-      });
+      const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      setView((v) => zoomGraph(v, factor, at));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -245,6 +246,36 @@ function WorkspaceGraph({
     () => (nodes.length > CROWDED ? new Set([...nodes].sort((a, b) => b.links - a.links).slice(0, CROWDED_TITLES).map((n) => n.id)) : null),
     [nodes],
   );
+  const rows = useMemo(() => graphRows(positions), [positions]);
+  const tabStop = stop && positions.has(stop) ? stop : currentId && positions.has(currentId) ? currentId : rows[0]?.[0];
+  // A focused dot outside the visible part comes into its middle.
+  const reveal = (id: string) => {
+    const p = positions.get(id),
+      el = svg.current;
+    if (!p || !el) return;
+    const { clientWidth: w, clientHeight: h } = el,
+      edge = 24;
+    setView((v) => {
+      const x = v.x + p.x * v.k,
+        y = v.y + p.y * v.k;
+      return x >= edge && y >= edge && x <= w - edge && y <= h - edge ? v : { ...v, x: w / 2 - p.x * v.k, y: h / 2 - p.y * v.k };
+    });
+  };
+  const revealDot = useLiveRef(reveal);
+  function onKeyDown(e: React.KeyboardEvent<SVGSVGElement>) {
+    const id = (e.target as Element).closest("[data-node]")?.getAttribute("data-node");
+    if (!id || e.ctrlKey || e.metaKey || e.altKey) return;
+    const p = positions.get(id);
+    if (e.key === "0") fit();
+    // Around the focused dot, so it stays where it is.
+    else if (p && ["+", "=", "-"].includes(e.key)) setView((v) => zoomGraph(v, e.key === "-" ? 1 / 1.2 : 1.2, { x: v.x + p.x * v.k, y: v.y + p.y * v.k }));
+    else {
+      const next = nextDot(e.key, id, rows, positions);
+      if (!next) return;
+      svg.current?.querySelector<SVGGElement>(`[data-node="${CSS.escape(next)}"]`)?.focus({ preventScroll: true });
+    }
+    e.preventDefault();
+  }
   const dots = useMemo(() => {
     const size = screen * Math.min(1, Math.sqrt(CROWDED / nodes.length));
     const radius = (n: Node) => (5 + Math.min(12, Math.sqrt(n.links) * 2.4)) * size;
@@ -262,7 +293,7 @@ function WorkspaceGraph({
           className={`graph-node kind-${node.kind}${node.id === currentId ? " current" : ""}${dim ? " dim" : ""}${match ? " match" : ""}`}
           transform={`translate(${p.x} ${p.y})`}
           role="link"
-          tabIndex={0}
+          tabIndex={-1}
           aria-label={
             node.pageTitle
               ? `${node.title} · ${node.pageTitle}`
@@ -272,7 +303,12 @@ function WorkspaceGraph({
           }
           onPointerEnter={() => setHover(node.id)}
           onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(node.id)}
+          onFocus={(e) => {
+            setHover(node.id);
+            setStop(node.id);
+            // Not under a press: the dot would move away from its click.
+            if (e.currentTarget.matches(":focus-visible")) revealDot.current?.(node.id);
+          }}
           onBlur={() => setHover(null)}
           onClick={() => open(node)}
           onKeyDown={(e) => e.key === "Enter" && open(node)}
@@ -286,7 +322,14 @@ function WorkspaceGraph({
         </g>
       );
     });
-  }, [nodes, positions, needle, currentId, screen, labelled, titled, t, onOpen, view.k, hitLimits]);
+  }, [nodes, positions, needle, currentId, screen, labelled, titled, t, onOpen, view.k, hitLimits, revealDot]);
+  // The one dot Tab leads to, marked on the element as well.
+  useLayoutSync(() => {
+    const dot = dots.length && tabStop && svg.current?.querySelector(`[data-node="${CSS.escape(tabStop)}"]`);
+    if (!dot) return;
+    dot.setAttribute("tabindex", "0");
+    return () => dot.setAttribute("tabindex", "-1");
+  }, [tabStop, dots]);
   // The dot in focus and what it is connected with stand out (.graph-canvas
   // [data-focus] in app/globals.css). Marked on the elements: hovering would
   // draw thousands of dots and lines again.
@@ -305,12 +348,33 @@ function WorkspaceGraph({
       canvas.removeAttribute("data-focus");
     };
   }, [focus, near, lines, dots]);
+  // The buttons zoom around the middle.
+  const zoom = (factor: number) => {
+    const { clientWidth: w, clientHeight: h } = svg.current!;
+    setView((v) => zoomGraph(v, factor, { x: w / 2, y: h / 2 }));
+  };
+  const local = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const startDrag = (at: { x: number; y: number }) => {
+    drag.current = { ...at, vx: view.x, vy: view.y };
+  };
+  const lift = (e: React.PointerEvent<SVGSVGElement>) => {
+    fingers.current.delete(e.pointerId);
+    drag.current = null;
+    if (!pinch.current || fingers.current.size > 1) return;
+    pinch.current = null;
+    // The finger that stays goes on moving the graph from where it is.
+    const [rest] = fingers.current.values();
+    if (rest) startDrag(rest);
+  };
   return (
     <div className="utility-content page-graph">
       <div className="utility-title">
         <Graph size={30} />
         <h1>{t("Graph", "Graph")}</h1>
-        <p>{t("Wie deine Seiten und Datensätze miteinander verlinkt sind. Größere Punkte haben mehr Verbindungen.", "How your pages and records link to each other. Bigger dots have more connections.")}</p>
+        <p>{t("Wie deine Seiten und Einträge miteinander verlinkt sind. Größere Punkte haben mehr Verbindungen.", "How your pages and records link to each other. Bigger dots have more connections.")}</p>
       </div>
       <div className="graph-toolbar flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-16)] mb-fixed-10">
         <label className="graph-search flex-row items-center gap-fixed-6 m-[0] p-[theme(--spacing-fixed-5)_theme(--spacing-fixed-10)]">
@@ -363,41 +427,74 @@ function WorkspaceGraph({
           text={t("Wähl unter „Zeigen“ andere Bereiche oder Datenbanken, oder blende Seiten ohne Verbindung ein.", 'Choose other spaces or databases under "Show", or show pages without connections.')}
         />
       ) : (
-        <svg
-          ref={svg}
-          className={`graph-canvas w-full h-[min(72vh,theme(--spacing-fixed-760))] [background:radial-gradient(circle_at_theme(--spacing-fixed-1)_theme(--spacing-fixed-1),_color-mix(in_srgb,_var(--text)_9%,_transparent)_theme(--spacing-fixed-1),_transparent_0)_0_0_/_theme(--spacing-fixed-22)_theme(--spacing-fixed-22),_var(--surface)] touch-none [user-select:none]${titled ? " crowded" : ""}`}
-          // A group, not an image: its pages are links.
-          role="group"
-          aria-label={nodes.length === 1 ? t("Graph mit 1 Seite", "Graph with 1 page") : t(`Graph mit ${nodes.length} Seiten`, `Graph with ${nodes.length} pages`)}
-          onPointerDown={(e) => {
-            if (elementOf(e.target)?.closest("[data-node]")) return;
-            drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
-            if (e.target instanceof Element) e.target.setPointerCapture?.(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current;
-            if (!d) return;
-            d.moved = true;
-            setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
-          }}
-          onPointerUp={() => {
-            drag.current = null;
-          }}
-          // The system took the finger (a back swipe, a call): no drag goes on.
-          onPointerCancel={() => {
-            drag.current = null;
-          }}
-        >
-          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-            {lines}
-            {dots}
-          </g>
-        </svg>
+        <div className="graph-frame">
+          <svg
+            ref={svg}
+            className={`graph-canvas${titled ? " crowded" : ""}`}
+            // A group, not an image: its pages are links.
+            role="group"
+            aria-label={nodes.length === 1 ? t("Graph mit 1 Seite", "Graph with 1 page") : t(`Graph mit ${nodes.length} Seiten`, `Graph with ${nodes.length} pages`)}
+            onKeyDown={onKeyDown}
+            onPointerDown={(e) => {
+              if (e.pointerType === "touch") {
+                // The first finger: none is left over from before.
+                if (e.isPrimary) {
+                  fingers.current.clear();
+                  pinch.current = null;
+                }
+                fingers.current.set(e.pointerId, local(e));
+                if (fingers.current.size === 2) {
+                  drag.current = null;
+                  pinch.current = { ...span([...fingers.current.values()]), view };
+                  for (const id of fingers.current.keys()) e.currentTarget.setPointerCapture(id);
+                  return;
+                }
+                if (pinch.current) return;
+              }
+              if ((e.target as Element).closest("[data-node]")) return;
+              startDrag(local(e));
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const at = local(e);
+              if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, at);
+              const p = pinch.current;
+              if (p) {
+                const now = span([...fingers.current.values()]);
+                setView(zoomGraph(p.view, now.distance / p.distance, p.middle, now.middle));
+                return;
+              }
+              const d = drag.current;
+              if (d) setView((v) => ({ ...v, x: d.vx + at.x - d.x, y: d.vy + at.y - d.y }));
+            }}
+            onPointerUp={lift}
+            // The system took the finger (a back swipe, a call): no drag goes on.
+            onPointerCancel={lift}
+          >
+            <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+              {lines}
+              {dots}
+            </g>
+          </svg>
+          <div className="graph-zoom" role="group" aria-label={t("Zoom", "Zoom")}>
+            <button type="button" className="icon-button" aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern", "Zoom out")} onClick={() => zoom(1 / 1.2)}>
+              <Minus size={16} />
+            </button>
+            <button type="button" className="icon-button" aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern", "Zoom in")} onClick={() => zoom(1.2)}>
+              <Plus size={16} />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
+// How far two fingers are apart, and the point between them.
+const span = ([a, b]: { x: number; y: number }[]) => ({
+  distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+  middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+});
 const number = (n: number) => n.toLocaleString(LOCALE_TAG);
 function LegendLine({ kind, label }: { kind: Edge["kind"]; label: string }) {
   return (

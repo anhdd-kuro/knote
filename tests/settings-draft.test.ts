@@ -11,6 +11,7 @@ import type { Field } from "../modules/shared/types";
 const win = new Window({ url: "https://flowplan.test/" });
 Object.assign(globalThis, {
   window: win,
+  EventTarget: win.EventTarget,
   document: win.document,
   location: win.location,
   HTMLElement: win.HTMLElement,

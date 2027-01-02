@@ -7,8 +7,10 @@ import { useCallback, useRef, type ReactNode } from "react";
 import { scrollToMessage } from "@/modules/chat/chat-client";
 import { useMessageKeys } from "./message-keys";
 
-export function ThreadMessages({ label, last, writing, goal, children }: {
+export function ThreadMessages({ label, live, last, writing, goal, children }: {
   label: string;
+  // Off while the thread fills up: only replies that come are read out.
+  live: "polite" | "off";
   // The newest reply once the thread is loaded; `writing`: one's own, just sent.
   last: string | null;
   writing: boolean;
@@ -16,17 +18,21 @@ export function ThreadMessages({ label, last, writing, goal, children }: {
   children: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const { ref: keys, onKeyDown } = useMessageKeys();
-  const box = useCallback(
-    (node: HTMLDivElement | null) => {
-      list.current = node;
-      return keys(node);
-    },
-    [keys],
-  );
   const atEnd = useRef(true);
   const lastTop = useRef(0);
   const placed = useRef(false);
+  const { ref: keys, onKeyDown } = useMessageKeys();
+  const hold = useCallback(
+    (box: HTMLDivElement) => {
+      list.current = box;
+      const stop = keys(box);
+      return () => {
+        list.current = null;
+        stop?.();
+      };
+    },
+    [keys],
+  );
   useLayoutSync(() => {
     const box = list.current;
     if (!box || !last) return;
@@ -56,10 +62,12 @@ export function ThreadMessages({ label, last, writing, goal, children }: {
   return (
     <div
       className="chat-messages chat-thread-messages min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3"
-      ref={box}
-      onKeyDown={onKeyDown}
+      ref={hold}
       role="log"
+      aria-live={live}
+      aria-relevant="additions"
       aria-label={label}
+      onKeyDown={onKeyDown}
       onScroll={(e) => {
         const box = e.currentTarget;
         const near = box.scrollHeight - box.scrollTop - box.clientHeight < 48;

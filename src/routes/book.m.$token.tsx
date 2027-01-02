@@ -9,8 +9,9 @@ import { loadBookingManage } from "../server/booking"
 const readManage = createServerOnlyFn(loadBookingManage)
 export const Route = createFileRoute("/book/m/$token")({
   loader: () => readManage(),
-  head: () => ({
+  head: ({ loaderData }) => ({
     meta: [
+      { title: loaderData?.title },
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex, nofollow" },
     ],

@@ -355,7 +355,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
                   )}
                   {improving.phase === "error" && (
                     <button type="button" className="button compact capture-narrow:min-h-10 capture-narrow:flex-[1_1_auto]" disabled={busy || !improve.usable} onClick={() => improve.run(improving.source).catch(onError)}>
-                      <ArrowClockwise size={14} aria-hidden /> {t("Erneut", "Retry")}
+                      <ArrowClockwise size={14} aria-hidden /> {t("Erneut versuchen", "Try again")}
                     </button>
                   )}
                   <button

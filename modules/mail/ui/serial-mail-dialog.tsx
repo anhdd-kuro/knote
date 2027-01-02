@@ -18,6 +18,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { announce } from "@/modules/ui/announce";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { Select } from "@/modules/ui/ui/select";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import { PasswordInput } from "@/modules/ui/ui/password-input";
@@ -452,7 +453,7 @@ export default function SerialMailDialog({
           </label>
           <label>
             {t("Pause zwischen Mails (Sekunden)", "Pause between mails (seconds)")}
-            <input type="number" min={PAUSE_MIN} max={PAUSE_MAX} value={pause} onChange={(e) => setPause(Number(e.target.value))} onBlur={() => setPause(clampPause(pause))} />
+            <NumberInput min={PAUSE_MIN} max={PAUSE_MAX} value={pause} onValue={setPause} />
           </label>
         </div>
         {preview && shown && (
@@ -490,7 +491,7 @@ export default function SerialMailDialog({
         )}
         <p className="muted serial-mail-note">
           {t(
-            "Jede Person bekommt ihre eigene Mail, niemand sieht die anderen. Gesendet wird von diesem Browser über dein Mailkonto – lass den Tab offen, bis alles draußen ist. Betreff und Zeitpunkt stehen danach beim Datensatz.",
+            "Jede Person bekommt ihre eigene Mail, niemand sieht die anderen. Gesendet wird von diesem Browser über dein Mailkonto – lass den Tab offen, bis alles draußen ist. Betreff und Zeitpunkt stehen danach beim Eintrag.",
             "Everyone gets their own mail, nobody sees the others. This browser sends through your mail account – keep the tab open until everything is out. Subject and time are noted on the record afterwards.",
           )}
         </p>

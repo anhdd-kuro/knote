@@ -8,15 +8,18 @@ import { useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { VirtualRows, holdRow, useLongList, type RowMemory } from "@/modules/ui/ui/virtual-rows";
 import { Flag, Play, CheckCircle, PencilSimple, Trash, Plus, ChartLine, DotsSixVertical } from "@phosphor-icons/react";
-import { useT } from "@/modules/i18n/ui/i18n";
+import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { localeTag, type Locale } from "@/modules/i18n/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { useChanged } from "@/modules/ui/ui/use-changed";
+import { useWidth } from "@/modules/ui/ui/use-width";
 import { cellText } from "@/modules/shared/cell-text";
 import { doneRule, isDone, type Sprint } from "@/modules/database-model/database-settings-schema";
 import { ticketId } from "@/modules/database-model/ticket-ids";
+import { focusSoon } from "@/modules/ui/ui/focus-after";
 import { usePointerDrag, type DragPoint } from "@/modules/ui/ui/pointer-drag";
 import { keyboardStep } from "@/modules/ui/pointer-drag";
 import { fieldWritable, recordWritable } from "@/modules/database-model/record-rights";
@@ -40,6 +43,7 @@ type Charts = {
   velocity: { name: string; completed: number; committed: number }[];
 };
 const ROW_GAP = 4;
+const shortDay = (day: string, locale: Locale) => new Date(`${day}T12:00:00`).toLocaleDateString(localeTag(locale), { day: "2-digit", month: "short", year: "numeric" });
 // Sprint planning: the running sprint, planned sprints and the backlog.
 // Records move between them by dragging (pointer events, modules/ui/ui/
 // pointer-drag.ts: the mouse on the record, by touch a long press on its
@@ -53,6 +57,7 @@ export function DatabaseSprints<Result>({
   members,
   editable,
   readOnlyFields,
+  titleText,
   act,
   onOpen,
   viewId = "",
@@ -67,6 +72,7 @@ export function DatabaseSprints<Result>({
   members: Pick<User, "id" | "name">[];
   editable: boolean;
   readOnlyFields?: string[];
+  titleText: (row: Row) => string;
   act: (b: SprintCommand) => Promise<Result>;
   onOpen: (rowId: string) => void;
   viewId?: string;
@@ -76,6 +82,7 @@ export function DatabaseSprints<Result>({
   const t = useT();
   const settings = database.settings || {};
   const fields = database.fields;
+  const nameOf = (row: Row) => titleText(row) || t("Ohne Titel", "Untitled");
   const field = fields.find((f) => f.type === "sprint");
   const sprints = settings.sprints || [];
   const rule = doneRule(fields, settings);
@@ -95,6 +102,10 @@ export function DatabaseSprints<Result>({
     if (holding.current) holdRow(null);
     holding.current = false;
   };
+  const root = useRef<HTMLDivElement>(null);
+  const locale = useLocale();
+  const date = (day: string) => shortDay(day, locale);
+  const running = sprints.find((s) => s.state === "active");
   useSubscription(() => release, []);
   const { busy, run: perform } = useDatabaseAction();
   const run = (body: SprintCommand) => perform(async () => editable && await act(body));
@@ -108,7 +119,7 @@ export function DatabaseSprints<Result>({
     return (
       <div className="sprint-setup">
         <Flag size={28} aria-hidden />
-        <h3>{t("Sprints für diese Datenbank", "Sprints for this database")}</h3>
+        <h2>{t("Sprints für diese Datenbank", "Sprints for this database")}</h2>
         <p className="muted">
           {t(
             "Plane Arbeit in Zeitabschnitten: Einträge aus dem Backlog in einen Sprint ziehen, den Sprint starten und am Ende abschließen – Offenes wandert in den nächsten. Burndown und Velocity zeigen den Verlauf.",
@@ -141,7 +152,14 @@ export function DatabaseSprints<Result>({
   };
   const move = async (row: Row, target: string) => {
     if (!movable(row) || target === sprintOf(row)) return;
-    return await run({ action: "row.update", rowId: row.id, version: row.version, cells: { [field.id]: target } });
+    // The record goes to another section's list, and what moved it with it:
+    // the focus follows to the same control there.
+    const from = document.activeElement;
+    const place = (control: string) => `[data-sprint-row="${CSS.escape(row.id)}"] ${control}`;
+    const control = [".sprint-row-handle", ".sprint-row-move select"].find((c) => from?.matches(place(c)));
+    const saved = await run({ action: "row.update", rowId: row.id, version: row.version, cells: { [field.id]: target } });
+    if (control) focusSoon(() => root.current?.querySelector(place(control)), from);
+    return saved;
   };
   // The sections in order: the open sprints, then the backlog.
   const zones = [...open.map((s) => ({ key: s.id, name: s.name })), { key: "backlog", name: t("Backlog", "Backlog") }];
@@ -177,7 +195,7 @@ export function DatabaseSprints<Result>({
     });
   }
   function liftKey(e: React.KeyboardEvent<HTMLElement>, row: Row) {
-    const name = cellText(row.cells[fields[0].id]) || t("Ohne Titel", "Untitled");
+    const name = nameOf(row);
     if (lifted?.id !== row.id) {
       if (e.key !== " " || !movable(row) || busy) return;
       e.preventDefault();
@@ -211,6 +229,7 @@ export function DatabaseSprints<Result>({
   const item = (r: Row, place?: { "aria-posinset": number; "aria-setsize": number }) => (
     <li
       key={r.id}
+      data-sprint-row={r.id}
       data-virtual-row={place ? r.id : undefined}
       {...place}
       data-done={isDone(rule, r.cells)}
@@ -296,7 +315,7 @@ export function DatabaseSprints<Result>({
   const sum = (items: Row[]) => items.reduce((s, r) => s + pts(r), 0);
   const unit = pointsField ? pointsField.name : t("Einträge", "records");
   return (
-    <div className="sprints">
+    <div className="sprints" ref={root}>
       <div className="sprints-bar flex flex-wrap [align-items:end] justify-between gap-fixed-10">
         {editable && (
           <label>
@@ -325,19 +344,24 @@ export function DatabaseSprints<Result>({
           <section key={s.id} className={`sprint-section sprint-${s.state}${over === s.id ? " drop" : ""}`} aria-label={s.name} {...dropZone(s.id)}>
             <header>
               <div>
-                <h3>
+                <h2>
                   {s.name}
                   {s.state === "active" && <span className="sprint-chip sprint-active">{t("läuft", "active||sprint")}</span>}
-                </h3>
+                </h2>
                 <p className="muted">
                   {s.start} – {s.end} · {sum(finished)}/{sum(items)} {unit} {t("erledigt", "done")}
                 </p>
                 {s.goal && <p className="sprint-goal">{s.goal}</p>}
+                {editable && s.state === "planned" && running && (
+                  <p className="muted" id={`sprint-waits-${s.id}`}>
+                    {t(`Lässt sich starten, sobald „${running.name}“ abgeschlossen ist.`, `Can be started once “${running.name}” is completed.`)}
+                  </p>
+                )}
               </div>
               {editable && (
                 <div className="sprint-actions">
                   {s.state === "planned" && (
-                    <button className="button compact" disabled={busy || sprints.some((x) => x.state === "active")} onClick={() => run({ action: "sprint.start", sprintId: s.id })}>
+                    <button className="button compact" disabled={busy || !!running} aria-describedby={running ? `sprint-waits-${s.id}` : undefined} onClick={() => run({ action: "sprint.start", sprintId: s.id })}>
                       <Play /> {t("Starten", "Start||action")}
                     </button>
                   )}
@@ -357,7 +381,7 @@ export function DatabaseSprints<Result>({
                 </div>
               )}
             </header>
-            {s.state === "active" && <SprintCharts pageId={pageId} sprintId={s.id} version={database.version + rows.length} />}
+            {s.state === "active" && <SprintCharts pageId={pageId} sprintId={s.id} version={database.version + rows.length} date={date} />}
             {list(items, s.id)}
           </section>
         );
@@ -365,7 +389,7 @@ export function DatabaseSprints<Result>({
       <section className={`sprint-section sprint-backlog${over === "backlog" ? " drop" : ""}`} aria-label={t("Backlog", "Backlog")} {...dropZone("backlog")}>
         <header>
           <div>
-            <h3>{t("Backlog", "Backlog")}</h3>
+            <h2>{t("Backlog", "Backlog")}</h2>
             <p className="muted">
               {backlog.length === 1 ? t("1 Eintrag", "1 record") : `${backlog.length} ${t("Einträge", "records")}`}
               {pointsField ? ` · ${sum(backlog)} ${pointsField.name}` : ""}
@@ -473,14 +497,28 @@ function CompleteSprint({ sprint, open, targets, busy, onComplete }: { sprint: S
 }
 
 // Burndown of the running sprint: remaining work per day against the ideal.
-function SprintCharts({ pageId, sprintId, version }: { pageId: string; sprintId: string; version: number }) {
+function SprintCharts({ pageId, sprintId, version, date }: { pageId: string; sprintId: string; version: number; date: (day: string) => string }) {
   const t = useT();
   const [show, setShow] = useState(true);
   const { data: charts } = usePanelQuery(["sprint-charts", pageId, sprintId, version], (signal) =>
     api<Charts>(`/api/sprint-charts?page=${pageId}&sprint=${sprintId}`, undefined, {}, signal),
   );
   if (!charts || !charts.days.length) return null;
-  const w = 560,
+  return (
+    <div className="sprint-chart">
+      <button type="button" className="text-button" aria-expanded={show} onClick={() => setShow(!show)}>
+        <ChartLine /> {t("Burndown", "Burndown")}
+      </button>
+      {show && <Burndown charts={charts} date={date} />}
+    </div>
+  );
+}
+
+// Drawn at the width it has, not scaled to it: the labels keep their size.
+function Burndown({ charts, date }: { charts: Charts; date: (day: string) => string }) {
+  const t = useT();
+  const [box, width] = useWidth<HTMLDivElement>();
+  const w = Math.min(640, width || 560),
     h = 170,
     pad = 28,
     left = Math.max(pad, chartTextWidth(String(charts.total)) + 8);
@@ -491,28 +529,24 @@ function SprintCharts({ pageId, sprintId, version }: { pageId: string; sprintId:
     .map((v, i) => (v === null ? null : `${x(i)},${y(v)}`))
     .filter(Boolean)
     .join(" ");
+  const now = charts.remaining.filter((v) => v !== null).at(-1) ?? charts.total;
   return (
-    <div className="sprint-chart">
-      <button type="button" className="text-button" aria-expanded={show} onClick={() => setShow(!show)}>
-        <ChartLine /> {t("Burndown", "Burndown")}
-      </button>
-      {show && (
-        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t(`Burndown: noch ${charts.remaining.filter((v) => v !== null).at(-1) ?? charts.total} von ${charts.total}`, `Burndown: ${charts.remaining.filter((v) => v !== null).at(-1) ?? charts.total} of ${charts.total} left`)}>
-          <line className="chart-axis" x1={left} y1={h - pad + 4} x2={w - pad} y2={h - pad + 4} />
-          <polyline className="chart-ideal fill-none" points={charts.ideal.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
-          <polyline className="chart-actual fill-none" points={actual} />
-          {charts.remaining.map((v, i) => v !== null && <circle key={i} className="chart-dot fill-background" cx={x(i)} cy={y(v)} r={3} />)}
-          <text className="chart-label fill-muted-foreground" x={left} y={h - 6}>
-            {charts.days[0].slice(5)}
-          </text>
-          <text className="chart-label fill-muted-foreground" x={w - pad} y={h - 6} textAnchor="end">
-            {charts.days.at(-1)!.slice(5)}
-          </text>
-          <text className="chart-label fill-muted-foreground" x={left - 6} y={y(max) + 4} textAnchor="end">
-            {charts.total}
-          </text>
-        </svg>
-      )}
+    <div ref={box}>
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t(`Burndown: noch ${now} von ${charts.total}`, `Burndown: ${now} of ${charts.total} left`)}>
+        <line className="chart-axis" x1={left} y1={h - pad + 4} x2={w - pad} y2={h - pad + 4} />
+        <polyline className="chart-ideal fill-none" points={charts.ideal.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
+        <polyline className="chart-actual fill-none" points={actual} />
+        {charts.remaining.map((v, i) => v !== null && <circle key={i} className="chart-dot fill-background" cx={x(i)} cy={y(v)} r={3} />)}
+        <text className="chart-label fill-muted-foreground" x={left} y={h - 6}>
+          {date(charts.days[0])}
+        </text>
+        <text className="chart-label fill-muted-foreground" x={w - pad} y={h - 6} textAnchor="end">
+          {date(charts.days.at(-1)!)}
+        </text>
+        <text className="chart-label fill-muted-foreground" x={left - 6} y={y(max) + 4} textAnchor="end">
+          {charts.total}
+        </text>
+      </svg>
     </div>
   );
 }
@@ -527,7 +561,7 @@ function Velocity({ sprints, unit }: { sprints: Sprint[]; unit: string }) {
     <section className="sprint-section sprint-velocity" aria-label={t("Velocity", "Velocity")}>
       <header>
         <div>
-          <h3>{t("Velocity", "Velocity")}</h3>
+          <h2>{t("Velocity", "Velocity")}</h2>
           <p className="muted">
             {t("Durchschnitt", "Average")} {Math.round(average * 10) / 10} {unit} {t("pro Sprint", "per sprint")}
           </p>
@@ -535,10 +569,14 @@ function Velocity({ sprints, unit }: { sprints: Sprint[]; unit: string }) {
       </header>
       <div className="velocity-bars flex [align-items:end] gap-fixed-14 h-fixed-140 p-[0_theme(--spacing-fixed-4)_theme(--spacing-fixed-22)]">
         {closed.map((s) => (
-          <div key={s.id} className="velocity-bar relative flex flex-[0_1_theme(--spacing-fixed-48)] [align-items:end] justify-center h-full" title={`${s.name}: ${s.completed ?? 0}/${s.committed ?? 0}`}>
+          <div key={s.id} className="velocity-bar relative flex flex-[0_1_theme(--spacing-fixed-48)] [align-items:end] justify-center h-full" role="img" aria-label={t(`${s.name}: ${s.completed ?? 0} von ${s.committed ?? 0} erledigt`, `${s.name}: ${s.completed ?? 0} of ${s.committed ?? 0} completed`)} title={`${s.name}: ${s.completed ?? 0}/${s.committed ?? 0}`}>
             <span className="velocity-committed [background:var(--hover)]" style={{ height: `${((s.committed ?? 0) / max) * 100}%` }} />
             <span className="velocity-completed [background:var(--blue)]" style={{ height: `${((s.completed ?? 0) / max) * 100}%` }} />
-            <small>{s.name}</small>
+            <small>
+              {s.name}
+              <br />
+              {s.completed ?? 0}/{s.committed ?? 0}
+            </small>
           </div>
         ))}
       </div>

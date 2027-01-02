@@ -23,6 +23,7 @@
       "from": "modules/search/search-index.ts",
       "to": "modules/document-model/html-text.ts",
       "names": [
+        "excerptText",
         "htmlText"
       ],
       "importers": [
@@ -2037,6 +2038,7 @@
       "to": "modules/mobile/widget-push-flush.ts",
       "names": [
         "WIDGET_PUSH_DEBOUNCE_MS",
+        "WIDGET_PUSH_RETRY_MAX_MS",
         "WIDGET_PUSH_INTERVAL_MS",
         "expandWidgetMarks",
         "flushWidgetPushes",
@@ -2342,6 +2344,7 @@
       "to": "modules/ui/ui/pdf-loader.tsx",
       "names": [
         "openPdf",
+        "pageText",
         "loadPdf",
         "pdfPagesText",
         "pdfPageCount",
@@ -6693,6 +6696,7 @@
       "from": "modules/workspaces/subspaces.ts",
       "to": "modules/documents/space-card-values.ts",
       "names": [
+        "topPageValues",
         "spaceCardValues",
         "linkTexts",
         "CardValues"

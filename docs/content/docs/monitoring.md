@@ -42,7 +42,7 @@ Erfasst werden Antworten ab 500, Fehler von Hintergrunddiensten und -aufträgen 
 
 ### Fehler melden {since=0.12.1}
 
-Jede Fehlerart hat eine **Signatur** (`fp-err-v1-…`), die in jedem Build gleich bleibt. **GitHub-Issue öffnen** zeigt genau Titel und Text des neuen Issues – die Meldung als Muster ohne Werte, Pfade und Hosts, Route, Status, Anzahl, Tage, Version und den Stack ohne kompilierte Namen; nie Fehler-IDs, Instanz- oder Hostnamen und Rollen – und öffnet es auf GitHub. Abgeschickt wird es erst dort, von dir. **Schon gemeldet?** sucht die Signatur auf GitHub. **Als gemeldet markieren** (auf Wunsch mit der Adresse des Issues) und **Stummschalten** (1 Woche bis 1 Jahr) nehmen die Fehlerart aus der Übersicht.
+Jede Fehlerart hat eine **Signatur** (`fp-err-v1-…`), die in jedem Build gleich bleibt. **GitHub-Issue öffnen …** zeigt genau Titel und Text des neuen Issues – die Meldung als Muster ohne Werte, Pfade und Hosts, Route, Status, Anzahl, Tage, Version und den Stack ohne kompilierte Namen; nie Fehler-IDs, Instanz- oder Hostnamen und Rollen – und öffnet es auf GitHub. Abgeschickt wird es erst dort, von dir. **Schon gemeldet?** sucht die Signatur auf GitHub. **Als gemeldet markieren …** (auf Wunsch mit der Adresse des Issues) und **Stummschalten** (1 Woche bis 1 Jahr) nehmen die Fehlerart aus der Übersicht.
 
 **Wöchentliche Fehlerübersicht** (unter der Liste, an): montags ab 7 Uhr eine Benachrichtigung an die Administration mit den Fehlerarten der letzten 7 Tage, die neu sind oder nach vier ruhigen Wochen wiederkamen – ab 3 Vorkommen, an 2 Tagen oder von Hintergrunddiensten, höchstens 10. Sie nennt nur Anzahl, Route und Fehlername und steht im Posteingang; Push und E-Mail schaltest du unter **Einstellungen → Benachrichtigungen** dazu.
 
@@ -97,7 +97,7 @@ Unter **Einstellungen → Instanz → Überwachung → Betrieb → Warnungen per
 
 | Ereignis | Wann |
 | --- | --- |
-| Backup fehlgeschlagen | Die letzte geplante Sicherung endete mit einem Fehler. |
+| Sicherung fehlgeschlagen | Die letzte geplante Sicherung endete mit einem Fehler. |
 | Speicher > 90 % | Ein Arbeitsbereich mit Kontingent ist zu mehr als 90 % belegt. |
 | Worker-Fehler | Ein eingerichteter Hintergrunddienst meldete in den letzten 24 Stunden einen Fehler. |
 | Viele fehlgeschlagene Anmeldungen | 50 oder mehr fehlgeschlagene Anmeldungen in einer Stunde. |
@@ -152,7 +152,7 @@ scrape_configs:
       - targets: ["flowplan:3000"]
 ```
 
-Ohne gesetztes Token ist der Endpunkt abgeschaltet. Dasselbe Token schaltet die Details von `/api/health` frei (siehe oben).
+Ohne gesetztes Token ist der Endpunkt abgeschaltet. Dasselbe Token schaltet die Details von `/api/health` frei (siehe oben) und öffnet [`/api/server-errors`](/operations#serverfehler-abfragen) mit den gesammelten Serverfehlern. {since=0.18.0}
 
 > [!NOTE]
 > **Für Lasttests:** `FLOWPLAN_METRICS_LOOP=1` misst zusätzlich die Verzögerung und Auslastung der Node-Event-Loop und die Zeit in SQLite und hängt sie an `/api/metrics` an. Die Werte gelten jeweils seit der letzten Abfrage – gedacht für einen einzelnen Abrufer wie das Lasttest-Skript, nicht für einen gemeinsam genutzten Prometheus. Standardmäßig aus.

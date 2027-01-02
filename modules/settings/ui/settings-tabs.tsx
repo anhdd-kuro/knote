@@ -6,6 +6,7 @@
 // inside a tab opens that tab (the settings shell then scrolls to the card).
 // Only the chosen tab's content is drawn. On narrow screens the row scrolls
 // sideways by itself, never the page.
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { parseSettingsHash, settingsHash } from "@/modules/settings-kit/settings-sections";
@@ -68,6 +69,7 @@ export function SettingsTabs({
   const ids = def.tabs.map((x) => x.id);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const list = useRef<HTMLDivElement>(null);
+  useLayoutSync(() => fadeAtEnd(list.current), []);
   const prefix = `settings-tab-${def.section}`;
   // The chosen tab inside the row (narrow screens), without moving the page.
   useLayoutSync(() => {

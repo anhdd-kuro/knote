@@ -7,6 +7,7 @@ export {
   expandWidgetMarks,
   flushWidgetPushes,
   WIDGET_PUSH_DEBOUNCE_MS,
+  WIDGET_PUSH_RETRY_MAX_MS,
   WIDGET_PUSH_INTERVAL_ANDROID_MS,
   WIDGET_PUSH_INTERVAL_MS,
   widgetMessage,

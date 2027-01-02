@@ -3,8 +3,10 @@
 // rules that turn text like "ABC-123" into a link while someone types or
 // pastes it in a page, a record's document or a comment. Owners change
 // them, members see them; a tester shows what a sample text becomes.
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId, useRef } from "react";
+import { flushSync } from "react-dom";
 import { LinkSimple, Plus, Trash } from "@phosphor-icons/react";
+import { focusAdded } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveBar, Switch } from "@/modules/ui/ui/form-primitives";
@@ -52,9 +54,17 @@ export default function LinkRulesSection() {
   const [base, setBase] = useState<AutoLinkRule[]>(saved);
   const [busy, setBusy] = useState(false);
   const [sample, setSample] = useState("");
+  // After a refused save every incomplete rule says what is missing, a new
+  // one as well; before that it is only unfinished.
+  const [tried, setTried] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const id = useId();
   const dirty = !same(draft, base);
   const problems = useMemo(() => draft.map((r) => ruleProblems(r)), [draft]);
   const valid = problems.every((p) => !p.length);
+  const told = (index: number) => owner && problems[index].length > 0 && (tried || !!draft[index].pattern || draft[index].template !== "https://");
+  const wrong = (index: number, part: "name" | "pattern" | "template") =>
+    told(index) && problems[index].some((p) => p.startsWith(`${part}-`)) ? { "aria-invalid": true, "aria-describedby": `${id}-${draft[index].id}` } : {};
   const update = (index: number, change: Partial<AutoLinkRule>) => setDraft((list) => list.map((r, i) => (i === index ? { ...r, ...change } : r)));
   const save = settingsHandler(async () => {
     setBusy(true);
@@ -62,6 +72,7 @@ export default function LinkRulesSection() {
       const result = savedRules.parse(await mutate({ action: "workspace.linkRules", workspaceId: boot.workspace.id, rules: draft }));
       setDraft(result.rules);
       setBase(result.rules);
+      setTried(false);
     };
     await work().finally(() => {
       setBusy(false);
@@ -83,11 +94,13 @@ export default function LinkRulesSection() {
   })();
   return (
     <form
+      ref={form}
       onSubmit={(e) => {
         e.preventDefault();
         if (!owner || !dirty) return;
-        if (valid) save();
-        else onError(t("Bitte zuerst die markierten Regeln korrigieren.", "Please fix the marked rules first."));
+        if (valid) return save();
+        flushSync(() => setTried(true));
+        form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       }}
     >
       <SettingGroup
@@ -107,7 +120,11 @@ export default function LinkRulesSection() {
               {boot.instance?.marketplace && base.length > 0 && !dirty && (
                 <PublishButton config={boot.instance.marketplace} source={{ kind: "link-rules", workspaceId: boot.workspace.id }} />
               )}
-              <button type="button" className="button compact" disabled={draft.length >= AUTO_LINK_LIMITS.rules} onClick={() => setDraft((list) => [...list, newRule()])}>
+              <button type="button" className="button compact" disabled={draft.length >= AUTO_LINK_LIMITS.rules} onClick={(e) => {
+                const form = e.currentTarget.form;
+                focusAdded(() => form?.querySelectorAll(".link-rule"));
+                setDraft((list) => [...list, newRule()]);
+              }}>
                 <Plus aria-hidden /> {t("Regel hinzufügen", "Add rule")}
               </button>
             </>
@@ -129,6 +146,7 @@ export default function LinkRulesSection() {
                 aria-label={t("Name (optional)", "Name (optional)")}
                 placeholder={t("Name (optional)", "Name (optional)")}
                 maxLength={AUTO_LINK_LIMITS.name}
+                {...wrong(index, "name")}
                 value={rule.name}
                 onChange={(e) => update(index, { name: e.target.value })}
               />
@@ -141,7 +159,7 @@ export default function LinkRulesSection() {
             </div>
             <label className="link-rule-field display-grid gap-fixed-4 m-[0] min-w-[0]">
               <span>{t("Muster (regulärer Ausdruck)", "Pattern (regular expression)")}</span>
-              <input className="mono" spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={AUTO_LINK_LIMITS.pattern} placeholder="\bABC-\d+\b" value={rule.pattern} onChange={(e) => update(index, { pattern: e.target.value })} />
+              <input className="mono" spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={AUTO_LINK_LIMITS.pattern} {...wrong(index, "pattern")} placeholder="\bABC-\d+\b" value={rule.pattern} onChange={(e) => update(index, { pattern: e.target.value })} />
             </label>
             <label className="link-rule-field display-grid gap-fixed-4 m-[0] min-w-[0]">
               <span>{t("Link-Vorlage", "Link template")}</span>
@@ -152,13 +170,14 @@ export default function LinkRulesSection() {
                 autoCorrect="off"
                 inputMode="url"
                 maxLength={AUTO_LINK_LIMITS.template}
+                {...wrong(index, "template")}
                 placeholder="https://jira.example.com/browse/{match}"
                 value={rule.template}
                 onChange={(e) => update(index, { template: e.target.value })}
               />
             </label>
-            {owner && problems[index].length > 0 && (rule.pattern || rule.template !== "https://") && (
-              <ul className="link-rule-problems m-[0] pl-fixed-18 text-danger [font-size:var(--text-md)]" role="status">
+            {told(index) && (
+              <ul id={`${id}-${rule.id}`} className="link-rule-problems m-[0] pl-fixed-18 text-danger [font-size:var(--text-md)]" role="status">
                 {problems[index].map((p) => (
                   <li key={p}>{problemText(p, t)}</li>
                 ))}
@@ -216,7 +235,10 @@ export default function LinkRulesSection() {
         <SaveBar
           dirty={dirty}
           busy={busy}
-          onDiscard={() => setDraft(base)}
+          onDiscard={() => {
+            setDraft(base);
+            setTried(false);
+          }}
           saveLabel={t("Speichern", "Save")}
           discardLabel={t("Verwerfen", "Discard")}
           message={t("Ungespeicherte Änderungen an den Regeln", "Unsaved changes to the rules")}

@@ -20,14 +20,14 @@ import { ArrowRight, Check, FolderSimplePlus, GearSix, ListBullets, Lock, PushPi
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { PageIcon, api } from "@/modules/ui/ui/ui";
 import { relativeTime } from "@/modules/ui/ui/format";
+import { cardValueText } from "@/modules/database-model/ui/card-value";
 import { CoverFrame } from "@/modules/document-model/ui/cover-frame";
 import { SubspaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { imageFileId } from "@/modules/ui/page-appearance";
-import { formatDateValue } from "@/modules/shared/date-values";
-import { contextOf, isInfoProperty, isLinkProperty, isEmptyValue, propertyText, type PagePropertyDef, type PageTag, type WorkspaceTaxonomy } from "@/modules/document-model/page-properties";
+import { contextOf, isEmptyValue, isInfoProperty, type PagePropertyDef, type PageTag, type WorkspaceTaxonomy } from "@/modules/shared/page-properties";
 import {
   cardDate,
   cardFieldsOf,
@@ -115,7 +115,7 @@ export default function SubspaceOverview({ space, spaces, pages, taxonomy, membe
           <p className="subspace-eyebrow m-[0] text-muted-foreground [font-size:var(--text-xs)] [letter-spacing:0.08em] uppercase">{parent ? t(`Unterbereich in ${parent.name}`, `Sub-space in ${parent.name}`) : space.parent_id ? t("Unterbereich", "Sub-space") : t("Bereich", "Space")}</p>
           <h1>
             {space.name}
-            {space.visibility === "private" && <Lock size={18} className="subspace-lock" aria-label={t("Eigene Rechte", "Own access")} />}
+            {space.visibility === "private" && <Lock size={18} className="subspace-lock" aria-label={t("Eigene Rechte", "Separate access")} />}
           </h1>
         </div>
         <div className="subspace-actions flex items-center gap-fixed-8 flex-wrap">
@@ -251,7 +251,7 @@ function Wiki({ pinned, children, top, pages, space, spaces, canEdit, pinnedSet,
                       >
                         <SubspaceIcon space={child} />
                         <span className="subspace-card-name min-w-[0] wrap-anywhere">{child.name}</span>
-                        {child.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Own access")} />}
+                        {child.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Separate access")} />}
                         <span className="subspace-card-count inline-flex items-center gap-fixed-4 ml-auto text-muted-foreground [font-size:var(--text-sm)] [font-weight:400] whitespace-nowrap">
                           {pagesLabel(countOf(child.id))} <ArrowRight size={13} aria-hidden />
                         </span>
@@ -355,9 +355,6 @@ function Cards({
   const people = (id: string) => members?.find((m) => m.id === id)?.name;
   const shownPages = top.filter((p) => filter === "all" || (filter === "documents" && p.kind === "document") || (filter === "databases" && p.kind === "database"));
   const shownFolders = filter === "all" || filter === "folders" ? children : [];
-  const valueOf = <T,>(def: PagePropertyDef, value: T) =>
-    // Relations and rollups come as text (modules/workspaces/subspaces.ts).
-    isLinkProperty(def.type) ? String(value ?? "") : def.type === "date" ? formatDateValue(value) : def.type === "checkbox" ? def.name : propertyText(def, value, people);
   return (
     <>
       <div className="subspace-cards-bar flex items-center justify-between gap-fixed-10 flex-wrap mt-fixed-22">
@@ -383,7 +380,7 @@ function Cards({
           const date = cardDate(p, fields);
           const props = shownDefs.flatMap((def) => {
             const value = values[p.id]?.[def.id];
-            return isEmptyValue(value) ? [] : [{ def, text: valueOf(def, value) }];
+            return isEmptyValue(value) ? [] : [{ def, text: cardValueText(def, value, people) }];
           });
           const description = props.find((x) => x.def.type === "text");
           const others = props.filter((x) => x !== description);
@@ -436,7 +433,7 @@ function Cards({
                 <SubspaceIcon space={s} size={28} />
               </span>
               <span className="subspace-tile-name [font-weight:600] wrap-anywhere">
-                {s.name} {s.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Own access")} />}
+                {s.name} {s.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Separate access")} />}
               </span>
               <span className="subspace-tile-detail text-secondary-text [font-size:var(--text-sm)]">{pagesLabel(countOf(s.id))}</span>
             </button>

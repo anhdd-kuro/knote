@@ -3,30 +3,29 @@
 // meetings are on): whether others who plan a meeting see when this person
 // is busy – only busy blocks, never titles (modules/scheduling/freebusy.ts) –
 // and the chat's automatic status (modules/scheduling/calendar-status.ts).
-import { useCallback, useState } from "react";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api, reportError } from "@/modules/ui/ui/ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
 
 export function FreeBusySetting() {
+  return moduleShownIn(useHiddenModules(), "scheduling") ? <FreeBusy /> : null;
+}
+
+function FreeBusy() {
   const t = useT();
-  const shown = moduleShownIn(useHiddenModules(), "scheduling");
-  const [off, setOff] = useState<boolean | null>(null);
-  const load = useCallback(async (signal: AbortSignal) => {
-    if (!shown) return;
-    const settings = await api<{ freebusyOff: boolean }>("/api/scheduling/settings", undefined, {}, signal);
-    if (!signal.aborted) setOff(settings.freebusyOff);
-  }, [shown]);
-  useAbortableTask(load, {
-    onError: () => {
-      console.error("The free/busy setting could not be loaded");
-      setOff(null);
-    },
-  });
-  if (!shown || off === null) return null;
+  const { data: off, error, reload, set: setOff } = useLoad(async () => (await api<{ freebusyOff: boolean }>("/api/scheduling/settings")).freebusyOff);
+  if (off === null)
+    return error === null ? null : (
+      <SettingGroup id="freebusy" title={t("Meetings", "Meetings")}>
+        <div className="min-w-0 px-(--card-inset) py-3.5">
+          <LoadFailed error={error} onRetry={reload} size="sm" />
+        </div>
+      </SettingGroup>
+    );
   return (
     <SettingGroup id="freebusy" title={t("Meetings", "Meetings")}>
       <SwitchRow

@@ -179,6 +179,14 @@ test("layout switches: all kept in a theme's file, only the formatting toolbar o
   const editor = readFileSync("modules/settings/ui/user/theme-editor.tsx", "utf8");
   assert.match(editor, /setToolbar\(/);
   for (const s of T.SWITCH_IDS) if (s !== "formattingToolbar") assert.ok(!editor.includes(s), `${s} is no control of the editor`);
+
+  const view = readFileSync("modules/screens/ui/database-view.tsx", "utf8");
+  assert.match(view, /\{!quiet && !phoneEmbed && \(/);
+  // The office path uses the same icon policy as every page in K-Note.
+  const bar = readFileSync("modules/app-shell/ui/breadcrumb-bar.tsx", "utf8");
+  assert.match(bar, /<PageBreadcrumb\b[^>]*\bsegments=\{officePath\(officeShown\.page\)\}/);
+  const breadcrumb = readFileSync("modules/documents/ui/page-breadcrumb.tsx", "utf8");
+  assert.match(breadcrumb, /<PageIcon name=\{shownPageIcon\(s\.icon,/);
   const spec = readFileSync("docs/specs/themes.md", "utf8");
   for (const s of T.SWITCH_IDS) assert.ok(spec.includes(`\`${s}\``), `${s} in docs/specs/themes.md`);
 });

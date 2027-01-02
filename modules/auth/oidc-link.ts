@@ -59,7 +59,7 @@ const disabledOf = async (userId: string) =>
 const subjectTaken = async (subject: string) =>
   !!(await orm.select({ one: sql`1` }).from(usersTable).where(eq(usersTable.subject, subject)).limit(1)).length;
 const pl = oidcPendingLinksTable;
-const disabledError = (locale: Locale) => new HttpError(403, translate(locale)("Dieses Konto ist deaktiviert.", "This account is disabled."));
+const disabledError = (locale: Locale) => new HttpError(403, translate(locale)("Dieses Konto ist gesperrt.", "This account is blocked."));
 
 // The account of a known identity (SCIM claim included), or null.
 export async function knownAccount(p: OidcProfile, locale: Locale) {

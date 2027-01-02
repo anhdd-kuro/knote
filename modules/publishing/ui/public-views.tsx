@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { weekNumber } from "@/modules/database-model/calendar-week";
+import { weekNumber } from "@/modules/shared/calendar-week";
 import type { PublicReader } from "@/modules/publishing/public-value";
 import { requestClockHours, requestLocale, serverT } from "@/modules/auth/i18n-server";
 import { localeTag } from "@/modules/i18n/i18n";
@@ -31,6 +31,7 @@ import {
   shiftDateValue,
 } from "@/modules/shared/recurrence";
 import { publicField, publicFieldIds } from "@/modules/record-access/public-fields";
+import { barColor, timelineColorField } from "@/modules/databases/timeline-groups";
 import { publicStudyMapping } from "@/modules/publishing/shared-study";
 import type { StudySettings } from "@/modules/shared/study-schema";
 import type { DatabaseSettings } from "@/modules/database-model/database-settings-schema";
@@ -185,6 +186,9 @@ export async function PublicCalendar({
 }) {
   const t = await serverT();
   const schedule = scheduleFields(fields, view);
+  // Coloured only by a property that is public itself (as the timeline).
+  const chosen = timelineColorField(fields, view.calendar?.colorField);
+  const colorField = chosen && publicFieldIds(fields).has(chosen.id) ? chosen : undefined;
   const first = Temporal.PlainDate.from(`${month}-01`);
   const config = view.calendar || { mode: "month", timeZone: "UTC" };
   const locale = await requestLocale();
@@ -224,6 +228,7 @@ export async function PublicCalendar({
           start: e.start,
           end: e.end,
           occurrence: e.occurrence,
+          color: barColor(colorField, e.row),
         }))}
       />
     </section>
@@ -288,7 +293,7 @@ export async function PublicChecklist({
   const doneList = (list: Row[]) =>
     list.length > 0 && (
       <details className="checklist-done mt-fixed-2">
-        <summary className="checklist-done-toggle items-center gap-fixed-6 min-h-fixed-40 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)]">
+        <summary className="fold-summary checklist-done-toggle items-center gap-fixed-6 min-h-fixed-40 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)]">
           {t("Erledigt", "Completed")} ({list.length})
         </summary>
         <ul className="checklist-items m-[0] p-[0] [list-style:none]">{list.map((r) => item(r, true))}</ul>

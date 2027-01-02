@@ -108,7 +108,7 @@ export async function captureEntries(user: Identity, raw: z.input<typeof entries
 // the record with its own permissions (requireRow).
 export async function captureEntry(user: Identity, pageId: string, rowId: string): Promise<{ page: Page; row: Row; title: string }> {
   const { page } = await captureTarget(user, pageId);
-  if (page.kind !== "database" || page.synced) throw new HttpError(404, "Datensatz nicht gefunden.");
+  if (page.kind !== "database" || page.synced) throw new HttpError(404, "Eintrag nicht gefunden.");
   const { row } = await requireRow(writerOf(user), page.id, rowId, true);
   return { page, row, title: titleOf(row.cells, await titleField(user, page)) || untitled() };
 }

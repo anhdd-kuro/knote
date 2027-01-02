@@ -2,6 +2,7 @@
 // "Suchen …" of My tasks (#865): narrows the list and the board, kept only
 // while My tasks is open; "/" goes to it, Esc empties it, and on phones it
 // is a button that opens the field. The words: modules/tasks/task-search.ts.
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useRef, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
@@ -17,7 +18,7 @@ export function useTaskSearch(phone: boolean, compact = false) {
   // "/" goes to the search – unless someone is typing or a dialog is open.
   useDocumentListener("keydown", (e) => {
     if (compact) return;
-    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || singleKeyOff(e)) return;
     const el = e.target instanceof HTMLElement ? e.target : null;
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest('[role="dialog"], [role="menu"]'))) return;
     if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;

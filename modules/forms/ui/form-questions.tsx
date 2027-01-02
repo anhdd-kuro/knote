@@ -1,6 +1,7 @@
 "use client";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useRef, useState } from "react";
 import { useHydrated } from "@tanstack/react-router";
@@ -26,6 +27,24 @@ import { cn } from "@/modules/ui/cn";
 import { FORM_CHOICE, FORM_CHOICE_INPUT, FORM_QUESTION, FORM_QUESTION_LEGEND, FORM_REQUIRED, QUESTION_DESCRIPTION } from "./survey-parts";
 const textAnswer = (value: Row["cells"][string]) => isCellText(value) ? value : "";
 
+// The question above its field, in forms and surveys; screen readers hear
+// "required" instead of the star.
+export function QuestionLegend({ title, required }: { title: string; required: boolean }) {
+  const t = useT();
+  return (
+    <legend className={FORM_QUESTION_LEGEND}>
+      {title}
+      {required && (
+        <>
+          <span className={FORM_REQUIRED} aria-hidden> *</span>
+          <span className="sr-only"> ({t("Pflichtfeld", "Required")})</span>
+        </>
+      )}
+    </legend>
+  );
+}
+// The explanation, limits and error of a question for aria-describedby.
+export const describedBy = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
 export default function FormQuestions({
   fields,
   config,
@@ -57,6 +76,7 @@ export default function FormQuestions({
   disabled?: boolean;
 }) {
   const t = useT();
+  const described = (id: string) => describedBy(config.descriptions[id] && `question-${id}-text`, errors[id] && `question-${id}-error`);
   return (
     <>
       {orderedFormFields(fields, config, internal).filter((f) => f.id === only).map((f) => (
@@ -66,19 +86,11 @@ export default function FormQuestions({
           className={FORM_QUESTION}
           key={f.id}
           aria-invalid={!!errors[f.id]}
-          aria-describedby={errors[f.id] ? `question-${f.id}-error` : undefined}
+          aria-describedby={described(f.id)}
         >
-          <legend className={FORM_QUESTION_LEGEND}>
-            {f.name}
-            {config.requiredFields.includes(f.id) && (
-              <>
-                <span className={FORM_REQUIRED} aria-hidden> *</span>
-                <span className="sr-only text-danger"> ({t("Pflichtfeld", "Required")})</span>
-              </>
-            )}
-          </legend>
+          <QuestionLegend title={f.name} required={config.requiredFields.includes(f.id)} />
           {config.descriptions[f.id] && (
-            <p className={QUESTION_DESCRIPTION}><FormText value={config.descriptions[f.id]} /></p>
+            <p id={`question-${f.id}-text`} className={QUESTION_DESCRIPTION}><FormText value={config.descriptions[f.id]} /></p>
           )}
           {richTarget(f, config) ? (
             // Formatting and pictures (#1269, modules/database-model/form-rich-text.ts).
@@ -88,12 +100,13 @@ export default function FormQuestions({
               pictures
               upload={upload}
               disabled={disabled}
-              describedBy={errors[f.id] ? `question-${f.id}-error` : undefined}
+              describedBy={described(f.id)}
               onChange={(v) => onChange(f.id, v)}
             />
           ) : questionStyle(f, config) === "long" ? (
             <textarea
               aria-label={f.name}
+              aria-describedby={described(f.id)}
               rows={5}
               maxLength={10000}
               disabled={disabled}
@@ -117,16 +130,17 @@ export default function FormQuestions({
               ))}
             </div>
           ) : questionStyle(f, config) === "scale" ? (
-            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={f.name}>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={f.name} onKeyDown={choiceKeys}>
               {Array.from(
                 { length: SCALE_MAX - SCALE_MIN + 1 },
                 (_, i) => SCALE_MIN + i,
-              ).map((n) => (
+              ).map((n, i, all) => (
                 <button
                   key={n}
                   type="button"
                   role="radio"
                   aria-checked={values[f.id] === n}
+                  tabIndex={tabStop(i, all.indexOf(values[f.id] as number))}
                   aria-label={`${f.name}: ${n}`}
                   className={cn("h-9 min-w-9 rounded-control border border-border [background:var(--bg)] pointer-coarse:h-(--control-touch) pointer-coarse:min-w-(--control-touch)", values[f.id] === n && "border-primary [background:var(--blue)] text-primary-foreground")}
                   disabled={disabled}
@@ -139,6 +153,7 @@ export default function FormQuestions({
           ) : f.type === "text" ? (
             <FormSuggestInput
               field={f}
+              describedBy={described(f.id)}
               value={values[f.id]}
               disabled={disabled}
               placeholder={t("Hier eingeben …", "Type here …")}
@@ -156,6 +171,9 @@ export default function FormQuestions({
           ) : (
             <CellInput
               field={f}
+              describedBy={described(f.id)}
+              // Visitors of a public form answer about themselves.
+              autoComplete={internal ? undefined : { email: "email", phone: "tel" }[f.type as string]}
               value={values[f.id]}
               members={members}
               related={related}

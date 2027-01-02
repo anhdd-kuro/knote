@@ -1,3 +1,4 @@
+import { PAGE_FILE } from "@/modules/shared/page-file";
 import { numberCell } from "@/modules/database-model/field-format";
 import {
   fileIdOf,
@@ -20,6 +21,7 @@ import { databaseSettings } from "./database-settings-store";
 import { isTagField, tagCell } from "./tag-fields";
 
 const computed = [
+  "button",
   "formula",
   "rollup",
   "created_at",
@@ -145,11 +147,7 @@ export async function validateCellPatch(
       const list = [...new Set(fileUrls(urls))];
       for (const url of list) {
         const fid = fileIdOf(url);
-        if (
-          fid &&
-          !(await one("SELECT id FROM files WHERE id=? AND page_id=?", fid, page.id)) &&
-          !(await one("SELECT 1 FROM file_links WHERE file_id=? AND page_id=?", fid, page.id))
-        )
+        if (fid && !(await one(`SELECT id FROM files WHERE id=? AND ${PAGE_FILE}`, fid, page.id, page.id)))
           throw new HttpError(400, "Datei gehört nicht zu dieser Datenbank.");
       }
       result[key] = list;

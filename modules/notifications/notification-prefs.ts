@@ -8,18 +8,15 @@ import { HttpError } from "@/modules/platform/http-error";
 import { ct } from "@/modules/platform/content-locale";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import type { Identity } from "@/modules/shared/types";
-import {
-  adminOnlyKinds,
+import { adminOnlyKinds,
   inboxFreeKinds,
   kindsFor,
   incidentThresholds,
   notificationDefaults,
   notificationKinds,
   type IncidentThreshold,
-  type NotificationKind,
-  type NotificationPrefs,
-} from "@/modules/platform/notification-kinds";
-export { notificationKinds, type NotificationKind, type NotificationPrefs };
+  type NotificationPrefs } from "@/modules/platform/notification-kinds";
+export { notificationKinds, type NotificationPrefs };
 
 const np = notificationPrefsTable;
 const kindIds = kindsFor(true);

@@ -25,7 +25,7 @@ import { liveReload } from "@/modules/ui/live-reload";
 
 type Act = (b: Record<string, JsonValue | undefined>) => Promise<CommandAnswer>;
 // Runs what takes the pressed button's row away.
-type Leave = (button: HTMLElement, action: () => Promise<CommandAnswer>) => Promise<CommandAnswer>;
+type Leave = (button: HTMLElement | null, action: () => Promise<CommandAnswer>) => Promise<CommandAnswer>;
 type RowEntry = { id: string; title: string; pageId: string; pageTitle: string; deletedAt: string };
 type FileEntry = { id: string; name: string; mime: string; size: number; pageId: string; pageTitle: string; deletedAt: string; cipher?: string; spaceId?: string };
 type Summary = { pages: number; spaces: number; records: number; files?: number; days: number };
@@ -43,6 +43,11 @@ export function daysLeft(deletedAt: string, days: number, now: number) {
   // Never more than the period (the clock may lag behind a fresh deletion).
   return Math.min(days, Math.max(0, Math.ceil((at + days * DAY - now) / DAY)));
 }
+
+// The buttons of a row name what they act on.
+type T = (de: string, en: string) => string;
+const restoreLabel = (t: T, name: string) => t(`Wiederherstellen: „${name}“`, `Restore: “${name}”`);
+const purgeLabel = (t: T, name: string) => t(`Endgültig löschen: „${name}“`, `Delete permanently: “${name}”`);
 
 function useLeft(days: number, clock: number | null) {
   const t = useT();
@@ -128,7 +133,9 @@ function WorkspaceTrash({
   // is gone, the focus goes on to the next one, the one before or the heading.
   const root = useRef<HTMLDivElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
-    leaving = useRef<HTMLElement[] | null>(null);
+    leaving = useRef<HTMLElement[] | null>(null),
+    // Of the row whose permanent deletion is asked about.
+    pressed = useRef<HTMLElement | null>(null);
   const leave: Leave = async (button, action) => {
     const rows = [...(root.current?.querySelectorAll<HTMLElement>(".trash-row") ?? [])],
       at = rows.findIndex((row) => row.contains(button));
@@ -144,9 +151,9 @@ function WorkspaceTrash({
     const rows = leaving.current;
     if (!rows?.length || rows[0].isConnected) return;
     leaving.current = null;
-    if (document.activeElement !== document.body) return;
     (rows.find((row) => row.isConnected)?.querySelector("button") ?? heading.current)?.focus();
   };
+  const goOn = () => checkFocus(root.current);
   const restored = (name: string, open?: { label: string; pageId: string }) =>
     showToast({
       text: t(`„${name}“ wiederhergestellt.`, `“${name}” restored.`),
@@ -190,7 +197,7 @@ function WorkspaceTrash({
     if (!purging) return;
     setBusy(true);
     const work = async () => {
-      if (await act({ action: "page.purge", pageId: purging.id })) setPurging(null);
+      if (await leave(pressed.current, () => act({ action: "page.purge", pageId: purging.id }))) setPurging(null);
     };
     await work().finally(() => {
       setBusy(false);
@@ -244,13 +251,14 @@ function WorkspaceTrash({
           <div className="lifecycle-buttons flex gap-fixed-8">
             <button
               className="button compact"
+              aria-label={t(`Bereich wiederherstellen: „${space.name}“`, `Restore space: “${space.name}”`)}
               onClick={async (event) => {
                 if (await leave(event.currentTarget, () => act({ action: "space.restore", spaceId: space.id, version: space.version }))) restored(space.name);
               }}
             >
               {t("Bereich wiederherstellen", "Restore space")}
             </button>
-            <button className="button danger compact" onClick={() => onPurgeSpace(space)}>
+            <button className="button danger compact" aria-label={purgeLabel(t, space.name)} onClick={() => onPurgeSpace(space)}>
               {t("Endgültig löschen", "Delete permanently")}
             </button>
           </div>
@@ -271,6 +279,7 @@ function WorkspaceTrash({
           <div className="lifecycle-buttons flex gap-fixed-8">
             <button
               className="button compact"
+              aria-label={restoreLabel(t, p.title || t("Ohne Titel", "Untitled"))}
               onClick={async (event) => {
                 if (await leave(event.currentTarget, () => act({ action: "page.restore", pageId: p.id })))
                   restored(p.title || t("Ohne Titel", "Untitled"), { label: t("Öffnen", "Open"), pageId: p.id });
@@ -281,8 +290,11 @@ function WorkspaceTrash({
             </button>
             <button
               className="button danger compact"
-              aria-label={t(`„${p.title}“ endgültig löschen`, `Delete permanently: “${p.title}”`)}
-              onClick={() => setPurging(p)}
+              aria-label={purgeLabel(t, p.title || t("Ohne Titel", "Untitled"))}
+              onClick={(event) => {
+                pressed.current = event.currentTarget;
+                setPurging(p);
+              }}
             >
               {t("Endgültig löschen", "Delete permanently")}
             </button>
@@ -305,6 +317,7 @@ function WorkspaceTrash({
         workspaceId={boot.workspace.id}
         act={act}
         leave={leave}
+        goOn={goOn}
         left={left}
         onCount={setFileCount}
         onRestored={(file) =>
@@ -318,6 +331,7 @@ function WorkspaceTrash({
       <Modal sheet
         open={!!purging}
         onClose={() => !busy && setPurging(null)}
+        onCloseAutoFocus={goOn}
         title={t("Endgültig löschen", "Delete permanently")}
         question="trash-purge-page"
       >
@@ -344,6 +358,10 @@ function WorkspaceTrash({
       <Modal sheet
         open={!!emptying}
         onClose={() => !busy && setEmptying(null)}
+        onCloseAutoFocus={() => {
+          // Emptied, the button that asked is gone as well.
+          if (!root.current?.querySelector(".trash-toolbar button")) heading.current?.focus();
+        }}
         title={t("Papierkorb leeren", "Empty trash")}
         question="trash-empty"
       >
@@ -429,6 +447,7 @@ function RowTrash({
           <div className="lifecycle-buttons flex gap-fixed-8">
             <button
               className="button compact"
+              aria-label={restoreLabel(t, e.title)}
               onClick={async () => {
                 if (await act({ action: "row.trash.restore", trashId: e.id })) {
                   reload();
@@ -441,7 +460,7 @@ function RowTrash({
             </button>
             <button
               className="button danger compact"
-              aria-label={t(`„${e.title}“ endgültig löschen`, `Delete permanently: “${e.title}”`)}
+              aria-label={purgeLabel(t, e.title)}
               onClick={async (event) => {
                 const button = event.currentTarget;
                 if (!(await confirmDanger(t(`„${e.title}“ endgültig löschen? Das kann nicht rückgängig gemacht werden.`, `Delete “${e.title}” permanently? This cannot be undone.`), t("Endgültig löschen", "Delete permanently")))) return;
@@ -478,6 +497,7 @@ function FileTrash({
   workspaceId,
   act,
   leave,
+  goOn,
   left,
   onCount,
   onRestored,
@@ -487,12 +507,14 @@ function FileTrash({
   workspaceId: string;
   act: Act;
   leave: Leave;
+  goOn: () => void;
   left: (deletedAt: string) => string | null;
   onCount: (count: number) => void;
   onRestored: (file: FileEntry) => void;
 }) {
   const t = useT();
   const { unlocked } = useE2ee();
+  const pressed = useRef<HTMLElement | null>(null);
   const [entries, setEntries] = useState<FileEntry[] | null>(null),
     [failed, setFailed] = useState<unknown>(null),
     [purging, setPurging] = useState<FileEntry | null>(null),
@@ -530,7 +552,7 @@ function FileTrash({
     if (!purging) return;
     setBusy(true);
     const work = async () => {
-      if (await act({ action: "file.purge", fileId: purging.id })) {
+      if (await leave(pressed.current, () => act({ action: "file.purge", fileId: purging.id }))) {
         setPurging(null);
         reload();
       }
@@ -561,6 +583,7 @@ function FileTrash({
             <div className="lifecycle-buttons flex gap-fixed-8">
               <button
                 className="button compact"
+                aria-label={restoreLabel(t, e.name)}
                 onClick={async (event) => {
                   if (!(await leave(event.currentTarget, () => act({ action: "file.restore", fileId: e.id })))) return;
                   reload();
@@ -572,8 +595,11 @@ function FileTrash({
               </button>
               <button
                 className="button danger compact"
-                aria-label={t(`„${e.name}“ endgültig löschen`, `Delete permanently: “${e.name}”`)}
-                onClick={() => setPurging(e)}
+                aria-label={purgeLabel(t, e.name)}
+                onClick={(event) => {
+                  pressed.current = event.currentTarget;
+                  setPurging(e);
+                }}
               >
                 {t("Endgültig löschen", "Delete permanently")}
               </button>
@@ -581,7 +607,7 @@ function FileTrash({
           </div>
         );
       })}
-      <Modal sheet open={!!purging} onClose={() => !busy && setPurging(null)} title={t("Endgültig löschen", "Delete permanently")} question="trash-purge-file">
+      <Modal sheet open={!!purging} onClose={() => !busy && setPurging(null)} onCloseAutoFocus={goOn} title={t("Endgültig löschen", "Delete permanently")} question="trash-purge-file">
         <p id="trash-purge-file">
           {t(`„${purging?.name}“ endgültig löschen?`, `Delete “${purging?.name}” permanently?`)}{" "}
           {t(

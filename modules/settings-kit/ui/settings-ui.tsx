@@ -7,6 +7,7 @@
 // a table that becomes a list on phones. Panels use these instead of their
 // own layout CSS.
 import type { ReactNode } from "react";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { SettingsLevel } from "@/modules/settings-kit/settings-level";
 import { LevelDot, LevelHidden, LevelScope, useLevelGate } from "./settings-level";
@@ -186,5 +187,18 @@ export function PillSelect<Value extends string>({
         </option>
       ))}
     </Select>
+  );
+}
+
+// Inside a group of settings until its content is there: loading, or what
+// failed with "Erneut versuchen" (`error` from modules/ui/ui/use-load.ts).
+export function GroupLoading({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <LoadState size="sm" error={error} onRetry={onRetry}>
+      <p className="setting-note settings-loading" role="status">
+        {t("Wird geladen …", "Loading …")}
+      </p>
+    </LoadState>
   );
 }

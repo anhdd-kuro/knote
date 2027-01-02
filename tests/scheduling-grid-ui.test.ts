@@ -47,6 +47,7 @@ const win = new Window({
 win.document.documentElement.lang = "de";
 const browser = {
   window: win,
+  EventTarget: win.EventTarget,
   document: win.document,
   location: win.location,
   fetch: win.fetch.bind(win),

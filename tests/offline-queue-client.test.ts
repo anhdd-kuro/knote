@@ -109,7 +109,7 @@ const same = async (pageId: string, rowId: string) => {
 
 const values = {
   text: "Text", number: 1.5, date: "2026-01-02", select: "a", multiselect: ["a", "b"], checkbox: true, url: "https://example.test", email: "a@example.test", phone: "+49 1", checklist: [{ id: "c1", text: "A", checked: true }],
-  person: me.id, relation: ["r1", "r2"], rollup: "", formula: "", created_at: "", updated_at: "", created_by: "", updated_by: "", files: [{ url: "/api/files/x", name: "x.png" }], id: 7, progress: 40, time: 90, sprint: "s1", aliases: ["B"], sla: "ok", last_contact: "2026-01-02", next_step: "2026-01-03",
+  person: me.id, relation: ["r1", "r2"], rollup: "", formula: "", button: "", created_at: "", updated_at: "", created_by: "", updated_by: "", files: [{ url: "/api/files/x", name: "x.png" }], id: 7, progress: 40, time: 90, sprint: "s1", aliases: ["B"], sla: "ok", last_contact: "2026-01-02", next_step: "2026-01-03",
 } satisfies Record<FieldType, Row["cells"][string]>;
 const everyType = Object.entries(values).map(([type, value]) => ({ field: { id: `f_${type}`, name: type, type }, value }));
 test("one record read alone has the version and cells of the whole database, for every property type", async () => {

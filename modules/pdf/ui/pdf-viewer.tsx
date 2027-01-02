@@ -12,7 +12,6 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerLoading } from "@/modules/ui/ui/viewer-state";
 import { ArrowsOut, SidebarSimple } from "@phosphor-icons/react";
 import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
-import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
 import type { Locale } from "@/modules/i18n/i18n";
 import { fileBlockDisplay } from "@/modules/files/file-blocks";
@@ -22,6 +21,7 @@ import { fileLink, isPdfName } from "@/modules/shared/file-url";
 
 // The viewer itself (pages, zoom, annotating) loads on first use, as does
 // the side panel (pdf-panel.tsx, #392).
+const ContextMenu = lazy(() => loadView(() => import("@/modules/ui/ui/context-menu").then((m) => ({ default: m.ContextMenu }))));
 const PdfViewerDialog = lazy(() => loadView(() => import("./pdf-viewer-dialog"), { viewer: true }));
 const PdfPanel = lazy(() => loadView(() => import("./pdf-panel"), { viewer: true }));
 // The inline viewers of static PDF blocks at full width, by their element;
@@ -224,16 +224,18 @@ export function PdfViewerHost() {
     <>
       {menu && (
         <ViewerLayer>
-          <ContextMenu
-            x={menu.x}
-            y={menu.y}
-            label={menu.title}
-            onClose={() => setMenu(null)}
-            items={[
-              { icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(menu.src, menu.title) },
-              { icon: <ArrowsOut />, label: t("Im PDF-Viewer öffnen", "Open in the PDF viewer"), run: () => openPdf(menu.src, menu.title) },
-            ]}
-          />
+          <Suspense fallback={null}>
+            <ContextMenu
+              x={menu.x}
+              y={menu.y}
+              label={menu.title}
+              onClose={() => setMenu(null)}
+              items={[
+                { icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(menu.src, menu.title) },
+                { icon: <ArrowsOut />, label: t("Im PDF-Viewer öffnen", "Open in the PDF viewer"), run: () => openPdf(menu.src, menu.title) },
+              ]}
+            />
+          </Suspense>
         </ViewerLayer>
       )}
       {panel && (

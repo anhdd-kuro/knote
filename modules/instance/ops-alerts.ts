@@ -78,7 +78,7 @@ export async function storedAlerts(): Promise<(StoredAlerts & { plainSecret: str
 
 const alertTitle = (event: AlertEvent | "test") =>
   ({
-    backup_failed: ct("Backup fehlgeschlagen", "Backup failed"),
+    backup_failed: ct("Sicherung fehlgeschlagen", "Backup failed"),
     storage_high: ct("Speicher > 90 %", "Storage > 90 %"),
     worker_error: ct("Worker-Fehler", "Worker error"),
     login_failures: ct("Viele fehlgeschlagene Anmeldungen", "Many failed sign-ins"),

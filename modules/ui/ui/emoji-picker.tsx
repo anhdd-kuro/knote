@@ -1,4 +1,5 @@
 "use client";
+import { gridKeys, tabStop } from "./choice-keys";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "./select";
 import { useCallback, useState, useMemo } from "react";
@@ -40,6 +41,8 @@ export default function EmojiPicker({
   const loadEntries = useCallback(() => loadEmojiEntries(locale), [locale]);
   useAbortableTask(loadEntries, { onSuccess: setEntries, onError: () => setEntries([]) });
   const found = useMemo(() => entries ? searchEmojis(entries, query, group, tone) : [], [entries, query, group, tone]);
+  const shown = found.slice(0, limit);
+  const chosen = shown.findIndex((e) => e.emoji === selected);
   async function select(icon: string) {
     setBusy(true);
     const work = async () => {
@@ -113,14 +116,15 @@ export default function EmojiPicker({
       <p className="muted" role="status">
         {entries ? found.length === 1 ? t("1 Emoji gefunden", "1 emoji found") : `${found.length} ${t("Emojis gefunden", "emojis found")}` : t("Emojis werden geladen …", "Loading emojis …")}
       </p>
-      <div className="emoji-grid display-grid grid-cols-[repeat(auto-fill,_minmax(theme(--spacing-fixed-42),_1fr))] gap-fixed-5 max-h-fixed-320 overflow-y-auto p-fixed-3 m-[theme(--spacing-fixed-12)_0]" role="group" aria-label={t("Emoji-Auswahl", "Emoji picker")}>
-        {found.slice(0, limit).map((e) => (
+      <div className="emoji-grid display-grid grid-cols-[repeat(auto-fill,_minmax(theme(--spacing-fixed-42),_1fr))] gap-fixed-5 max-h-fixed-320 overflow-y-auto p-fixed-3 m-[theme(--spacing-fixed-12)_0]" role="group" aria-label={t("Emoji-Auswahl", "Emoji picker")} onKeyDown={gridKeys}>
+        {shown.map((e, i) => (
           <button
             key={e.hexcode}
             type="button"
             title={locale === "de" ? e.label : e.labelEn}
             aria-label={`${locale === "de" ? e.label : e.labelEn} ${e.emoji}`}
             aria-pressed={selected === e.emoji}
+            tabIndex={tabStop(i, chosen)}
             disabled={busy}
             onClick={async () => {
               if (e.tones.length === 1) rememberEmojiTone(e.tones[0]);

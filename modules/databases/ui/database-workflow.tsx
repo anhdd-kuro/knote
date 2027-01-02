@@ -49,7 +49,7 @@ export function DatabaseWorkflow({
   const doneField = fields.find((f) => f.id === done?.field);
   const flowField = fields.find((f) => f.id === flow?.field);
   const options = flowField?.options || [];
-  const others = fields.filter((f) => f.id !== flow?.field && !["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id"].includes(f.type));
+  const others = fields.filter((f) => f.id !== flow?.field && !["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "button"].includes(f.type));
   const allowed = (from: string, to: string) => !flow?.transitions[from] || flow.transitions[from].includes(to);
   const toggle = (from: string, to: string, on: boolean) => {
     if (!flow) return;
@@ -198,12 +198,14 @@ export function DatabaseWorkflow({
                       {options.map((to) => (
                         <td key={to}>
                           {from !== to && (
-                            <input
-                              type="checkbox"
-                              aria-label={from ? t(`Von ${from} nach ${to}`, `From ${from} to ${to}`) : t(`Von leer nach ${to}`, `From empty to ${to}`)}
-                              checked={allowed(from, to)}
-                              onChange={(e) => toggle(from, to, e.target.checked)}
-                            />
+                            <label className="hit-check">
+                              <input
+                                type="checkbox"
+                                aria-label={from ? t(`Von ${from} nach ${to}`, `From ${from} to ${to}`) : t(`Von leer nach ${to}`, `From empty to ${to}`)}
+                                checked={allowed(from, to)}
+                                onChange={(e) => toggle(from, to, e.target.checked)}
+                              />
+                            </label>
                           )}
                         </td>
                       ))}
@@ -215,7 +217,7 @@ export function DatabaseWorkflow({
             <div className="workflow-statuses">
               {options.map((o) => (
                 <details key={o}>
-                  <summary>
+                  <summary className="fold-summary">
                     <strong>{o}</strong>
                     <span className="muted">
                       {[

@@ -14,6 +14,7 @@ import {
   recreatedCells,
   answerKind,
   alreadyApplied,
+  isSent,
   queueableActions,
   queuedChange,
   retryLater,
@@ -55,7 +56,7 @@ import { primePlaceholder } from "@/modules/files/ui/image-placeholder";
 import { boardStore, dropInk, dropStore, dropUpload, keepUpload, keptInk, keptUpload, keptUploads, documentStores, rowDocumentStores } from "./offline-uploads";
 import { alone, isListKey, openList, tabLocks, whenFree } from "@/modules/offline/offline-lists";
 import { offlineRowGeneration } from "@/modules/shared/offline-generation";
-import { rowChanges } from "@/modules/databases/row-queue";
+import { rowChanges, answeredVersion } from "@/modules/databases/row-queue";
 import { forgetUnsent } from "@/modules/unsent/ui/unsent-store";
 import type { Field, Row } from "@/modules/shared/types";
 
@@ -621,11 +622,13 @@ export function useOfflineQueue<SyncResult>({
     reload();
     if (!queueRef.current.length) return;
     setSyncing(true);
-    // A record that was created stays in the queue, marked `sent`, until
-    // the views have the server's rows (onSynced below): otherwise it
-    // would leave the view – and its open record, with an editor that
-    // still sends its text – for a moment in between.
-    const waiting = (c: QueuedChange) => !(c.kind === "create" && c.sent);
+    // A change of a record stays in the queue, marked `sent`, until the views
+    // have the server's rows (onSynced below). Otherwise a created record
+    // would leave the view – and its open record, with an editor that still
+    // sends its text – for a moment in between, a deleted one come back and a
+    // value jump to the one before, on which the next change would be made.
+    const waiting = (c: QueuedChange) => !isSent(c);
+    const keepSent = (sent: QueuedChange) => store(queueRef.current.map((c) => (c.id === sent.id ? sent : c)));
     // Titles the server could not take this time; the others go on.
     const later = new Set<string>();
     const due = (c: QueuedChange) => waiting(c) && !later.has(c.id);
@@ -673,7 +676,7 @@ export function useOfflineQueue<SyncResult>({
                   true,
                 );
               });
-              store(queueRef.current.map((c) => (c.id === change.id ? { ...change, sent: true } : c)));
+              keepSent({ ...change, sent: true });
               continue;
             }
             else if (change.kind === "capture")
@@ -694,14 +697,16 @@ export function useOfflineQueue<SyncResult>({
               }, key)).catch((e) => {
                 if (!(e instanceof HttpFailure && e.status === 404)) throw e;
               });
+              keepSent({ ...change, sent: true });
+              continue;
             } else {
-              await post({
+              const version = await post({
                 action: "row.update",
                 pageId: change.pageId,
                 rowId: change.rowId,
                 version: change.version,
                 cells: change.cells,
-              }, key).catch(async (e) => {
+              }, key).then(answeredVersion).catch(async (e) => {
                 // Applied already: nothing is left to send, unless somebody
                 // changed it since.
                 if (!(e instanceof HttpFailure) || !(applied(e) || [404, 409].includes(e.status)))
@@ -713,14 +718,19 @@ export function useOfflineQueue<SyncResult>({
                   if (!addConflict(merged.conflict)) throw new NotYet();
                 } else if ("send" in merged)
                   // Another request than the first: a key of its own.
-                  await once(post({
+                  return answeredVersion(await once(post({
                     action: "row.update",
                     pageId: change.pageId,
                     rowId: change.rowId,
                     version: merged.version,
                     cells: merged.send,
-                  }, `${key.slice(0, 120)}-merged`));
+                  }, `${key.slice(0, 120)}-merged`))) ?? merged.version + 1;
+                else return current?.version;
               });
+              if (version !== undefined) {
+                keepSent({ ...change, sent: version });
+                continue;
+              }
             }
           } catch (e) {
             if (offline(e)) break;

@@ -1,9 +1,11 @@
 "use client";
+import { useState } from "react";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { At, CalendarBlank, CaretCircleDown, CheckSquare, Clock, Gauge, GridFour, Hash, Link as LinkIcon, ListNumbers, Paperclip, Phone, Plus, RadioButton, SlidersHorizontal, Star, TextAlignLeft, TextT, ThumbsUp, Trash, DotsThreeOutline } from "@phosphor-icons/react";
 import { translate } from "@/modules/i18n/i18n";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { surveyTypes, choiceTypes, fieldForQuestionType, newQuestion, range, storageType, type Condition, type SurveyQuestion, type SurveyType } from "@/modules/database-model/survey";
+import { surveyTypes, choiceTypes, fieldForQuestionType, newQuestion, range, storageType, type Condition, type SurveyQuestion, type SurveyType, type QuestionText } from "@/modules/database-model/survey";
 import { cn } from "@/modules/ui/cn";
 import { Select } from "@/modules/ui/ui/select";
 import { fieldTarget, FormConditionEditor, type ConditionTarget } from "./form-logic-editor";
@@ -12,7 +14,7 @@ import { BOX, BOX_LEGEND, ROW, TEXT_LABEL } from "./survey-parts";
 
 const OPTION = "flex gap-1.5 [&_input]:min-w-0 [&_input]:flex-1";
 
-export type Texts = Record<string, { title: string; options?: string[] }>;
+export type Texts = Record<string, QuestionText>;
 
 export const typeInfo = {
   short: { icon: TextT, de: "Kurze Antwort", en: "Short answer" },
@@ -56,7 +58,7 @@ export function QuestionEditor({
   const t = useT();
   const de = useLocale();
   const options = text.options || [];
-  const num = (v: string) => (v === "" ? undefined : Number(v));
+  const [added, setAdded] = useState("");
   return (
     <div className="display-grid gap-3 [&_label.question-title]:gap-0 [&_label.question-title]:text-[0rem]">
       <label className="question-title">
@@ -118,6 +120,8 @@ export function QuestionEditor({
             <div key={i} className={OPTION}>
               <input
                 aria-label={t(`Antwort ${i + 1}`, `Answer ${i + 1}`)}
+                placeholder={t(`Option ${i + 1}`, `Option ${i + 1}`)}
+                autoFocus={added === `option-${i}`}
                 value={o}
                 disabled={disabled}
                 maxLength={100}
@@ -134,7 +138,7 @@ export function QuestionEditor({
               </button>
             </div>
           ))}
-          <button type="button" className="text-button" disabled={disabled || options.length >= 60} onClick={() => onText({ options: [...options, t(`Option ${options.length + 1}`, `Option ${options.length + 1}`)] })}>
+          <button type="button" className="text-button" disabled={disabled || options.length >= 60} onClick={() => (onText({ options: [...options, ""] }), setAdded(`option-${options.length}`))}>
             <Plus /> {t("Antwort hinzufügen", "Add answer")}
           </button>
           <small className="muted">{t("Tipp: mehrere Zeilen einfügen erstellt mehrere Antworten.", "Tip: pasting several lines adds several answers.")}</small>
@@ -154,11 +158,11 @@ export function QuestionEditor({
             <div className={ROW}>
               <label>
                 {t("Mindestens", "At least")}
-                <input type="number" min={0} disabled={disabled} value={q.minChoices ?? ""} onChange={(e) => onChange({ minChoices: num(e.target.value) })} />
+                <NumberInput min={0} max={100} disabled={disabled} value={q.minChoices} empty live onValue={(n) => onChange({ minChoices: n ?? undefined })} />
               </label>
               <label>
                 {t("Höchstens", "At most")}
-                <input type="number" min={1} disabled={disabled} value={q.maxChoices ?? ""} onChange={(e) => onChange({ maxChoices: num(e.target.value) })} />
+                <NumberInput min={1} max={100} disabled={disabled} value={q.maxChoices} empty live onValue={(n) => onChange({ maxChoices: n ?? undefined })} />
               </label>
             </div>
           )}
@@ -190,16 +194,16 @@ export function QuestionEditor({
         <div className={ROW}>
           <label>
             {t("Von", "From||range")}
-            <input type="number" disabled={disabled} value={q.min ?? ""} onChange={(e) => onChange({ min: num(e.target.value) })} />
+            <NumberInput whole={false} disabled={disabled} value={q.min} empty live onValue={(n) => onChange({ min: n ?? undefined })} />
           </label>
           <label>
             {t("Bis", "To||range")}
-            <input type="number" disabled={disabled} value={q.max ?? ""} onChange={(e) => onChange({ max: num(e.target.value) })} />
+            <NumberInput whole={false} disabled={disabled} value={q.max} empty live onValue={(n) => onChange({ max: n ?? undefined })} />
           </label>
           {q.type === "slider" && (
             <label>
               {t("Schritt", "Step")}
-              <input type="number" min={0.01} disabled={disabled} value={q.step ?? ""} onChange={(e) => onChange({ step: num(e.target.value) })} />
+              <NumberInput min={0.01} whole={false} disabled={disabled} value={q.step} empty live onValue={(n) => onChange({ step: n ?? undefined })} />
             </label>
           )}
         </div>
@@ -229,13 +233,13 @@ export function QuestionEditor({
             <legend className={BOX_LEGEND}>{t("Zeilen (Aussagen)", "Rows (statements)")}</legend>
             {q.rows.map((r, i) => (
               <div key={r.field} className={OPTION}>
-                <input aria-label={t(`Zeile ${i + 1}`, `Row ${i + 1}`)} value={r.label} disabled={disabled} maxLength={300} onChange={(e) => onChange({ rows: q.rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                <input aria-label={t(`Zeile ${i + 1}`, `Row ${i + 1}`)} placeholder={t(`Aussage ${i + 1}`, `Statement ${i + 1}`)} autoFocus={added === `row-${i}`} value={r.label} disabled={disabled} maxLength={300} onChange={(e) => onChange({ rows: q.rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
                 <button type="button" className="icon-button" aria-label={t(`Zeile ${i + 1} entfernen`, `Remove row ${i + 1}`)} disabled={disabled || q.rows.length <= 1} onClick={() => onChange({ rows: q.rows.filter((_, j) => j !== i) })}>
                   <Trash />
                 </button>
               </div>
             ))}
-            <button type="button" className="text-button" disabled={disabled || q.rows.length >= 30} onClick={() => onChange({ rows: [...q.rows, { field: `new:${q.id}-${Math.random().toString(36).slice(2, 7)}`, label: t(`Aussage ${q.rows.length + 1}`, `Statement ${q.rows.length + 1}`) }] })}>
+            <button type="button" className="text-button" disabled={disabled || q.rows.length >= 30} onClick={() => (onChange({ rows: [...q.rows, { field: `new:${q.id}-${Math.random().toString(36).slice(2, 7)}`, label: "" }] }), setAdded(`row-${q.rows.length}`))}>
               <Plus /> {t("Zeile", "Row")}
             </button>
           </fieldset>
@@ -243,13 +247,13 @@ export function QuestionEditor({
             <legend className={BOX_LEGEND}>{t("Spalten (Antworten)", "Columns (answers)")}</legend>
             {q.columns.map((c, i) => (
               <div key={i} className={OPTION}>
-                <input aria-label={t(`Spalte ${i + 1}`, `Column ${i + 1}`)} value={c} disabled={disabled} maxLength={100} onChange={(e) => onChange({ columns: q.columns.map((x, j) => (j === i ? e.target.value : x)) })} />
+                <input aria-label={t(`Spalte ${i + 1}`, `Column ${i + 1}`)} placeholder={t(`Antwort ${i + 1}`, `Answer ${i + 1}`)} autoFocus={added === `column-${i}`} value={c} disabled={disabled} maxLength={100} onChange={(e) => onChange({ columns: q.columns.map((x, j) => (j === i ? e.target.value : x)) })} />
                 <button type="button" className="icon-button" aria-label={t(`Spalte ${i + 1} entfernen`, `Remove column ${i + 1}`)} disabled={disabled || q.columns.length <= 2} onClick={() => onChange({ columns: q.columns.filter((_, j) => j !== i) })}>
                   <Trash />
                 </button>
               </div>
             ))}
-            <button type="button" className="text-button" disabled={disabled || q.columns.length >= 12} onClick={() => onChange({ columns: [...q.columns, t(`Antwort ${q.columns.length + 1}`, `Answer ${q.columns.length + 1}`)] })}>
+            <button type="button" className="text-button" disabled={disabled || q.columns.length >= 12} onClick={() => (onChange({ columns: [...q.columns, ""] }), setAdded(`column-${q.columns.length}`))}>
               <Plus /> {t("Spalte", "Column")}
             </button>
           </fieldset>
@@ -278,7 +282,7 @@ export function ConditionEditor({
 }) {
   const t = useT();
   const targets: ConditionTarget[] = before.flatMap((q) => {
-    const label = texts[q.id]?.title;
+    const label = texts[q.id]?.title || t("Ohne Text", "No text");
     if (q.type === "matrix")
       return q.rows.map((row) => ({ field: row.field, label: `${label} – ${row.label}`, options: q.columns, kind: "choice" as const }));
     const target = fieldTarget({ id: q.field, name: label || "", type: storageType[q.type], options: texts[q.id]?.options });

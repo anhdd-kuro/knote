@@ -18,7 +18,6 @@
 import { z } from "zod";
 
 export type CallLayout = "speaker" | "gallery";
-export const CALL_LAYOUTS: readonly CallLayout[] = ["speaker", "gallery"];
 
 export const SCREEN_KEY = "screen:";
 export const screenKey = (peer: string) => `${SCREEN_KEY}${peer}`;

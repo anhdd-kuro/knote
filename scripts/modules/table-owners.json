@@ -49,7 +49,6 @@
     "emergency_keys": "auth",
     "error_digest_state": "admin",
     "file_credits": "files",
-    "file_links": "files",
     "file_texts": "files",
     "form_blocked": "forms",
     "form_challenges": "forms",

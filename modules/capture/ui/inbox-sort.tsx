@@ -5,10 +5,10 @@
 // ("Regel", "Wie zuletzt", "KI", "Zuletzt benutzt"). ✓ moves the item there
 // (POST /api/command inbox.apply: rows.transfer or record.toPage on the
 // server, checked there), "Ziel ändern" opens the move picker (#929),
-// "Überspringen" goes on, "Löschen" puts the record in the trash. With AI a
+// "Überspringen" goes on, "In den Papierkorb" deletes the record. With AI a
 // better title and a cleaned-up text are offered, old and new side by side;
 // only ticked and with ✓ are they applied (the old text stays a version).
-// Keys: Enter ✓, → skip, Del delete, E change destination, Esc close.
+// Keys: Enter ✓, → skip, Del trash, E change destination, Esc close.
 // Rules ("Wenn Titel enthält … → Ziel") are edited under "Regeln".
 import { useCallback, useRef, useState } from "react";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
@@ -40,11 +40,13 @@ import { LoadState } from "@/modules/ui/ui/load-state";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { MoveTargetPicker, searchHoldsEscape, touchInput } from "@/modules/documents/ui/move-target-picker";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { rememberMoveTarget, type MoveTarget } from "@/modules/database-model/move-targets";
 import { RULES_MAX, RULE_TEXT_MAX, type RuleField, type SortRule, type SortTier } from "@/modules/capture/inbox-sort-match";
 import type { SortFile, SortItem, applySort, sortQueue } from "../inbox-sort";
 import { slot, type Slots } from "@/modules/ui/host-slots";
 import { moduleShown } from "@/modules/feature-modules/feature-modules-client";
+import { focusAdded } from "@/modules/ui/ui/focus-after";
 
 type Queue = Awaited<ReturnType<typeof sortQueue>>;
 type AiProposal = { state: "loading" } | { state: "failed" } | { state: "done"; target: string | null; title: string; content: string };
@@ -291,7 +293,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (pending.current || loading || failed !== null || e.defaultPrevented || picking || rulesOpen || typing(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (pending.current || loading || failed !== null || e.defaultPrevented || picking || rulesOpen || typing(e.target) || e.altKey || e.ctrlKey || e.metaKey || singleKeyOff(e)) return;
     // Wherever the focus is in the dialog – also when it fell back to the
     // page because the focused button was disabled or removed (✓ clicked,
     // "Übersprungene ansehen") – but not in another layer on top of it.
@@ -522,7 +524,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
             <div className="no-select flex flex-wrap justify-end gap-2">
               <button type="button" className="button danger capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={() => remove().catch(reportError)} disabled={busy} aria-keyshortcuts="Delete">
                 <Trash size={16} aria-hidden="true" />
-                {t("Löschen", "Delete")}
+                {t("In den Papierkorb", "Move to trash")}
               </button>
               <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={skip} disabled={busy} aria-keyshortcuts="ArrowRight">
                 <ArrowRight size={16} aria-hidden="true" />
@@ -544,7 +546,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
               </button>
             </div>
             <p className="muted small m-0 text-right capture-narrow:hidden" aria-hidden="true">
-              {t("Enter einsortieren · → überspringen · Entf löschen · E Ziel ändern · Esc schließen", "Enter sort in · → skip · Del delete · E change destination · Esc close")}
+              {t("Enter einsortieren · → überspringen · Entf in den Papierkorb · E Ziel ändern · Esc schließen", "Enter sort in · → skip · Del move to trash · E change destination · Esc close")}
             </p>
             {skipped > 0 && <span className="sr-only">{t(`${skipped} übersprungen`, `${skipped} skipped`)}</span>}
           </>
@@ -669,7 +671,11 @@ function SortRules({
           type="button"
           className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center"
           disabled={saving || rules.length >= RULES_MAX || !firstTarget}
-          onClick={() => setRules((list) => [...list, { id: newRuleId(), field: "any", contains: "", target: firstTarget }])}
+          onClick={(e) => {
+            const list = e.currentTarget.closest(".inbox-sort-rules")?.querySelector("ol");
+            focusAdded(() => list?.children);
+            setRules((list) => [...list, { id: newRuleId(), field: "any", contains: "", target: firstTarget }]);
+          }}
         >
           <Plus size={16} aria-hidden="true" />
           {t("Regel hinzufügen", "Add rule")}

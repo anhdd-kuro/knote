@@ -67,6 +67,11 @@ function listTouchesPrivate(r: Routing, type: Internal) {
   for (let n = type._start; n; n = n.right) if (r.own.has(n.id.client)) return true;
   return false;
 }
+// What is written in private stays without a name, also once it is revealed:
+// a silent round is honest only when nobody can look up who wrote what.
+function withoutAuthor<T>(r: Routing, type: Internal, value: T) {
+  if (type === r.items && value instanceof Y.Map) value["_prelimContent"]?.delete("author");
+}
 function mapTarget<T>(r: Routing, type: Internal, key: string, value: T) {
   const latest = type._map.get(key);
   if (type === r.items) {
@@ -118,7 +123,15 @@ function patchYjs() {
   const map = Y.Map.prototype;
   const set = map.set;
   map.set = function <T>(this: Y.Map<T>, key: string, value: T) {
-    return routed(this, (r) => mapTarget(r, this, key, value), () => set.call(this, key, value));
+    return routed(
+      this,
+      (r) => {
+        const mine = mapTarget(r, this, key, value);
+        if (mine) withoutAuthor(r, this, value);
+        return mine;
+      },
+      () => set.call(this, key, value),
+    );
   };
   const list = Y.Array.prototype;
   const routeList = <Args extends [number, unknown[]] | [unknown[]]>(original: (...args: Args) => void) =>

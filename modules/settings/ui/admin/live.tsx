@@ -20,8 +20,10 @@ export function LiveBadge({ state, label }: { state: LiveState; label?: string }
           : t("Wird geladen", "Loading");
   return (
     <span className={`live-badge inline-flex items-center gap-fixed-6 text-secondary-text [font-size:var(--text-sm-plus)] whitespace-nowrap ${state}`} role="status">
-      {text}
-      {label && <span className="muted"> · {label}</span>}
+      <span>
+        {text}
+        {label && <span className="muted"> · {label}</span>}
+      </span>
     </span>
   );
 }

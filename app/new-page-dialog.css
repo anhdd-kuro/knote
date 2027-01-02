@@ -87,7 +87,7 @@
 
 /* Keep the selected template name visible. */
 .np-desc {
-  margin: 10px 2px 0;
+  margin: 10px 0 0;
   min-height: 19px;
   font-size: var(--text-md);
   color: var(--muted);

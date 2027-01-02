@@ -37,7 +37,6 @@ import type { Identity, Row } from "@/modules/shared/types";
 const command: CommandRunner = (user, body) => registeredCommandRunner()(user, body);
 
 export const MAX_WATCH_ACTIONS = 25;
-export const ACTION_LOG_DAYS = 7;
 // A reservation left behind by a request that never finished (its process
 // ended) is taken over after this long.
 const STALE_RESERVATION_MS = 2 * 60_000;
@@ -218,7 +217,7 @@ async function firstWorkspace(user: Identity) {
   const { isGuest } = await import("@/modules/workspaces/permissions");
   for (const { workspace_id } of await all<{ workspace_id: string }>("SELECT workspace_id FROM members WHERE user_id=? AND role IN ('owner','editor') ORDER BY workspace_id", user.id))
     if (!(await isGuest(user, workspace_id))) return workspace_id;
-  throw new HttpError(409, ct("Kein Arbeitsbereich, in dem du Aufgaben anlegen kannst.", "No workspace where you can add tasks."));
+  throw new HttpError(409, ct("Kein Arbeitsbereich, in dem du Aufgaben erstellen kannst.", "No workspace where you can add tasks."));
 }
 
 async function capture(ctx: Ctx, b: z.infer<(typeof watchActionSchemas)["capture"]>) {

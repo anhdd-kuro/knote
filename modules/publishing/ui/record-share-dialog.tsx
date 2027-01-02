@@ -261,7 +261,8 @@ function RecordPanel<Result>({ open, onClose, pageId, rowId, title, mutate, onEr
                         className="sh-value inline-flex items-center gap-fixed-4 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)] text-end wrap-anywhere"
                         aria-expanded={protection === key}
                         aria-controls={`${id}-${key}-panel`}
-                        aria-describedby={`${id}-${key}`}
+                        id={`${id}-${key}-value`}
+                        aria-labelledby={`${id}-${key} ${id}-${key}-value`}
                         onClick={() => setProtection(protection === key ? null : key)}
                       >
                         {value}

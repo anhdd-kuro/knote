@@ -23,7 +23,8 @@ const { run, one, all, id } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command } = await import("../modules/api/api");
 const { withContentLocale } = await import("../modules/platform/content-locale");
-const { setMailSender, flushMailQueue } = await import("../modules/notifications/mail");
+const { setMailSender } = await import("../modules/notifications/mail");
+const { mailsSent } = await import("./helpers/mail-queue");
 const { drainWorkflows } = await import("../modules/workflows/queue");
 const { nodeSpec } = await import("../modules/workflows/catalog");
 const inbound = await import("../modules/capture/inbound-mail");
@@ -40,7 +41,7 @@ after(() => {
 });
 const flush = async () => {
   await new Promise((r) => setTimeout(r, 30));
-  await flushMailQueue(Date.now() + 1000);
+  await mailsSent();
   const out = [...sent];
   sent.length = 0;
   return out;

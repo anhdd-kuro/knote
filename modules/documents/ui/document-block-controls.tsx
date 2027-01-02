@@ -138,7 +138,6 @@ import { openFileVersions, uploadFileVersion } from "@/modules/files/ui/file-ver
 import { PAGE_CHIP, chipDisplay, chipsIn, setChipDisplay, type ChipDisplay } from "@/modules/document-model/page-chip";
 import EmojiPicker from "@/modules/ui/ui/emoji-picker";
 import { TEXT_DIRECTION_TYPES, setBlockDirection, textDirection, type BlockDirection } from "@/modules/document-model/text-direction";
-import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { BlockMenu, type BlockMenuClose, type BlockMenuItem, type BlockMenuView } from "./block-menu";
 import { registerBlockMenuOpener, type BlockMenuRequest } from "@/modules/documents/block-menu-request";
 import { lastBlockColor, rememberBlockColor } from "@/modules/documents/recent-colors";
@@ -150,7 +149,8 @@ import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { CAPTION_KINDS, captionText } from "@/modules/document-model/block-captions";
 import { editCaption } from "@/modules/editor-kit/ui/block-captions-view";
 import { useBlockHandlesAlways } from "@/modules/documents/block-handle-prefs";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { floatingMenuOpened, onOtherFloatingMenu } from "@/modules/editor-kit/floating-menu";
 import { LINKED_SEARCH_EVENT, linkedBlockOptions } from "@/modules/database-model/linked-block-options";
@@ -440,6 +440,7 @@ export function DocumentBlockControls({
   // The names of the blocks: link texts change with who may read what.
   useLinkTargetsVersion();
   const t = useT();
+  const keyHints = useKeyboardHints();
   const phone = usePhone();
   const surface = useRef<HTMLDivElement>(null);
   const [selectionPositions, setSelectionPositions] = useState<number[]>([]);
@@ -1802,7 +1803,7 @@ export function DocumentBlockControls({
       done();
       return indent(event.shiftKey);
     }
-    if ((key === "/" && !mod) || (mod && key === "/")) {
+    if ((key === "/" && !mod && !singleKeyOff(event)) || (mod && key === "/")) {
       done();
       const handle = surface.current?.querySelector<HTMLElement>(`.document-block-handle[data-block-pos="${Math.min(...selected.current)}"]`);
       if (handle) setMenu({ anchor: handle.getBoundingClientRect(), handle, view: "main" });
@@ -2946,7 +2947,7 @@ export function DocumentBlockControls({
     const removal = checkedRemoval(editor.state.doc, positions);
     if (!removal.removed) return;
     const before = editor.state.doc;
-    const question = deleteCheckedQuestion(t, removal);
+    const question = deleteCheckedQuestion(t, removal, keyHints.suffix("Mod+Z"));
     if (!(await confirmDanger(question.text, question.confirm))) return;
     if (editor.isDestroyed || !editor.isEditable) return;
     // Someone changed these tasks while the question was open: nothing

@@ -155,6 +155,7 @@ export function Toaster() {
     const timer = setTimeout(() => dismissToast(toast.id), toast.duration ?? (toast.tone === "error" ? 8000 : 5000));
     return () => clearTimeout(timer);
   }, [toast, paused]);
+  const run = (shown: Shown) => close(shown, shown.action?.run);
   // Mod+Z while an undo offer is visible.
   useSubscription(() => {
     if (toast?.tone !== "undo" || !toast.action) return () => {};
@@ -169,11 +170,11 @@ export function Toaster() {
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [toast, keyHints.mac]);
-  function run(shown: Shown) {
+  function close(shown: Shown, then?: () => void) {
     // The focus was on the toast: it goes back to the page instead of the body.
     const hadFocus = ref.current?.contains(document.activeElement);
     dismissToast(shown.id);
-    shown.action?.run();
+    then?.();
     if (hadFocus) document.querySelector("main")?.focus({ preventScroll: true });
   }
   const combo = keyHints.keys(UNDO_COMBO);
@@ -232,7 +233,7 @@ export function Toaster() {
         type="button"
         className="icon-button"
         aria-label={t("Meldung schließen", "Close message")}
-        onClick={() => dismissToast(toast.id)}
+        onClick={() => close(toast)}
       >
         <X size={16} />
       </button>

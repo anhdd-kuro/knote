@@ -21,6 +21,7 @@ import { contactsPageData } from "@/modules/contacts/contacts";
 import { deviceCalendarPageData } from "@/modules/record-access/device-calendar-records";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { readOnlyFieldIds } from "@/modules/record-access/field-access";
+import { buttonWorkflowNames } from "./record-button-server";
 import { readableDatabase, visibleFields } from "@/modules/database-model/visible-fields";
 import { pageImages, pageFiles } from "@/modules/document-model/page-covers";
 import { appRows, presentRows, rowsCursor } from "@/modules/databases/row-delta";
@@ -239,6 +240,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
       database: await readableDatabase(user, p, data),
       // Visible properties this person may not change.
       readOnlyFields: await readOnlyFieldIds(user, p, data.fields),
+      ...(role !== "viewer" && data.fields.some((f) => f.type === "button") && { buttonWorkflows: await buttonWorkflowNames(user, p, await visibleFields(user, p, data.fields)) }),
       relationPairs: await relationPairs(pid),
       ...records,
       rowTemplates: await rowTemplates(pid),

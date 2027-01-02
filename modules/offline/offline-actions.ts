@@ -40,6 +40,8 @@ export const onlineOnlyActions: ReadonlySet<string> = new Set([
   "space.publish",
   // An answer of a database's form: its checks and defaults are the server's.
   "form.submit",
+  // A pressed button runs automations now or not at all (#2087).
+  "row.button",
 ]);
 const actionName = z.string();
 export const needsServer = (body: { action?: unknown }) => {

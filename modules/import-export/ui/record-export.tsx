@@ -29,8 +29,8 @@ export async function downloadMarkdown(pageId: string, title: string, format: "m
   downloadBlob(`${exportName(title)}.${format === "zip" ? "zip" : "md"}`, await response.blob());
 }
 
-// The database toolbar: one "Export" menu instead of a lone CSV button.
-export function DatabaseExportMenu({
+// The entries of a database's export menu; `busy`: Word is being made.
+export function useDatabaseExport({
   pageId,
   title,
   onCsv,
@@ -40,7 +40,6 @@ export function DatabaseExportMenu({
   onPdf,
   selected = 0,
   onPdfTemplates,
-  sub = false,
 }: {
   // An entry of the toolbar's "…" menu with the formats as its submenu,
   // instead of a button of its own.
@@ -135,7 +134,13 @@ export function DatabaseExportMenu({
       )}
     </>
   );
-  if (sub)
+  return { items, busy };
+}
+
+export function DatabaseExportMenu(props: Parameters<typeof useDatabaseExport>[0]) {
+  const t = useT();
+  const { items, busy } = useDatabaseExport(props);
+  if (props.sub)
     return (
       <Dropdown.Sub>
         <Dropdown.SubTrigger className="dropdown-item page-menu-sub-trigger" aria-busy={busy || undefined}>

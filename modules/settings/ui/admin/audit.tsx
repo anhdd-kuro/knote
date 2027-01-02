@@ -10,7 +10,7 @@ import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable } from "@/modules/ui/ui/form-primitives";
 import { useAdminData } from "../admin-context";
-import { AdminLoading } from "../shell";
+import { AdminPending } from "../shell";
 import { AdminStatus } from "./parts";
 import { auditTime } from "./format";
 
@@ -42,7 +42,7 @@ export default function AuditSection() {
   const people = useMemo(() => [...new Set(entries.map((a) => a.name || ""))].sort((a, b) => a.localeCompare(b)), [entries]);
   // "page.update" → "page": the kinds of change that occur.
   const kinds = useMemo(() => [...new Set(entries.map((a) => a.action.split(".")[0]))].sort(), [entries]);
-  if (!data) return <AdminLoading />;
+  if (!data) return <AdminPending />;
   const needle = query.trim().toLocaleLowerCase();
   const shown = entries.filter(
     (a) =>

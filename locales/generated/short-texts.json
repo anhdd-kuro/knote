@@ -128,9 +128,6 @@
   "{0} down": [
     "{0} nach unten"
   ],
-  "{0} file(s)": [
-    "{0} Datei(en)"
-  ],
   "{0} files": [
     "{0} Dateien"
   ],
@@ -195,6 +192,9 @@
   "{0} mails": [
     "{0} Mails"
   ],
+  "{0} masks": [
+    "{0} Masken"
+  ],
   "{0} min": [
     "{0} Min",
     "{0} Min.",
@@ -243,7 +243,7 @@
   "{0} over": [
     "{0} über"
   ],
-  "{0} own": [
+  "{0} owned": [
     "{0} eigene"
   ],
   "{0} pages": [
@@ -294,11 +294,8 @@
   "{0} up": [
     "{0} nach oben"
   ],
-  "{0} vote(s)": [
-    "{0} Stimme(n)"
-  ],
-  "{0} vote(s){1}": [
-    "{0} Stimme(n){1}"
+  "{0} votes": [
+    "{0} Stimmen"
   ],
   "{0} words": [
     "{0} Wörter"
@@ -308,6 +305,9 @@
   ],
   "{0}, {1} days": [
     "{0}, {1} Tage"
+  ],
+  "{0}, {1} of {2}": [
+    "{0}, {1} von {2}"
   ],
   "{0}, {1} times": [
     "{0}, {1}-mal"
@@ -492,9 +492,6 @@
   "File “{0}” ({1})": [
     "Datei „{0}“ ({1})"
   ],
-  "Files {0} / {1}": [
-    "Dateien {0} / {1}"
-  ],
   "Fill {0}": [
     "Füllung {0}"
   ],
@@ -524,6 +521,9 @@
   ],
   "Go to {0}": [
     "Gehe zu {0}"
+  ],
+  "Grey {0}%": [
+    "Grau {0} %"
   ],
   "Group “{0}”": [
     "Gruppe „{0}“"
@@ -677,6 +677,9 @@
   ],
   "Move {0}": [
     "{0} verschieben"
+  ],
+  "Moved “{0}”": [
+    "„{0}“ verschoben"
   ],
   "Moved: {0}": [
     "Verschoben: {0}"
@@ -942,6 +945,9 @@
   ],
   "View: {0}": [
     "Ansicht: {0}"
+  ],
+  "Week {0}": [
+    "KW {0}"
   ],
   "With: {0}": [
     "Bei: {0}"

@@ -11,6 +11,7 @@ import { ArrowSquareOut, LinkSimple, PencilSimpleLine } from "@phosphor-icons/re
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { PageSize } from "@/modules/shared/ink/coords";
 import type { NotebookLink, NotebookLinkTarget } from "@/modules/notebooks/notebook-organize-model";
+import { useKeyMoves } from "./use-key-moves";
 
 type Moving = { id: string; pointer: number; x: number; y: number; resize: boolean; base: NotebookLink; moved: boolean; next: NotebookLink | null };
 
@@ -40,6 +41,7 @@ export function SheetLinks({
   const moving = useRef<Moving | null>(null);
   const [preview, setPreview] = useState<NotebookLink | null>(null);
   const suppress = useRef(false);
+  const keys = useKeyMoves<NotebookLink>(size, (next) => onChange?.(links.map((l) => (l.id === next.id ? next : l))));
   if (!links.length) return null;
   const pct = (v: number, of: number) => `${(v / (of || 1)) * 100}%`;
   const down = (event: React.PointerEvent, link: NotebookLink, resize = false) => {
@@ -89,14 +91,21 @@ export function SheetLinks({
   return (
     <div ref={root} className="notebook-links ink-ui" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {links.map((stored) => {
-        const link = preview?.id === stored.id ? preview : stored;
+        const link = preview?.id === stored.id ? preview : keys.moved?.id === stored.id ? keys.moved : stored;
+        const byKeys = editable && {
+          "aria-description": stored.label
+            ? t("Pfeiltasten verschieben den Link.", "Arrow keys move the link.")
+            : t("Pfeiltasten verschieben den Link, mit Umschalt ändern sie die Größe.", "Arrow keys move the link, with Shift they change its size."),
+          onKeyDown: (e: React.KeyboardEvent) => keys.onKeyDown(e, stored, stored.label ? undefined : 16),
+          onBlur: keys.settle,
+        };
         const where = "sheet" in link.target ? t(`Zu ${sheetName(link.target.sheet)}`, `To ${sheetName(link.target.sheet)}`) : t("Seite öffnen", "Open page");
         const href = "page" in link.target ? pageHref(link.target.page) : `#sheet-${link.target.sheet}`;
         const style = { left: pct(link.x, size.width), top: pct(link.y, size.height) };
         if (link.label)
           return (
             <span key={link.id} className={`notebook-link-chip absolute inline-flex items-center gap-fixed-2 pointer-events-auto${editable ? " is-editable" : ""}`} style={style}>
-              <a href={href} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false}>
+              <a href={href} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false} {...byKeys}>
                 {"page" in link.target ? <ArrowSquareOut size={14} /> : <LinkSimple size={14} />}
                 {link.label}
               </a>
@@ -113,8 +122,8 @@ export function SheetLinks({
             className={`notebook-link-area absolute [background:color-mix(in_srgb,_var(--blue)_5.098%,_transparent)]${areas ? " is-active" : ""}${editable ? " is-editable" : ""}`}
             style={{ ...style, width: pct(link.w, size.width), height: pct(link.h, size.height) }}
           >
-            {areas && <a href={href} className="notebook-link-hit absolute inset-[0] pointer-events-auto touch-none" aria-label={where} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false} />}
-            <a href={href} className="notebook-link-badge absolute -top-fixed-10 -left-fixed-10 flex items-center justify-center w-fixed-22 h-fixed-22 pointer-events-auto touch-none" aria-label={where} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false}>
+            {areas && <a href={href} className="notebook-link-hit absolute inset-[0] pointer-events-auto touch-none" aria-label={where} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false} {...byKeys} />}
+            <a href={href} className="notebook-link-badge absolute -top-fixed-10 -left-fixed-10 flex items-center justify-center w-fixed-22 h-fixed-22 pointer-events-auto touch-none" aria-label={where} title={where} onPointerDown={(e) => down(e, stored)} onClick={(e) => follow(e, link.target)} draggable={false} {...byKeys}>
               <LinkSimple size={13} />
             </a>
             {editable && onEdit && (

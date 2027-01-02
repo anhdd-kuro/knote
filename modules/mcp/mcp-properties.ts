@@ -19,6 +19,7 @@ import { LINK_FORMAT, linkIconOffered } from "@/modules/database-model/cell-link
 import { FORMULA_MAX_LENGTH, rewriteFormulaReferences, validateFormula } from "@/modules/shared/formula";
 import { OPTION_COLORS } from "@/modules/database-model/option-colors";
 import { cleanOptions, type OptionRename } from "@/modules/databases/option-renames";
+import { BUTTON_LABEL_MAX } from "@/modules/shared/record-button";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { rollupAggregates } from "@/modules/database-model/rollups";
 import { suggestedPrefix } from "@/modules/database-model/ticket-ids";
@@ -51,13 +52,15 @@ export const PROPERTY_TYPES = [
   "updated_at",
   "created_by",
   "updated_by",
+  "button",
 ] as const satisfies readonly FieldType[];
 export const PROPERTY_TYPE_TEXT =
-  "Types: text (formatted text; the title is plain text), number, date, select (one option – also for a status), multiselect (several options or tags), checkbox, url, email, phone, checklist, person, relation (records of a database), rollup (a value computed over a relation), formula, files, id (a ticket number like WEB-12), aliases (other names of the record, one per database), created_at, updated_at, created_by, updated_by (filled automatically).";
+  "Types: text (formatted text; the title is plain text), number, date, select (one option – also for a status), multiselect (several options or tags), checkbox, url, email, phone, checklist, person, relation (records of a database), rollup (a value computed over a relation), formula, files, id (a ticket number like WEB-12), aliases (other names of the record, one per database), created_at, updated_at, created_by, updated_by (filled automatically), button (no value: pressing it in a record runs the automations and workflows with this button as their trigger; command row.button).";
 
 // Which setting fits which type.
 type PropertySettings = PropertyChange & { twoWay?: boolean; inverseName?: string };
 const SETTING_TYPES: [keyof PropertySettings, readonly FieldType[]][] = [
+  ["buttonLabel", ["button"]],
   ["options", ["select", "multiselect"]],
   ["optionColors", ["select", "multiselect"]],
   ["renameOptions", ["select", "multiselect"]],
@@ -112,6 +115,7 @@ export const propertySettings = {
   relationProperty: z.string().max(500).optional().describe("rollup: the relation property of this database (name or ID)"),
   rollupProperty: z.string().max(500).optional().describe("rollup: the property of the linked database to compute over (name or ID); not needed for aggregate count"),
   aggregate: z.enum(rollupAggregates).optional().describe("rollup: what to compute (default count)"),
+  buttonLabel: z.string().trim().max(BUTTON_LABEL_MAX).optional().describe("button: its text (default: the property's name)"),
   formula: z
     .string()
     .max(FORMULA_MAX_LENGTH)
@@ -206,6 +210,7 @@ function applySettings(field: Field, change: PropertyChange) {
   if (change.showWithSubPages !== undefined) field.showWithSubPages = change.showWithSubPages || undefined;
   if (change.aggregate !== undefined) field.aggregate = change.aggregate;
   if (change.prefix !== undefined) field.prefix = change.prefix;
+  if (change.buttonLabel !== undefined) field.buttonLabel = change.buttonLabel || undefined;
   if (field.type === "select" || field.type === "multiselect") field.options ??= [];
   // Colours only for options the property has (#242).
   if (field.optionColors)

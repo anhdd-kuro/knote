@@ -1,34 +1,24 @@
 "use client";
 // Settings → API & KI-Assistenten → Verbundene Apps (#1862, modules/auth/oauth.ts):
 // the apps this person connected by signing in, and how to end that.
-import { accountMessage } from "./account-message";
+import { accountMessage, readAccount } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { PlugsConnected } from "@phosphor-icons/react";
 import type { ConnectedApps } from "@/modules/auth/oauth";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
+import { GroupLoading, SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { api } from "@/modules/ui/ui/ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
 
 export function useConnectedApps(onError: (message: string) => void) {
-  const [state, setState] = useState<ConnectedApps | null>(null);
-  const read = useCallback((signal: AbortSignal) => api<ConnectedApps>("/api/oauth/apps", undefined, {}, signal), []);
-  useAbortableTask(read, { onSuccess: setState, onError: (cause) => onError(accountMessage(cause)) });
-  // Never rejects: what goes wrong is reported.
-  const load = async () => {
-    try {
-      setState(await api<ConnectedApps>("/api/oauth/apps"));
-    } catch (cause) {
-      onError(accountMessage(cause));
-    }
-  };
-  return { state, load };
+  const { data: state, error, reload: load } = useLoad(() => readAccount<ConnectedApps>("/api/oauth/apps"), { onError });
+  return { state, error, load };
 }
 
-export function ConnectedAppsSettings({ state, load, onError }: ReturnType<typeof useConnectedApps> & { onError: (message: string) => void }) {
+export function ConnectedAppsSettings({ state, error, load, onError }: ReturnType<typeof useConnectedApps> & { onError: (message: string) => void }) {
   const t = useT();
   const [busy, setBusy] = useState("");
   const when = (ms: number | null) => (ms ? displayDateTime(ms) : t("nie", "never"));
@@ -39,7 +29,12 @@ export function ConnectedAppsSettings({ state, load, onError }: ReturnType<typeo
     await load();
     setBusy("");
   };
-  if (!state) return null;
+  if (!state)
+    return (
+      <SettingGroup id="connected-apps" title={t("Verbundene Apps", "Connected apps")}>
+        <GroupLoading error={error} onRetry={load} />
+      </SettingGroup>
+    );
   return (
     <SettingGroup
       id="connected-apps"

@@ -178,7 +178,7 @@ export function AiPictureDialog({
       <span>{error}</span>
     </p>
   );
-  const modeText = { text: t("Text erkennen", "Recognise text"), prompt: t("Eigene Anweisung", "Own instruction") } satisfies Record<PictureMode, string>;
+  const modeText = { text: t("Text erkennen", "Recognise text"), prompt: t("Eigene Anweisung", "Custom instruction") } satisfies Record<PictureMode, string>;
   return (
     <Modal sheet open onClose={onClose} title={title} className="ai-picture" onCloseAutoFocus={onCloseAutoFocus}>
       {step === "done" && answer ? (

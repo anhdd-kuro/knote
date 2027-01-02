@@ -50,6 +50,14 @@ for (let i = 0; i < args.length; i++) {
     flags[flags.length - 1] = `${arg}=${value}`;
   }
 }
+// CI passes a timing-based shard. Explicit file arguments take precedence.
+if (!named.length && process.env.TEST_FILES) {
+  named.push(...process.env.TEST_FILES.split(/\s+/).filter(Boolean).map(file => relative(root, resolve(file))));
+  if (!named.length) {
+    console.error("test: TEST_FILES contains no file names");
+    process.exit(1);
+  }
+}
 const missing = named.filter((file) => !existsSync(resolve(root, file)));
 if (missing.length) {
   console.error(`test: no such file: ${missing.join(", ")}`);

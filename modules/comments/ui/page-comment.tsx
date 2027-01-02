@@ -175,12 +175,12 @@ export function PageComment({
         {internal}
         {comment.external?.original && (
           <details className="comment-mail-original mx-0 mt-0.5 mb-1.5 text-sm">
-            <summary className="cursor-pointer text-secondary-text">{t("Ganze E-Mail anzeigen", "Show full e-mail")}</summary>
+            <summary className="fold-summary cursor-pointer text-secondary-text">{t("Ganze E-Mail anzeigen", "Show full e-mail")}</summary>
             <pre className="mx-0 mt-1.5 mb-0 max-h-80 overflow-auto rounded-[0.375rem] border border-border bg-background p-2 font-inherit whitespace-pre-wrap text-foreground wrap-anywhere">{comment.external.original}</pre>
           </details>
         )}
         {!editing && ((!system && (comment.author_id || external)) || mine || comment.removable) && (
-          <div className="page-comment-actions flex flex-wrap items-center gap-x-1 gap-y-0.5">
+          <div className="page-comment-actions flex flex-wrap items-center gap-x-1 gap-y-0.5 pointer-coarse:gap-0 pointer-coarse:[&:not(:has(.reaction-button))]:-ms-fixed-13 pointer-coarse:[&_.icon-button]:size-(--control-touch) pointer-coarse:[&_.reaction-button]:me-1 pointer-coarse:[&_.reactions]:mx-0 pointer-coarse:[&_.reactions]:my-0 pointer-coarse:[&_.reactions]:gap-x-0 pointer-coarse:[&_.reactions]:gap-y-1 pointer-coarse:[&+.text-button]:mt-2">
             {(comment.author_id || external) && !system && (
               <Reactions
                 reactions={comment.reactions || []}
@@ -197,7 +197,7 @@ export function PageComment({
               />
             )}
             {mine && comment.locked && (
-              <span className="inline-flex size-6.5 cursor-help items-center justify-center text-muted-foreground" role="img" title={lockedHint} aria-label={lockedHint}>
+              <span className="inline-flex size-6.5 pointer-coarse:size-(--control-touch) cursor-help items-center justify-center text-muted-foreground" role="img" title={lockedHint} aria-label={lockedHint}>
                 <LockSimple aria-hidden="true" />
               </span>
             )}

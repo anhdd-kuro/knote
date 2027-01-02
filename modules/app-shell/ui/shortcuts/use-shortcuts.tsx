@@ -1,3 +1,4 @@
+import { answerRing } from "@/modules/calls/ring-keys";
 import { foldAllSections } from "@/modules/ui/heading-folds";
 import { findSection, parseSettingsHash } from "@/modules/settings-kit/settings-sections";
 import { isSettingsOverview } from "@/modules/settings-kit/settings-back";
@@ -51,6 +52,10 @@ export function useShortcuts({ core, dialogs, docListPlace, env, frames, journal
   const { titledPages } = view;
   const runShortcut = (action: ShortcutAction) => {
     switch (action) {
+      case "callAccept":
+      case "callDecline":
+        answerRing(action);
+        break;
       case "search":
         // Open: closes and keeps what was typed for the next time.
         if (searchOpen()) palette.current?.hide();

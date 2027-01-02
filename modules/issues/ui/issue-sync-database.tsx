@@ -1,6 +1,6 @@
 "use client";
 import { formatDateTime } from "@/modules/ui/clock";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useRef } from "react";
 import { z } from "zod";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -17,8 +17,9 @@ import type { IssueProvider as Provider } from "@/modules/shared/issue-types";
 import type { PublicMapState } from "../issue-sync-repos";
 import { Select } from "@/modules/ui/ui/select";
 import { ApiError, api, Modal } from "@/modules/ui/ui/ui";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
-import { CONTROL, EmptyState, ResponsiveTable, StatusBadge, type Column } from "@/modules/ui/ui/form-primitives";
+import { confirmOf, useSaveButton, CONTROL, EmptyState, ResponsiveTable, StatusBadge, type Column } from "@/modules/ui/ui/form-primitives";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { pageLocationHash, parsePageLocation } from "@/modules/ui/page-location";
 import { completeStatusMap, ISSUE_FIELD_TYPES, ISSUE_FIELDS, type IssueField, type StatusEntry, currentMapping, mappedProperty, suggestedMapping, type IssueMapping } from "@/modules/issues/issue-sync-mapping";
@@ -100,6 +101,9 @@ export function IssueSyncDialog(props: DialogProps) {
 function PageIssueDialog({ page, database, editable, open, onClose }: DialogProps & { open: boolean; onClose: () => void }) {
   const t = useT();
   const [status, setStatus] = useState<Status | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [saveStatus, confirmSave] = useSaveButton();
   const [connectionId, setConnectionId] = useState("");
   // One line per repository, at least one.
   const [repos, setRepos] = useState<string[]>([""]);
@@ -126,15 +130,21 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
     setRepos(list.length ? list : [""]);
     setLabelRepos(list.join("\n"));
   };
-  const request = useCallback(
-    (signal?: AbortSignal) => api<Status>(`/api/issue-sync?page=${page.id}`, undefined, {}, signal),
-    [page.id],
-  );
+  const run = useRef(0);
+  const request = useCallback(async (signal?: AbortSignal) => {
+    const mine = ++run.current;
+    try {
+      const next = await api<Status>(`/api/issue-sync?page=${page.id}`, undefined, {}, signal);
+      return mine === run.current ? next : undefined;
+    } catch (error) {
+      if (mine === run.current) throw error;
+      return undefined;
+    }
+  }, [page.id]);
   const loadWhenOpen = useCallback(
-    (signal: AbortSignal): Promise<Status | undefined> => (open ? request(signal) : Promise.resolve(undefined)),
+    (signal: AbortSignal) => (open ? request(signal) : Promise.resolve(undefined)),
     [open, request],
   );
-  // `keep`: only the status – what is entered and not saved yet stays.
   const applyStatus = (next: Status, keep = false) => {
     setStatus(next);
     if (keep) return;
@@ -152,14 +162,17 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
     }
   };
   useAbortableTask(loadWhenOpen, {
+    reload: retry,
     onStart: () => {
+      setFailed(null);
       setTaken(null);
       setMessage("");
+      setStatus(null);
     },
     onSuccess: (next) => {
-      if (next !== undefined) applyStatus(next);
+      if (next) applyStatus(next);
     },
-    onError: (error) => setMessage(error.message),
+    onError: setFailed,
   });
   // The repositories' labels: the suggested labels of the statuses in between.
   const manage = !!status?.manage;
@@ -178,9 +191,11 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
     setTaken(null);
     try {
       const answer = await fn();
-      applyStatus(await request(), keep);
+      const next = await request();
+      if (next) applyStatus(next, keep);
       result = answer;
     } catch (error) {
+      setFailed(error instanceof Error ? error : new Error(String(error)));
       // Already synced with another database: named and linked when the person may open it.
       // Anyone else gets the neutral message alone.
       const conflict = error instanceof ApiError && error.status === 409 ? error.data : undefined;
@@ -344,15 +359,19 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
     },
   ];
   const save = () =>
-    work(async () => {
-      await api("/api/command", {
-        action: "issueSync.map",
-        pageId: page.id,
-        connectionId,
-        repos: entered,
-        config: { ...config, status: config.status && statusField ? { field: config.status.field, map: statusMap } : null },
-      });
+    confirmSave(async () => {
+      if (!(await work(store))) throw new Error();
     });
+  const store = async () => {
+    await api("/api/command", {
+      action: "issueSync.map",
+      pageId: page.id,
+      connectionId,
+      repos: entered,
+      config: { ...config, status: config.status && statusField ? { field: config.status.field, map: statusMap } : null },
+    });
+    return true;
+  };
   const failing = !!state?.error;
   const badge = !status?.map ? (
     <StatusBadge tone="off">{t("Nicht verbunden", "Not connected")}</StatusBadge>
@@ -380,9 +399,11 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
   return (
     <Modal sheet open={open} onClose={onClose} title={t("Issues synchronisieren", "Sync issues")} subtitle={page.title} wide dirty={unsaved}>
       {!status ? (
-        <p className={message ? "error" : "muted"} role={message ? "alert" : "status"}>
-          {message || t("Wird geladen …", "Loading …")}
-        </p>
+        <LoadState size="sm" error={failed} onRetry={() => setRetry((n) => n + 1)}>
+          <p className="muted" role="status">
+            {t("Wird geladen …", "Loading …")}
+          </p>
+        </LoadState>
       ) : (
         <div className={DIALOG}>
           <p className="muted">
@@ -650,9 +671,9 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
                 </button>
               )}
               {status.connections.length > 0 && (
-                <button type="button" className="button primary" disabled={busy || !connectionId || !config.title} onClick={() => save()}>
+                <ConfirmButton className="button primary" disabled={busy || !connectionId || !config.title} state={confirmOf(saveStatus)} done={t("Gespeichert", "Saved")} onClick={() => save()}>
                   {status.map ? t("Zuordnung speichern", "Save mapping") : t("Verbinden", "Connect")}
-                </button>
+                </ConfirmButton>
               )}
             </div>
           )}

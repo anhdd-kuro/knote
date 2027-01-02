@@ -364,7 +364,7 @@ export async function prepareManualApply(user: Identity, pageId: string, body: P
     throw new HttpError(409, "Diese Kennung ist bereits vergeben.");
   const { page, row } = await requireRow(user, pageId, input.rowId, true);
   const template = await selectedRowTemplate(page.id, input.templateId);
-  if (!template) throw new HttpError(404, "Datensatzvorlage nicht gefunden.");
+  if (!template) throw new HttpError(404, "Eintragsvorlage nicht gefunden.");
   return { input, page, row, template };
 }
 

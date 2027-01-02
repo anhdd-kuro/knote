@@ -144,3 +144,37 @@ test("a draft saved before the account's folders are known asks for them first",
   await runtime.saveDraft("one", message, null);
   assert.deepEqual(asked, ["LIST", "LIST", "Entw", "Entw"]);
 });
+
+test("news that do not stop: the folder is synced again after a pause, never left waiting in IDLE", async (t) => {
+  const { MailRuntime } = await import("../modules/mail/ui/runtime");
+  const runtime = new MailRuntime({ relay: "/x", ai: false, oauth: {}, connections: 4, dailyMb: 0 } as never, "me");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const abort = new AbortController();
+  const dirty = new Set(["one"]);
+  let syncs = 0;
+  let waiting = 0;
+  const client = {
+    idle: async () => {
+      waiting++;
+      assert.equal(dirty.has("one"), false, "IDLE does not tell of these news again");
+      abort.abort();
+    },
+  };
+  Object.assign(runtime, {
+    dirty,
+    account: () => ({ id: "one" }),
+    exclusive: (_account: string, work: (connection: typeof client) => Promise<void>) => work(client),
+    ensureSelected: async () => undefined,
+    // Each of the first six syncs hears of more while it runs.
+    syncFolder: async () => { if (++syncs <= 6) dirty.add("one"); },
+  });
+  const done = runtime["watch"]("one", runtime["generation"], abort.signal);
+  const settle = async () => {
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+  };
+  await settle();
+  assert.deepEqual([syncs, waiting], [5, 0], "five at once, then a pause");
+  t.mock.timers.tick(2000);
+  await done;
+  assert.deepEqual([syncs, waiting], [7, 1]);
+});

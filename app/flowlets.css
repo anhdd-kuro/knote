@@ -598,7 +598,7 @@ html[data-theme="dark"] .flowlet-code {
   color: var(--secondary);
   font-size: var(--text-md);
 }
-.flowlet-field :is(input, textarea) {
+.flowlet-field :is(input, textarea, .fp-select) {
   width: 100%;
   min-width: 0;
 }
@@ -616,6 +616,7 @@ html[data-theme="dark"] .flowlet-code {
   border: 0;
 }
 .flowlet-grants legend {
+  padding: 0 var(--space-1);
   margin-bottom: var(--space-2);
 }
 .flowlet-grants .checkbox-label {

@@ -34,7 +34,7 @@ export function ProtectionChips({ password, expiresAt }: { password: boolean; ex
       {password && (
         <span className="tag">
           <LockSimple aria-hidden />
-          {t("Passwort", "Password")}
+          {t("Passwort", "password")}
         </span>
       )}
       {expiresAt &&

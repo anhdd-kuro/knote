@@ -12,10 +12,11 @@
 //   - the keyboard shortcuts themselves (modules/calls/shortcuts.ts).
 // Phones turned sideways show the call in the full view by themselves.
 import { useRef } from "react";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { ArrowsIn, ArrowsOut, CornersIn, CornersOut, PictureInPicture, SquaresFour, UserSquare, WifiLow, X, CircleNotch } from "@phosphor-icons/react";
 import { formatCombo, isMacPlatform, matchAction } from "@/modules/ui/keymap";
+import { idleRingAction } from "@/modules/calls/ring-keys";
 import { desktopApp } from "@/modules/ui/native-app";
 import { setIdentityCall } from "@/modules/workspaces/desktop-identity";
 import { callKeyAction, CALL_SHORTCUTS, focusContext } from "@/modules/calls/shortcuts";
@@ -28,10 +29,11 @@ import type { CallSession, SessionView } from "./call-session";
 import { callViewState, fullscreenSupported, resetCallView, setAutoPip, setCallFull, setCallLayout, toggleFullscreen, useCallViewState } from "./call-view-state";
 import { pipSupported, usePipControls } from "./call-pip";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { announce } from "@/modules/ui/announce";
 
 const panelElement = () => document.querySelector<HTMLElement>(".side-panel-call");
 // Dialogs, menus and lists that take Escape themselves (as modules/settings-kit/ui/side-panel.tsx).
-const OWN_ESCAPE = "[aria-modal=true], [role=menu], [role=listbox], [role=dialog], [data-radix-popper-content-wrapper], .dropdown";
+const OWN_ESCAPE = "[aria-modal=true], [role=menu], [role=listbox], [role=dialog], [data-radix-popper-content-wrapper], .dropdown, .fp-select-list";
 const LANDSCAPE_PHONE = "(orientation: landscape) and (max-height: 500px)";
 // The network's notice over the controls (call-network: the hook of specs).
 const NETWORK = cn("call-network mb-2 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 rounded-md border border-border bg-surface px-2.5 py-2 text-sm [&_p]:m-0 [&_p]:flex [&_p]:items-start [&_p]:gap-1.5");
@@ -47,7 +49,6 @@ export function CallViewActions() {
       <button
         type="button"
         className="icon-button"
-        aria-pressed={gallery}
         title={gallery ? t("Sprecheransicht", "Speaker view") : t("Galerieansicht", "Gallery view")}
         aria-label={gallery ? t("Zur Sprecheransicht wechseln", "Switch to the speaker view") : t("Zur Galerieansicht wechseln", "Switch to the gallery view")}
         onClick={() => setCallLayout(gallery ? "speaker" : "gallery")}
@@ -55,14 +56,13 @@ export function CallViewActions() {
         {gallery ? <UserSquare size={18} /> : <SquaresFour size={18} />}
       </button>
       {prefs.full && fullscreenSupported() && (
-        <button type="button" className="icon-button" title={t("Vollbild (F)", "Full screen (F)")} aria-label={t("Vollbild", "Full screen")} onClick={() => toggleFullscreen(panelElement()).catch(() => showError("unknown"))}>
+        <button type="button" className="icon-button" title={t("Vollbild", "Full screen") + keyHints.suffix("F")} aria-label={t("Vollbild", "Full screen")} onClick={() => toggleFullscreen(panelElement()).catch(() => showError("unknown"))}>
           {globalThis.document?.fullscreenElement ? <CornersIn size={18} /> : <CornersOut size={18} />}
         </button>
       )}
       <button
         type="button"
         className="icon-button"
-        aria-pressed={prefs.full}
         title={prefs.full ? t("Wieder neben der Seite zeigen", "Back beside the page") + keyHints.suffix("Escape") : t("Groß anzeigen", "Show large")}
         aria-label={prefs.full ? t("Wieder neben der Seite zeigen", "Back beside the page") : t("Groß anzeigen", "Show large")}
         onClick={() => setCallFull(!prefs.full)}
@@ -140,8 +140,26 @@ export function useCallFullView(joined: boolean) {
 export function useCallKeys(session: CallSession | null, view: SessionView | null) {
   const latestRef = useLiveRef(view);
   const joined = view?.status === "joined" && !!session;
+  const t = useT();
+  // Switched with a shortcut, away from the button that shows it: the new
+  // state is said once it is there.
+  const asked = useRef({ mic: false, cam: false });
+  const mic = !!view?.mic,
+    cam = !!view?.cam;
+  useLayoutSync(() => {
+    if (asked.current.mic) announce(mic ? t("Das Mikrofon ist an.", "The microphone is on.") : t("Das Mikrofon ist aus.", "The microphone is off."));
+    asked.current.mic = false;
+  }, [mic, t]);
+  useLayoutSync(() => {
+    if (asked.current.cam) announce(cam ? t("Die Kamera ist an.", "The camera is on.") : t("Die Kamera ist aus.", "The camera is off."));
+    asked.current.cam = false;
+  }, [cam, t]);
   useSubscription(() => {
     if (!joined) return () => {};
+    const toggle = (s: CallSession, what: "mic" | "cam") => {
+      asked.current[what] = true;
+      (what === "mic" ? s.toggleMic() : s.toggleCam()).catch(() => showError("unknown"));
+    };
     const mac = isMacPlatform();
     let talking = false;
     const down = (e: KeyboardEvent) => {
@@ -156,8 +174,10 @@ export function useCallKeys(session: CallSession | null, view: SessionView | nul
       if (!action) return;
       // Full screen shows the panel alone and would hide an open dialog (the settings).
       if (action === "fullscreen" && document.querySelector(".modal")) return;
-      // A global shortcut set to the same combination wins.
-      if ((action === "mic" || action === "cam") && matchAction(e, where.typing, mac)) return;
+      // A global shortcut set to the same combination wins – the one for an
+      // incoming call only while one rings.
+      const global = action === "mic" || action === "cam" ? matchAction(e, where.typing, mac) : null;
+      if (global && !idleRingAction(global)) return;
       if (action === "talk") {
         if (!v.speaker || (v.mic && !talking)) return;
         e.preventDefault();
@@ -168,8 +188,7 @@ export function useCallKeys(session: CallSession | null, view: SessionView | nul
       }
       e.preventDefault();
       if (e.repeat) return;
-      if (action === "mic" && v.speaker) session.toggleMic().catch(() => showError("unknown"));
-      else if (action === "cam" && v.speaker) session.toggleCam().catch(() => showError("unknown"));
+      if ((action === "mic" || action === "cam") && v.speaker) toggle(session, action);
       else if (action === "fullscreen") toggleFullscreen(panelElement()).catch(() => showError("unknown"));
     };
     const up = (e: KeyboardEvent) => {
@@ -187,7 +206,7 @@ export function useCallKeys(session: CallSession | null, view: SessionView | nul
     // any app in front – active only while this call runs.
     const muteFromApp = () => {
       const v = latestRef.current;
-      if (v?.status === "joined" && v.speaker) session.toggleMic().catch(() => showError("unknown"));
+      if (v?.status === "joined" && v.speaker) toggle(session, "mic");
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);

@@ -8,6 +8,7 @@ import { createContext, Fragment, useContext, useMemo, useRef, useState, type Re
 import { useT } from "@/modules/i18n/ui/i18n";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { MenuShortcut } from "@/modules/ui/ui/context-menu";
 import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { Select } from "@/modules/ui/ui/select";
@@ -37,6 +38,7 @@ export function Item({
   icon,
   children,
   hint,
+  shortcut,
   checked,
   danger,
   disabled,
@@ -46,6 +48,7 @@ export function Item({
   icon?: ReactNode;
   children: ReactNode;
   hint?: string;
+  shortcut?: string;
   checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -64,6 +67,7 @@ export function Item({
     >
       {icon}
       <span className="dropdown-item-label">{children}</span>
+      {shortcut && <MenuShortcut combo={shortcut} />}
       {hint && <span className="dropdown-shortcut tabular-nums">{hint}</span>}
       {checked && <Check size={14} className="dropdown-check" data-state="checked" aria-hidden />}
     </Dropdown.Item>

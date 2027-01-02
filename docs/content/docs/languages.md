@@ -5,14 +5,14 @@ new: beim-uebersetzen-helfen 2026-11-17
 
 # Sprachen und Übersetzungen
 
-Flowplan gibt es in {{facts.languages|word}} Sprachen: **Japanisch** (日本語) **und Englisch**. Englisch ist britisches Englisch und zusätzlich gibt es **English (US)**: Wochen ab Sonntag und die Oberfläche in [amerikanischer Schreibweise](#englisch-britisch-oder-amerikanisch). Japanisch ist die Voreinstellung.
+K-Note gibt es in {{facts.languages|word}} Sprachen: **Japanisch** (日本語) **und Englisch**. Englisch ist britisches Englisch und zusätzlich gibt es **English (US)**: Wochen ab Sonntag und die Oberfläche in [amerikanischer Schreibweise](#englisch-britisch-oder-amerikanisch). Japanisch ist die Voreinstellung.
 
 > [!TIP]
 > Hilf mit, Flowplan in deine Sprache zu bringen: Auf [translate.flowplan.org](https://translate.flowplan.org) übersetzt du direkt im Browser, angemeldet mit GitHub – [so geht’s](#beim-uebersetzen-helfen).
 
 ## Sprache wählen
 
-Flowplan folgt der Sprache deines Browsers; Browser in jeder anderen Sprache bekommen Japanisch. Unter **Einstellungen → Darstellung & Sprache → Sprache** wählst du aus der Liste 日本語 🇯🇵, English 🇬🇧 oder English (US) 🇺🇸 – sie gilt dann auf allen Geräten, auch für E-Mails und Push-Hinweise; **Automatisch (folgt dem Browser)** nimmt die Festlegung zurück und wählt für Browser auf amerikanischem Englisch (`en-US`) English (US), für andere englische Browser Englisch und für alle übrigen Japanisch. Auf der Anmeldeseite öffnet der kleine Knopf in der Fußzeile (z. B. **🇯🇵 JA**) ein Menü mit diesen Sprachen. {since=0.15.0}
+K-Note folgt der Sprache deines Browsers; Browser in jeder anderen Sprache bekommen Japanisch. Unter **Einstellungen → Darstellung & Sprache → Sprache** wählst du aus der Liste 日本語 🇯🇵, English 🇬🇧 oder English (US) 🇺🇸 – sie gilt dann auf allen Geräten, auch für E-Mails und Push-Hinweise; **Automatisch (folgt dem Browser)** nimmt die Festlegung zurück und wählt für Browser auf amerikanischem Englisch (`en-US`) English (US), für andere englische Browser Englisch und für alle übrigen Japanisch. Auf der Anmeldeseite öffnet der kleine Knopf in der Fußzeile (z. B. **🇯🇵 JA**) ein Menü mit diesen Sprachen. {since=0.15.0}
 
 Zahlen folgen der Sprache (Japanisch `ja-JP`, Englisch `en-GB`, English (US) `en-US`). {since=0.15.0} Kalender beginnen die Woche in English (US) am Sonntag, in Japanisch und Englisch am Montag – sofern die Ansicht keinen eigenen Wochenbeginn hat.
 
@@ -21,6 +21,8 @@ Zahlen folgen der Sprache (Japanisch `ja-JP`, Englisch `en-GB`, English (US) `en
 Unter **Einstellungen → Darstellung & Sprache → Uhrzeit** siehst du das Format, das für alle Sprachen gilt, `YYYY-MM-DD HH:mm`. Uhrzeiten erscheinen im **24-Stunden-Format** („21:05“).
 
 Für eine Datumseigenschaft in einer Datenbank kannst du **12 Stunden** wählen, um die Uhrzeit etwa als „9:05 PM“ anzuzeigen. {since=0.16.0}
+
+{since=0.18.0} Auch [Mail](/mail-client) zeigt Uhrzeiten in deinem Format.
 
 Was du selbst anlegst – Seiten, Datenbanken, Eigenschaften –, bleibt in der Sprache, in der es entstanden ist. Vorlagen und Beispielinhalte gibt es auf Deutsch und Englisch; Konten auf Japanisch bekommen die englischen. Womit neue [Office-Dateien](/office-editing) beginnen können (Brief, Rechnung, Pitch und so weiter), gibt es in allen Sprachen. {since=0.17.0}
 
@@ -39,7 +41,7 @@ Das gilt für die Oberfläche, E-Mails, Push-Hinweise, Meldungen des Servers, �
 
 ## Beim Übersetzen helfen
 
-Auf **[translate.flowplan.org](https://translate.flowplan.org)** übersetzt die Community Flowplan direkt im Browser – ohne Git, ohne eigene Werkzeuge und ohne die Kataloge selbst anzufassen. Übersetzt werden die Texte der Web-App, der App für iPhone, iPad und Android (mit Widgets, Siri-Befehlen und den Texten in den App-Stores) und der Desktop-App. Heute sind das **Französisch**, **vereinfachtes Chinesisch**, **Russisch**, **Polnisch**, **Portugiesisch** (Portugal und Brasilien), **Spanisch**, **Hindi**, **traditionelles Chinesisch** und, für die Web-App, **Koreanisch** {since=0.17.1}; Deutsch und Englisch sind die Originale und werden dort nur angezeigt. Das Werkzeug ist kostenlos, ohne Tracking und Open Source ([flowplan-translate auf GitHub](https://github.com/yannicschuller/flowplan-translate)).
+Auf **[translate.flowplan.org](https://translate.flowplan.org)** übersetzt die Community das Ursprungsprojekt Flowplan direkt im Browser – ohne Git, ohne eigene Werkzeuge und ohne die Kataloge selbst anzufassen. Übersetzt werden die Texte der Web-App, der App für iPhone, iPad und Android (mit Widgets, Siri-Befehlen und den Texten in den App-Stores) und der Desktop-App. Heute sind das **Französisch**, **vereinfachtes Chinesisch**, **Russisch**, **Polnisch**, **Portugiesisch** (Portugal und Brasilien), **Spanisch**, **Hindi**, **traditionelles Chinesisch** und, für die Web-App, **Koreanisch** {since=0.17.1}; Deutsch und Englisch sind die Originale und werden dort nur angezeigt. Das Werkzeug ist kostenlos, ohne Tracking und Open Source ([flowplan-translate auf GitHub](https://github.com/yannicschuller/flowplan-translate)).
 
 ::: steps
 

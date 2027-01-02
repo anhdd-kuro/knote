@@ -33,7 +33,7 @@ async function setup(page: Page, name: string) {
   }));
   const read = async () => (await page.request.get(`/api/pages/${db.id}`)).json();
   await page.goto(`/#page=${db.id}`);
-  await expect(page.getByRole("button", { name: "Neue Zeile" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true })).toBeVisible({ timeout: 30_000 });
   return { db, read, errors };
 }
 
@@ -70,7 +70,7 @@ for (const [label, title, withCheck] of [
     await addProperty(page, "Nr.", "id", prefix);
     if (withCheck) await addProperty(page, "Erledigt", "checkbox");
 
-    await page.getByRole("button", { name: "Neue Zeile" }).click();
+    await page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true }).click();
     // On a computer the new row's title is typed in place; on a phone the
     // new record opens as a dialog.
     const inline = page.locator('.data-table tbody tr[data-row-id] td input:not([type="checkbox"])').first();

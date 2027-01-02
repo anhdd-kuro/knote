@@ -18,6 +18,7 @@ import { choices, matching, typedList, typedValues } from "@/modules/office/ui/s
 import { heading, region, sort, sorting } from "@/modules/office/ui/sheet/sort";
 import { nextHit, replaceAll, search, type Search } from "@/modules/office/ui/sheet/find";
 import { SheetView } from "@/modules/office/ui/sheet/view";
+import { spokenPlace } from "@/modules/office/ui/sheet/spoken";
 import { fit, spare } from "@/modules/office/ui/sheet/ops";
 import { LAST_ROW, relativeFormula, type Area, type Shift } from "@/modules/office/ui/sheet/refs";
 
@@ -613,4 +614,27 @@ test("three people with rules and sorting end with the same workbook, and undo e
     while (s.canUndo) s.undo();
     assert.equal(all(s), before, `seed ${seed}`);
   }
+});
+
+// ---- Screen readers ----
+
+test("the selected cell in words: where it is and what it shows", () => {
+  const { s, view, select } = sheetOf([
+    ["Name", "2,5"],
+    ["x".repeat(400), ""],
+  ]);
+  const say = () => spokenPlace(view, (de) => de);
+  select([1, 2, 1, 2]);
+  assert.equal(say(), "B1: 2,5");
+  select([2, 2, 2, 2]);
+  assert.equal(say(), "B2: leer");
+  select([2, 1, 2, 1]);
+  assert.equal(say(), `A2: ${"x".repeat(300)} …`);
+  select([1, 1, 2, 2]);
+  assert.equal(say(), "A1:B2", "an area has no value of its own");
+  select([1, 2, 1_048_576, 2]);
+  assert.equal(say(), "B:B");
+  s.live.model.mergeCells({ sheet: 0, row: 4, column: 1, width: 2, height: 2 });
+  select([4, 1, 5, 2]);
+  assert.equal(say(), "A4: leer", "merged cells are one");
 });

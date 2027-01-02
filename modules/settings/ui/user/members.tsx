@@ -5,7 +5,7 @@ import { z } from "zod";
 // invitation links for several people (#320) and the invitation itself in
 // a sheet. Links and invitations may bring workspace groups (#861).
 import { displayDate, displayDateTime } from "@/modules/shared/display-date";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { EnvelopeSimple, LinkSimple, Plus, UserPlus, X } from "@phosphor-icons/react";
 import type { Bootstrap } from "@/modules/shared/types";
 import { ConfirmButton, CopyButton } from "@/modules/ui/ui/confirm-button";
@@ -15,7 +15,7 @@ import { Avatar, Modal } from "@/modules/ui/ui/ui";
 import { useChanged } from "@/modules/ui/ui/use-changed";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
+import { SettingGroup, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { settingsError, settingsHandler, useSettingsSave, useUserSettings, type InviteLinkRow, type WorkspaceSettingsData } from "../user-context";
 import { useSsoVia } from "./sso-via";
@@ -37,6 +37,8 @@ function MemberItem({ member: m }: { member: Member }) {
   const [status, , run] = useSettingsSave();
   // "Namen ändern …" (#975): open unless the server says why not.
   const [renaming, setRenaming] = useState(false);
+  // The buttons are called what they say, with the person's name after it.
+  const id = useId();
   const lockText = useNameLockText();
   const lock = settings?.nameRefusals?.[m.id] ?? null;
   const via = ssoVia(m.id, "");
@@ -51,7 +53,7 @@ function MemberItem({ member: m }: { member: Member }) {
       <Avatar name={m.name} userId={m.id} />
       <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
         <strong>
-          {m.name}
+          <span id={`${id}name`}>{m.name}</span>
           {m.id === boot.user.id && <span className="ws-you p-[0_theme(--spacing-fixed-7)] rounded-control [background:var(--hover)] text-secondary-text [font-size:var(--text-sm)] [font-weight:500]">{t("du", "you")}</span>}
         </strong>
         <small className="ws-break wrap-anywhere">{m.email}</small>
@@ -111,7 +113,8 @@ function MemberItem({ member: m }: { member: Member }) {
               type="button"
               className="button"
               disabled={status.state === "saving"}
-              aria-label={m.guest ? t(`${m.name} zum Mitglied machen`, `Make ${m.name} a member`) : t(`${m.name} zum Gast machen`, `Make ${m.name} a guest`)}
+              id={`${id}guest`}
+              aria-labelledby={`${id}guest ${id}name`}
               onClick={settingsHandler(async () => {
                 // Their open spaces change hands for good: said before.
                 if (
@@ -137,7 +140,8 @@ function MemberItem({ member: m }: { member: Member }) {
               className="button"
               aria-disabled={lock ? true : undefined}
               title={lock ? lockText(lock) : undefined}
-              aria-label={t(`Namen von ${m.name} ändern`, `Change ${m.name}'s name`)}
+              id={`${id}rename`}
+              aria-labelledby={`${id}rename ${id}name`}
               onClick={() => (lock ? showToast({ text: lockText(lock) }) : setRenaming(true))}
             >
               {t("Namen ändern", "Change name")}
@@ -494,7 +498,7 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
 
 export default function MembersSection() {
   const t = useT();
-  const { boot, owner, workspace: settings } = useUserSettings();
+  const { boot, owner, workspace: settings, workspaceError, reload } = useUserSettings();
   const [inviting, setInviting] = useState(false),
     [linking, setLinking] = useState(false);
   const links = settings?.inviteLinks || [];
@@ -528,8 +532,10 @@ export default function MembersSection() {
         </ul>
       </SettingGroup>
       {owner && (
-        <SettingGroup id="invitations" title={t(`Ausstehende Einladungen · ${invites.length}`, `Pending invitations · ${invites.length}`)} description={t("Eingeladen, aber noch nicht angenommen.", "Invited, but not accepted yet.")}>
-          {invites.length ? (
+        <SettingGroup id="invitations" title={settings ? t(`Ausstehende Einladungen · ${invites.length}`, `Pending invitations · ${invites.length}`) : t("Ausstehende Einladungen", "Pending invitations")} description={t("Eingeladen, aber noch nicht angenommen.", "Invited, but not accepted yet.")}>
+          {!settings ? (
+            <GroupLoading error={workspaceError} onRetry={reload} />
+          ) : invites.length ? (
             <ul className="ws-list display-grid m-[0] p-[0] [list-style:none]" aria-label={t("Ausstehende Einladungen", "Pending invitations")}>
               {invites.map((i) => (
                 <InviteItem key={i.id} invite={i} />

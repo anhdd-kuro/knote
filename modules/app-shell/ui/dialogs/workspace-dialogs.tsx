@@ -2,7 +2,7 @@ import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { z } from "zod";
 import { FindInPage } from "../find-in-page";
 import { AppPromo } from "@/modules/mobile/ui/app-promo";
-import { setKeymapOverrides, type KeymapOverrides } from "@/modules/ui/keymap";
+import { setKeymapOverrides, setSingleKeys, type KeymapOverrides } from "@/modules/ui/keymap";
 import { MarketplaceReceiver } from "@/modules/editor-kit/ui/marketplace";
 import { api } from "@/modules/ui/ui/ui";
 import { spaceAncestors, subspaceHash } from "@/modules/workspaces/subspace-tree";
@@ -93,7 +93,7 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
       )}
       {/* The docked side panel's place (modules/settings-kit/ui/side-panel.tsx). */}
       <div id={SIDE_DOCK_ROOT} className="side-dock-root" />
-      {!signedOut && <CallHost self={{ id: boot.user.id, name: boot.user.name, admin: !!boot.user.isAdmin }} />}
+      {!signedOut && <CallHost self={{ id: boot.user.id, name: boot.user.name, admin: !!boot.user.isAdmin }} onAccept={() => frames.setPresenting(null)} />}
       <AppPromo paused={onboarding} firstSession={firstSession} />
       {/* Offline use on a device the introduction did not run on (#295):
           for people who went through the introduction (it asks there), once
@@ -178,10 +178,12 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
         onClose={() => setShortcuts(false)}
         ai={!!uiAi?.features.write.ok}
         overrides={boot.shortcuts || {}}
+        singleKeys={boot.singleKeys !== false}
         onSave={async (change) => {
-          const result = await api<{ bindings: KeymapOverrides }>("/api/command", { action: "shortcuts.save", ...change });
-          setBoot((b) => ({ ...b, shortcuts: result.bindings }));
+          const result = await api<{ bindings: KeymapOverrides; singleKeys: boolean }>("/api/command", { action: "shortcuts.save", ...change });
+          setBoot((b) => ({ ...b, shortcuts: result.bindings, singleKeys: result.singleKeys }));
           setKeymapOverrides(result.bindings);
+          setSingleKeys(result.singleKeys);
         }}
       />}
       {spacePublish && <SpacePublishDialog spaceId={spacePublish} onClose={() => setSpacePublish(null)} onError={notifyError} />}

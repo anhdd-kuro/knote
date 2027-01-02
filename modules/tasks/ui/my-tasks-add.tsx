@@ -17,7 +17,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { usePanelKey, usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { displayTime, displayWeekdayDate } from "@/modules/shared/display-date";
 import { useEffectEvent, useRef, useState, useMemo } from "react";
-import { MagnifyingGlass, Plus, Tray } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { ChipPopover } from "@/modules/ui/ui/chip-popover";
@@ -196,6 +196,7 @@ export function MyTasksAdd({
   const input = useRef<HTMLInputElement>(null);
   const target = personal.target;
   const pageName = personalPageName(t, personal);
+  const pageTargetIcon = shownPageIcon(personal.pageIcon, "document");
   const { targets, readForShortcut, currentField } = useTaskTargets(workspaceId, targetOpen, personal, onTarget, onError);
   const targetDatabases = targets.data?.databases;
   const targetJournals = targets.data?.journals ?? [];
@@ -229,7 +230,7 @@ export function MyTasksAdd({
   const journalChoice = (title: string, count: number) =>
     count > 1 ? t(`${journalName(t, title)} · heute`, `${journalName(t, title)} · today`) : t("Journal · heute", "Journal · today");
   const targetChoices = (databases: TargetDatabase[], journals: TargetDatabase[]): TargetChoice[] => [
-    { key: "page", databaseId: null, journalId: null, name: pageName, detail: t("Ein Dokument in deinem privaten Bereich", "A document in your private space"), icon: (personal.pageId && personal.pageIcon) || null },
+    { key: "page", databaseId: null, journalId: null, name: pageName, detail: t("Ein Dokument in deinem privaten Bereich", "A document in your private space"), icon: pageTargetIcon },
     ...databases.map((d) => ({ key: `database:${d.id}`, databaseId: d.id, journalId: null, name: d.title || t("Ohne Titel", "Untitled"), detail: d.space, icon: shownPageIcon(d.icon, "database") })),
     ...journals.map((j) => ({
       key: `journal:${j.id}`,
@@ -346,7 +347,7 @@ export function MyTasksAdd({
     };
     return (
       <ChipPopover
-        icon={<Tray size={15} />}
+        icon={<PageIcon name={!target || target.kind === "page" ? pageTargetIcon : shownPageIcon(target.icon, target.kind)} size={15} />}
         label={targetName(t, target, pageName)}
         name={t(`Ziel: ${targetName(t, target, pageName)}`, `Goes to: ${targetName(t, target, pageName)}`)}
         active={!!target && target.kind !== "page"}
@@ -406,7 +407,7 @@ export function MyTasksAdd({
             <label data-active={!target || target.kind === "page"}>
               <input type="radio" name={uid("my-tasks-target")} checked={!target || target.kind === "page"} onChange={() => chooseTarget(null).catch(reportError)} />
               <span>
-                {pageName}
+                <PageIcon name={pageTargetIcon} size={14} /> {pageName}
                 <small>{t("Ein Dokument in deinem privaten Bereich", "A document in your private space")}</small>
               </span>
             </label>
@@ -415,7 +416,7 @@ export function MyTasksAdd({
             <label data-active="true">
               <input type="radio" name={uid("my-tasks-target")} checked readOnly />
               <span>
-                {targetName(t, target, pageName)}
+                <PageIcon name={shownPageIcon(target.icon, target.kind)} size={14} /> {targetName(t, target, pageName)}
                 <small>
                   {target.problem
                     ? t("Nimmt gerade keine Aufgaben an", "Takes no tasks right now")

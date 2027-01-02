@@ -16,6 +16,8 @@ import { pageContentClass } from "@/modules/documents/ui/page-chrome";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ListSkeleton, SettingsSkeleton, ViewSkeletonBody, type SkeletonViewType } from "@/modules/ui/ui/skeleton";
 import { usePageIconPref } from "@/modules/documents/page-icon-pref-client";
+import { showsFormattingToolbar } from "@/modules/shared/toolbar-pref";
+import { useFormattingToolbar } from "@/modules/documents/toolbar-pref-client";
 import { pageSkeletonVariant, skeletonBlockRoom, type PageSkeletonVariant } from "@/modules/app-shell/page-skeleton";
 import type { PageKind } from "@/modules/shared/types";
 
@@ -52,12 +54,15 @@ function HeadVariant({ properties }: { properties: boolean }) {
 }
 
 // A document's text below the head: the formatting toolbar (where the page
-// can be edited) and a few paragraphs, in the editor's own type.
-function DocumentBodyVariant({ toolbar }: { toolbar: boolean }) {
+// can be edited and the person shows it, modules/shared/toolbar-pref.ts) and a few
+// paragraphs, in the editor's own type. `toolbar`: the person's choice where
+// the server already knows it.
+function DocumentBodyVariant({ editable, toolbar }: { editable: boolean; toolbar?: boolean }) {
+  const shown = showsFormattingToolbar(useFormattingToolbar(), false);
   return (
     <div className="sk-editor" aria-hidden="true">
       <div className="document-writing-surface">
-        {toolbar && (
+        {editable && (toolbar ?? shown) && (
           <div className="sk-toolbar">
             <span className="sk" />
           </div>
@@ -145,7 +150,7 @@ function BoardTitleCardVariant() {
   );
 }
 
-function BodyVariant({ variant, view, editable }: { variant: Variant; view?: SkeletonViewType; editable: boolean }) {
+function BodyVariant({ variant, view, editable, toolbar }: { variant: Variant; view?: SkeletonViewType; editable: boolean; toolbar?: boolean }) {
   switch (variant) {
     case "database":
       return <DatabaseBodyVariant view={view} />;
@@ -160,7 +165,7 @@ function BodyVariant({ variant, view, editable }: { variant: Variant; view?: Ske
         </div>
       );
     default:
-      return <DocumentBodyVariant toolbar={editable} />;
+      return <DocumentBodyVariant editable={editable} toolbar={toolbar} />;
   }
 }
 
@@ -175,6 +180,9 @@ type PageLoadingProps = {
   fullWidth?: boolean;
   smallText?: boolean;
   editable?: boolean;
+  // Whether the person shows the formatting toolbar, for the server's HTML
+  // (modules/app-shell/ui/route-pending.tsx); left out: as the browser knows it.
+  toolbar?: boolean;
   view?: SkeletonViewType;
   // false: not the page's placeholder for what looks for one (.page-skeleton)
   // – the server's copies of every shape before the first paint
@@ -192,7 +200,7 @@ export function pageLoadingLayoutClass(variant: Variant) {
 /** A page that opens, inside its .page-layout (pageLoadingLayoutClass):
  *  the page's column with the shape of its kind. `page`: what the page tree
  *  knows of it (kind, font, lock) – unknown: a document. */
-export function PageLoadingContent({ page, variant: given, fullWidth = false, smallText = false, editable = true, view, marker = true }: PageLoadingProps) {
+export function PageLoadingContent({ page, variant: given, fullWidth = false, smallText = false, editable = true, toolbar, view, marker = true }: PageLoadingProps) {
   const variant = given ?? pageSkeletonVariant(page?.kind);
   const label = useLabel(variant);
   const board = variant === "whiteboard";
@@ -214,7 +222,7 @@ export function PageLoadingContent({ page, variant: given, fullWidth = false, sm
       ) : (
         <>
           <HeadVariant properties={writable} />
-          <BodyVariant variant={variant} view={view} editable={writable} />
+          <BodyVariant variant={variant} view={view} editable={writable} toolbar={toolbar} />
         </>
       )}
     </div>
@@ -348,7 +356,7 @@ export function MeetingsLoading() {
       <header className="meetings-header">
         <div>
           <h1>{t("Meetings", "Meetings")}</h1>
-          <p>{t("Lädt …", "Loading …")}</p>
+          <p>{t("Wird geladen …", "Loading …")}</p>
         </div>
       </header>
       <div className="meetings-body">

@@ -79,7 +79,7 @@ export async function shareData({ token, pageId }: { token: string; pageId?: str
   const page = await PublishedPage({ token, customHost, pageId, rowId: row, viewId: view, month, cards, query })
   const [footer, metadata] = await readPair(
     () => PublicLegalFooter({ report: { share: token, page: pageId, row }, customHost, userContent: true }),
-    () => publicationMetadata(token, pageId),
+    () => publicationMetadata(token, pageId, row),
   )
   return { view: shareNode([page, footer]), head: shareHead(metadata) }
 }

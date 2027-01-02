@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import type { JsonMembers } from "../../modules/shared/json-value";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { menuLevel, searchPageMenu } from "./page-top-bar";
+import { menuLevel, phoneTopBar, searchPageMenu } from "./page-top-bar";
 
 // Protected pages (#950): a space's protection password, "Mit Passwort schützen"
 // in the page menu, the key in the sidebar, "Passwort wieder verlangen", the lock
@@ -43,11 +43,15 @@ test("protect a page and unlock it with the space's password", async ({ page }, 
   await searchPageMenu(page, "Mit Passwort schützen");
   await menuLevel(page);
   await page.getByRole("menuitemcheckbox", { name: "Mit Passwort schützen", checked: false }).click();
-  // (On phones the sidebar is closed.)
+  // (On phones the sidebar is closed.) The open menu hides what is behind it
+  // from screen readers, and so from getByRole.
   if (info.project.name === "desktop")
-    await expect(page.locator(".page-nav-title").filter({ hasText: title }).first().getByRole("img", { name: "Mit Passwort geschützt" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".page-nav-title").filter({ hasText: title }).first().getByRole("img", { name: "Mit Passwort geschützt", includeHidden: true })).toBeVisible({ timeout: 15_000 });
   // Who set the password has the space open in this session: "Passwort wieder verlangen".
-  await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
+  // The password switch stays open, including on the phone's nested level.
+  await expect(page.getByRole("menuitemcheckbox", { name: "Mit Passwort schützen", checked: true })).toBeVisible();
+  if (phoneTopBar(page)) await page.getByRole("menuitem", { name: "Zurück", exact: true }).click();
+  else await searchPageMenu(page, "");
   // K-Note: "Schreibgeschützt" is on the menu's first level.
   await expect(page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt", checked: false })).toBeVisible();
   await searchPageMenu(page, "Passwort");
@@ -246,6 +250,8 @@ test("the message about a missing protection password is readable", async ({ pag
   await page.getByRole("menuitemcheckbox", { name: "Mit Passwort schützen", checked: false }).click();
   const toast = page.locator(".toast").filter({ hasText: "Dieser Bereich hat noch kein Schutzpasswort." });
   await expect(toast).toBeVisible();
+  // The menu made room for it (#2101).
+  await expect(page.getByRole("menu")).toHaveCount(0);
   expect((await toast.locator(".toast-message").boundingBox())!.width).toBeGreaterThan(200);
   await toast.getByRole("button", { name: "Schutzpasswort festlegen" }).click();
   await expect(page.getByRole("dialog").getByLabel("Schutzpasswort", { exact: true })).toBeVisible();

@@ -12,6 +12,7 @@ export type BatchOp = { kind: "due"; due?: string | null; zone?: string } | { ki
 
 export function MyTasksBulk({
   count,
+  recordsOnly,
   busy,
   day,
   onBatch,
@@ -21,6 +22,7 @@ export function MyTasksBulk({
   onClear,
 }: {
   count: number;
+  recordsOnly: boolean;
   busy: boolean;
   // The device's today, for "Heute", "Morgen", "Nächste Woche".
   day: string;
@@ -57,7 +59,7 @@ export function MyTasksBulk({
         <span className="toolbar-chip-text">{t("In Seite verschieben …", "Move to page …")}</span>
       </button>
       <button type="button" className="toolbar-chip danger" disabled={busy} onClick={() => onBatch({ kind: "delete" })}>
-        <span className="toolbar-chip-text">{t("Löschen", "Delete")}</span>
+        <span className="toolbar-chip-text">{recordsOnly ? t("In den Papierkorb", "Move to trash") : t("Löschen", "Delete")}</span>
       </button>
       <button type="button" className="text-button ml-auto" onClick={onClear}>
         {t("Auswahl aufheben", "Clear selection")}

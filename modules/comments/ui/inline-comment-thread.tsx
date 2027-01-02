@@ -14,12 +14,15 @@ import { COMMENT_COLORS, commentColorOf, type CommentColor } from "@/modules/doc
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { commentReady, type CommentNode } from "@/modules/document-model/comment-content";
+import { sqlTimestampToIso } from "@/modules/shared/date-values";
 import type { InlineMessage, InlineThread } from "@/modules/document-model/inline-comment-types";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { CommentBody } from "@/modules/editor-kit/ui/comment-body";
 import { CommentComposer } from "@/modules/editor-kit/ui/comment-composer";
 import { CommentQuote } from "./comment-quote";
-import { useT } from "@/modules/i18n/ui/i18n";
+import { relativeTime } from "@/modules/ui/ui/format";
+import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { Avatar } from "@/modules/ui/ui/ui";
 import { cn } from "@/modules/ui/cn";
 import { COMMENT_MAIN } from "./comment-parts";
@@ -52,6 +55,17 @@ type ThreadProps = {
   // compact composer behind "Antworten" (#1332), Enter sends.
   compact?: boolean;
 };
+
+// As the page's comments write it; the whole date on pointing at it.
+function SentAt({ at }: { at: string }) {
+  const locale = useLocale();
+  const iso = sqlTimestampToIso(at);
+  return (
+    <time dateTime={iso} title={formatDateTime(new Date(iso), LOCALE_TAG)}>
+      {relativeTime(at, Date.now(), locale)}
+    </time>
+  );
+}
 
 export default function InlineCommentThread({
   thread,
@@ -112,6 +126,7 @@ export default function InlineCommentThread({
           icon={<Link />}
           value={() => `${location.origin}/${pageLocationHash({ pageId, rowId, threadId: thread.id })}`}
           done={t("Link kopiert", "Link copied")}
+          title={compact ? t("Kommentarlink kopieren", "Copy comment link") : undefined}
         >
           {t("Kommentarlink kopieren", "Copy comment link")}
         </CopyButton>
@@ -133,7 +148,7 @@ export default function InlineCommentThread({
             }}
           >
             {thread.resolved ? <ArrowCounterClockwise /> : <Check />}
-            {thread.resolved ? t("Wieder öffnen", "Reopen") : t("Thread erledigen", "Resolve thread")}
+            {thread.resolved ? t("Wieder öffnen", "Reopen") : t("Als erledigt markieren", "Mark as resolved")}
           </button>
         )}
         {/* The highlight's colour (#450): who may resolve may recolour. */}
@@ -151,7 +166,7 @@ export default function InlineCommentThread({
           <div className={COMMENT_MAIN}>
             <strong>{m.name}</strong>
             <small>
-              {formatDateTime(new Date(m.created_at.replace(" ", "T") + "Z"), LOCALE_TAG)}
+              <SentAt at={m.created_at} />
               {m.edited_at && !m.deleted ? t(" · bearbeitet", " · edited") : ""}
               {m.author_id === null ? t(" · importiert", " · imported") : ""}
             </small>
@@ -195,7 +210,7 @@ export default function InlineCommentThread({
               <CommentBody content={m.content} body={m.body} />
             )}
             {!m.deleted && (
-              <div className="inline-comment-actions">
+              <div className="inline-comment-actions pointer-coarse:gap-0 pointer-coarse:[&:not(:has(.reaction-button))]:-ms-fixed-13 pointer-coarse:[&_.icon-button]:size-(--control-touch) pointer-coarse:[&_.reaction-button]:me-1">
                 {m.reactions.map((r) => (
                   <button
                     className="reaction-button"
@@ -381,13 +396,13 @@ export function InlineCommentDraft({
         onChange={(text, next) => onChange(text, next ?? null)}
       />
       <div className="inline-comment-actions">
-        <button className="button primary" disabled={busy || !commentReady(body, content)}>
-          {t("Kommentar senden", "Send comment")}
-        </button>
         <button type="button" className="button" disabled={busy} onClick={onCancel}>
           {t("Abbrechen", "Cancel")}
         </button>
-        <CommentColorPicker value={color} disabled={busy} onChange={onColor} />
+        <button className="button primary" disabled={busy || !commentReady(body, content)}>
+          {t("Kommentar senden", "Send comment")}
+        </button>
+        {onColor && <CommentColorPicker value={color} disabled={busy} onChange={onColor} />}
       </div>
       {!compact && (
         <p className="muted">
@@ -435,15 +450,16 @@ function CommentColorPicker({
               e.preventDefault();
               e.stopPropagation();
               setOpen(false);
-            }
+            } else focusKeys(e);
           }}
         >
-          {COMMENT_COLORS.map((color) => (
+          {COMMENT_COLORS.map((color, i) => (
             <button
               key={color}
               type="button"
               role="radio"
               aria-checked={color === value}
+              tabIndex={tabStop(i, COMMENT_COLORS.indexOf(value))}
               aria-label={labels[color]}
               title={labels[color]}
               className="comment-color-choice place-items-center w-fixed-26 h-fixed-26"

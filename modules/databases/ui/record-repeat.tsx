@@ -5,28 +5,22 @@ import type { Hosts } from "@/modules/ui/host-slots";
 import { reportDatabaseError } from "./database-action";
 import { Repeat } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { RecordPropertyValue } from "./record-property-value";
 import { Select } from "@/modules/ui/ui/select";
 import { localDay, nextOccurrence, parseRepeat, type RepeatRule } from "@/modules/shared/recurrence";
 import { browserZone, formatDateValue, validDateValue } from "@/modules/shared/date-values";
+import { isoWeekdayOrder } from "@/modules/shared/date-grid";
+import { WEEK_START } from "@/modules/i18n/locale-tag";
+import { REPEAT_WEEKDAYS, repeatUnit } from "@/modules/document-model/task-repeat";
 import type { Field, Row } from "@/modules/shared/types";
 
-// i18n-table: 2 4 – [key, German, English, German unit, English unit]
-const FREQS: [RepeatRule["freq"], string, string, string, string][] = [
-  ["daily", "Täglich", "Daily", "Tage", "days"],
-  ["weekly", "Wöchentlich", "Weekly", "Wochen", "weeks"],
-  ["monthly", "Monatlich", "Monthly", "Monate", "months"],
-  ["yearly", "Jährlich", "Yearly", "Jahre", "years"],
-];
-// i18n-table: 1 – [German, English] pairs
-const DAYS: [string, string][] = [
-  ["Mo", "Mo"],
-  ["Di", "Tu"],
-  ["Mi", "We"],
-  ["Do", "Th"],
-  ["Fr", "Fr"],
-  ["Sa", "Sa"],
-  ["So", "Su"],
+// i18n-table: 2 – [key, German, English]
+const FREQS: [RepeatRule["freq"], string, string][] = [
+  ["daily", "Täglich", "Daily"],
+  ["weekly", "Wöchentlich", "Weekly"],
+  ["monthly", "Monatlich", "Monthly"],
+  ["yearly", "Jährlich", "Yearly"],
 ];
 
 export function RecordRepeat({
@@ -55,7 +49,7 @@ export function RecordRepeat({
   const current = rule && row.cells[rule.field];
   const next = rule && validDateValue(current) ? nextOccurrence(localDay(current, rule.timeZone || "UTC"), rule) : null;
   const freq = rule && FREQS.find(([key]) => key === rule.freq);
-  const unit = freq ? t(freq[3], freq[4]) : "";
+  const unit = rule ? repeatUnit(rule.freq, rule.interval, t) : "";
   const summary = !rule || !freq ? "" : rule.interval > 1 ? t(`Alle ${rule.interval} ${unit}`, `Every ${rule.interval} ${unit}`) : t(freq[1], freq[2]);
   return (
     <div className="row-property [font-weight:400] record-repeat">
@@ -93,36 +87,21 @@ export function RecordRepeat({
                   ))}
                 </Select>
                 {rule && (
-                  // One sentence that wraps as a whole: "alle [1] Wochen · [Mo Di …]
+                  // One sentence that wraps as a whole: "alle [2] Wochen · [Mo Di …]
                   // · gerechnet ab [Start ▾]".
                   <span className="record-repeat-rule flex-wrap gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
                     <label className="record-repeat-every">
                       {t("alle", "every")}
-                      <input
-                        key={`${row.id}-${row.version}`}
-                        type="number"
-                        min={1}
-                        max={99}
-                        aria-label={t("Intervall der Wiederholung", "Repeat interval")}
-                        disabled={!editable}
-                        defaultValue={rule.interval}
-                        onBlur={(e) => {
-                          const interval = Math.min(99, Math.max(1, Math.round(Number(e.target.value) || 1)));
-                          if (interval !== rule.interval) return save({ ...rule, interval });
-                        }}
-                      />
-                      {(() => {
-                        const f = FREQS.find(([key]) => key === rule.freq)!;
-                        return t(f[3], f[4]);
-                      })()}
+                      <NumberInput key={row.id} min={1} max={99} aria-label={t("Intervall der Wiederholung", "Repeat interval")} disabled={!editable} value={rule.interval} onValue={(interval) => save({ ...rule, interval })} />
+                      {unit}
                     </label>
                     {rule.freq === "weekly" && (
                       <span className="record-repeat-days" role="group" aria-label={t("Wochentage", "Weekdays")}>
-                        {DAYS.map(([de, en], i) => {
-                          const on = rule.weekdays?.includes(i + 1) || false;
+                        {isoWeekdayOrder(WEEK_START).map((day) => {
+                          const on = rule.weekdays?.includes(day) || false;
                           return (
                             <button
-                              key={de}
+                              key={day}
                               type="button"
                               className="chip"
                               aria-pressed={on}
@@ -130,11 +109,11 @@ export function RecordRepeat({
                               onClick={() =>
                                 save({
                                   ...rule,
-                                  weekdays: on ? (rule.weekdays || []).filter((d) => d !== i + 1) : [...(rule.weekdays || []), i + 1].sort(),
+                                  weekdays: on ? (rule.weekdays || []).filter((d) => d !== day) : [...(rule.weekdays || []), day].sort(),
                                 })
                               }
                             >
-                              {t(de, en)}
+                              {t(...REPEAT_WEEKDAYS[day - 1])}
                             </button>
                           );
                         })}

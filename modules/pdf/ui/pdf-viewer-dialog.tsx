@@ -3,6 +3,7 @@
 // pdf-viewer.tsx): all pages, zoom, download, and – for who may edit the page
 // the file belongs to – writing on the PDF with the ink engine
 // (modules/notebooks/ui/ink, modules/notebooks/ink/README.md). Loaded on first use.
+import { reportError } from "@/modules/ui/ui/ui";
 import { useCallback, useImperativeHandle, useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import {
@@ -26,7 +27,11 @@ import { openFileVersions } from "@/modules/files/ui/file-version-requests";
 import { renameFileAsk, useFileRename } from "@/modules/files/ui/file-rename";
 import { useInkShortcuts } from "@/modules/notebooks/ui/ink/use-ink-editor";
 import { loadPdf, type PdfDocument } from "@/modules/ui/ui/pdf-loader";
-import { AnnotateBar, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage, AnnotatedDownload } from "./pdf-annotations";
+import { AnnotateBar, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage, AnnotatedDownload, useAnnotatedDownload } from "./pdf-annotations";
+import { PdfMoreMenu } from "./pdf-more-menu";
+import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { currentPageOf } from "@/modules/pdf/pdf-current-page";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
 import type { BeforeBack } from "@/modules/ui/ui/use-viewer-entry";
@@ -74,7 +79,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
   const ann = usePdfAnnotations(src, title, annotating);
   const { editor, ink, save, saveOrDiscard, notice, setNotice } = ann;
   const [cards, setCards] = useState(false);
-  useInkShortcuts(editor, annotating);
+  useInkShortcuts(editor, annotating, { dialog: ".pdf-viewer" });
   async function finish() {
     if (!(await saveOrDiscard())) return;
     editor.setSelection(null);
@@ -153,6 +158,25 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
   const go = (place: PdfPlace) => {
     if (doc) scrollToPlace(scroller.current, doc, place).catch(() => console.warn("PDF link navigation failed"));
   };
+  const zoomBy = (step: 1 | -1) => setZoom((z) => stepZoom(z, step, ZOOMS.step, ZOOMS));
+  const canMakeCards = cards && !!doc && !annotating;
+  const annotated = useAnnotatedDownload(ann, doc);
+  const rename = renamable?.canRename ? () => { renameFileAsk({ id: renamable.id, name: renamable.name }, t).then((name) => name && setRenamed(name)).catch(reportError); } : null;
+  const versions = renamable?.canVersion ? () => { close().then((closed) => closed && openFileVersions({ id: renamable.id, name: renamable.name, mime: renamable.mime })).catch(reportError); } : null;
+  // Phones: annotating, the download and closing stay in the header, which
+  // leaves the file's name room; the rest is behind "…".
+  const phone = useMedia(SHEET_MEDIA);
+  const more: ContextMenuItem[] = [
+    ...(canMakeCards ? [{ icon: <Cards size={18} />, label: t("Lernkarten erstellen", "Create flashcards"), run: () => createCards().catch(reportError) }] : []),
+    ...(outline.length > 0 ? [{ icon: <ListBullets size={18} />, label: t("Inhalt", "Contents"), checkbox: true, checked: contents, run: () => setContents((on) => !on) }] : []),
+    "separator",
+    { icon: <MagnifyingGlassMinus size={18} />, label: t("Verkleinern", "Zoom out"), keepOpen: true, run: () => zoomBy(-1) },
+    { icon: <MagnifyingGlassPlus size={18} />, label: t("Vergrößern", "Zoom in"), hint: `${Math.round(zoom * 100)} %`, keepOpen: true, run: () => zoomBy(1) },
+    "separator",
+    ...(rename ? [{ icon: <PencilSimple size={18} />, label: t("Umbenennen", "Rename"), run: rename }] : []),
+    ...(versions ? [{ icon: <ClockCounterClockwise size={18} />, label: t("Versionen", "Versions"), run: versions }] : []),
+    ...(annotated ? [annotated] : []),
+  ];
   return (
     <div
       className="pdf-viewer position-fixed inset-0 z-(--z-viewer) flex animate-fade-in flex-col bg-pdf-backdrop pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) focus:[outline:none] print:hidden"
@@ -174,7 +198,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
               <span className="phone-sheet:hidden">{t("Anmerken", "Annotate")}</span>
             </button>
           )}
-          {cards && doc && !annotating && (
+          {!phone && canMakeCards && (
             <button
               type="button"
               className={BAR_BUTTON}
@@ -186,7 +210,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
               <span className="phone-sheet:hidden">{t("Lernkarten erstellen", "Create flashcards")}</span>
             </button>
           )}
-          {outline.length > 0 && (
+          {!phone && outline.length > 0 && (
             <button
               type="button"
               className={cn(BAR_ICON, contents && "bg-pdf-toggle bg-position-[initial]")}
@@ -198,54 +222,34 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
               <ListBullets size={18} />
             </button>
           )}
-          <button type="button" className={BAR_ICON} aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern", "Zoom out")} onClick={() => setZoom((z) => stepZoom(z, -1, ZOOMS.step, ZOOMS))}>
-            <MagnifyingGlassMinus size={18} />
-          </button>
-          <span className="pdf-viewer-zoom min-w-11.5 text-center text-sm text-pdf-bar-muted tabular-nums phone-sheet:hidden">{Math.round(zoom * 100)} %</span>
-          <button type="button" className={BAR_ICON} aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern", "Zoom in")} onClick={() => setZoom((z) => stepZoom(z, 1, ZOOMS.step, ZOOMS))}>
-            <MagnifyingGlassPlus size={18} />
-          </button>
-          <button type="button" className={cn(BAR_ICON, "phone-sheet:hidden")} aria-label={t("An Breite anpassen", "Fit to width")} title={t("An Breite anpassen", "Fit to width")} onClick={() => setZoom(1)}>
-            <ArrowsOut size={18} />
-          </button>
-          <a className={BAR_ICON} href={src} download={title || "document.pdf"} aria-label={t("Herunterladen", "Download")} title={t("Original herunterladen", "Download the original")}>
+          {!phone && (
+            <>
+              <button type="button" className="icon-button" aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern", "Zoom out")} onClick={() => zoomBy(-1)}>
+                <MagnifyingGlassMinus size={18} />
+              </button>
+              <span className="pdf-viewer-zoom min-w-11.5 text-center text-sm text-pdf-bar-muted tabular-nums phone-sheet:hidden">{Math.round(zoom * 100)} %</span>
+              <button type="button" className="icon-button" aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern", "Zoom in")} onClick={() => zoomBy(1)}>
+                <MagnifyingGlassPlus size={18} />
+              </button>
+              <button type="button" className="icon-button" aria-label={t("An Breite anpassen", "Fit to width")} title={t("An Breite anpassen", "Fit to width")} onClick={() => setZoom(1)}>
+                <ArrowsOut size={18} />
+              </button>
+            </>
+          )}
+          <a className="icon-button" href={src} download={title || "document.pdf"} aria-label={t("Herunterladen", "Download")} title={t("Original herunterladen", "Download the original")}>
             <DownloadSimple size={18} />
           </a>
-          {renamable?.canRename && (
-            <button
-              type="button"
-              className={BAR_ICON}
-              aria-label={t("Umbenennen", "Rename")}
-              title={t("Umbenennen", "Rename")}
-              onClick={() => {
-                renameFileAsk({ id: renamable.id, name: renamable.name }, t)
-                  .then((name) => {
-                    if (name) setRenamed(name);
-                  })
-                  .catch(console.error);
-              }}
-            >
+          {!phone && rename && (
+            <button type="button" className="icon-button" aria-label={t("Umbenennen", "Rename")} title={t("Umbenennen", "Rename")} onClick={rename}>
               <PencilSimple size={18} />
             </button>
           )}
-          {renamable?.canVersion && (
-            <button
-              type="button"
-              className={BAR_ICON}
-              aria-label={t("Versionen", "Versions")}
-              title={t("Versionen", "Versions")}
-              onClick={() => {
-                close()
-                  .then((closed) => {
-                    if (closed) openFileVersions({ id: renamable.id, name: renamable.name, mime: renamable.mime });
-                  })
-                  .catch(() => console.warn("PDF viewer action failed"));
-              }}
-            >
+          {!phone && versions && (
+            <button type="button" className="icon-button" aria-label={t("Versionen", "Versions")} title={t("Versionen", "Versions")} onClick={versions}>
               <ClockCounterClockwise size={18} />
             </button>
           )}
-          <AnnotatedDownload ann={ann} doc={doc} className={BAR_ICON} />
+          {phone ? <PdfMoreMenu items={more} /> : <AnnotatedDownload action={annotated} className={BAR_ICON} />}
           <button type="button" className={BAR_ICON} aria-label={t("Schließen", "Close")} title={t("Schließen", "Close")} onClick={() => { close().catch(() => console.warn("PDF viewer action failed")); }}>
             <X size={18} />
           </button>

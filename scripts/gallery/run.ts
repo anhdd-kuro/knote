@@ -333,7 +333,10 @@ async function main() {
     // fields (the "mm/dd/yyyy" of <input type="date">) in the language of
     // the browser itself, which on Linux comes from the process locale.
     const launch = async () => {
-      const launched = await launchChromium({ env: { ...process.env, ...LANGUAGE.processEnv } });
+      // Sandboxed frames (Flowlets) in the page's own process: in one of their
+      // own they take the emulated pixel density twice, and a phone's picture
+      // shows them at half their width.
+      const launched = await launchChromium({ args: ["--disable-site-isolation-trials"], env: { ...process.env, ...LANGUAGE.processEnv } });
       if (!launched.browser) throw new Error(`No Chromium starts: ${launched.error}. Run \`pnpm exec playwright install chromium\`.`);
       return launched.browser;
     };
@@ -373,7 +376,7 @@ async function main() {
     // SCENE_TIMEOUT), the screenshot of whatever is on screen then.
     // `result` is filled as it goes, so a job cut off by JOB_TIMEOUT still
     // reports what it got to.
-    type Result = { error?: string; pageErrors: string[]; path: string; context?: BrowserContext; people: BrowserContext[]; givenUp?: boolean };
+    type Result = { error?: string; pageErrors: string[]; path: string; context?: BrowserContext; people: BrowserContext[]; later: (() => Promise<void>)[]; givenUp?: boolean };
     const shoot = async ({ scene, variant }: (typeof jobs)[number], file: string, result: Result) => {
       const phone = variant.device === "phone";
       const contextOptions = {
@@ -396,6 +399,9 @@ async function main() {
         return;
       }
       context.setDefaultTimeout(10_000);
+      // Another scene's call, still going on, would put its bar ("You are in
+      // a call on another device") over this one.
+      await context.route("**/api/calls/mine*", (route) => route.fulfill({ json: { calls: [] } }));
       // A database opens in the view open last (modules/databases/ui/last-view.ts), kept
       // in the account all scenes share: each starts in its first view.
       await context.route("**/api/command", (route) => (route.request().postData()?.includes('"database.lastView"') ? route.fulfill({ json: { ok: true } }) : route.fallback()));
@@ -420,8 +426,9 @@ async function main() {
           const url = path.startsWith("#") ? `${origin}/${path}` : `${origin}${path}`;
           // The address that is open already: going there again would load
           // nothing, and what the scene made meanwhile would be missing.
-          if (page.url() === url) await page.reload();
-          else await page.goto(url);
+          const response = page.url() === url ? await page.reload() : await page.goto(url);
+          // A wrong address would quietly show "page not found" instead.
+          if (response?.status() === 404 && !scene.notFound) throw new Error(`${path} does not exist (404)`);
           if (path.startsWith("#")) await page.locator(".sidebar").first().waitFor({ state: "attached" });
           await settlePage(page);
         },
@@ -439,6 +446,7 @@ async function main() {
           other.setDefaultTimeout(10_000);
           return await other.newPage();
         },
+        later: (work) => { result.later.push(work); },
       };
       if (typeof scene.path === "function") result.path = scene.path(ctx);
       const timeout = scene.timeout ?? SCENE_TIMEOUT;
@@ -478,7 +486,7 @@ async function main() {
       const { scene, variant } = job;
       const t0 = Date.now();
       const file = `${scene.id}--${variant.id}.png`;
-      const result: Result = { pageErrors: [], people: [], path: scene.path instanceof Function ? "" : (scene.path ?? "") };
+      const result: Result = { pageErrors: [], people: [], later: [], path: scene.path instanceof Function ? "" : (scene.path ?? "") };
       // Every step of a job is bounded – starting the context, the steps, the
       // screenshot, closing – so one that never returns (a stuck browser, a
       // request without an answer) shows as a red card and the run goes on
@@ -490,6 +498,7 @@ async function main() {
         result.givenUp = true;
         result.error ??= shortError(e);
       }
+      for (const work of result.later) await withDeadline(work(), 30_000, "later").catch((e) => { result.error ??= `Putting back failed: ${shortError(e)}`; });
       // Closing also stops what a timed-out scene still had running. Route
       // handlers still waiting on route.fetch() would otherwise throw
       // "Request context disposed" outside any await and end the whole run

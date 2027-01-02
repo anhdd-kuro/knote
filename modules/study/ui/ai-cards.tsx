@@ -12,17 +12,18 @@ import { useRef, useState } from "react";
 import { usePanelQuery, waitForInput } from "@/modules/ui/ui/query-boundary";
 import { ArrowsClockwise, PencilSimple, Sparkle, Warning } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { Modal, api, needsConnection } from "@/modules/ui/ui/ui";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { AiProviderFooter } from "@/modules/ui/ui/ai-context";
-
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { addAiFlashcards, proposeAiFlashcards } from "@/modules/ai/client";
 import { AI_CARDS_MAX, AI_CARD_TYPES, type AiCardType, type CardSuggestion, type FlashcardSourceInput, type ProposeCardsResult } from "@/modules/shared/flashcards-shared";
 import { parseClozeText } from "@/modules/study/study-cloze";
 import type { Space } from "@/modules/shared/types";
 import { isPdfName } from "@/modules/shared/file-url";
-import { IMPORT_BODY, IMPORT_TEXT, IMPORT_TEXTAREA } from "./import-parts";
+import { IMPORT_TEXT, IMPORT_TEXTAREA } from "./import-parts";
 import { pdfPageCount, pdfPagesText } from "@/modules/ui/ui/pdf-loader";
 import type { AiCardsStart } from "@/modules/ui/ui/flashcards-ai";
 import { localZone } from "@/modules/ui/ui/format";
@@ -217,7 +218,7 @@ export function StudyAiCards({
       sheet
       className="study-ai-cards"
     >
-      <div className={IMPORT_BODY}>
+      <div className="flex flex-col gap-4 [&>label]:m-0 [&_fieldset_label]:m-0">
         {added ? (
           <p role="status">
             {added.added === 1
@@ -279,27 +280,9 @@ export function StudyAiCards({
                     <input type="radio" name="study-ai-pages" checked={!!range} onChange={() => setRange(start.file?.pages || { from: 1, to: Math.min(pageCount || 1, 10) })} />
                     {t("Seiten von", "Pages from")}
                   </label>
-                  <input
-                    type="number"
-                    className="w-[5.5em]"
-                    min={1}
-                    max={pageCount || undefined}
-                    value={range?.from ?? ""}
-                    disabled={!range}
-                    aria-label={t("Erste Seite", "First page")}
-                    onChange={(e) => range && setRange({ ...range, from: Number(e.target.value) })}
-                  />
+                  <NumberInput className="w-[5.5em]" min={1} max={pageCount || undefined} value={range?.from} disabled={!range} aria-label={t("Erste Seite", "First page")} live onValue={(from) => range && setRange({ ...range, from })} />
                   <span>{t("bis", "to||range")}</span>
-                  <input
-                    type="number"
-                    className="w-[5.5em]"
-                    min={1}
-                    max={pageCount || undefined}
-                    value={range?.to ?? ""}
-                    disabled={!range}
-                    aria-label={t("Letzte Seite", "Last page")}
-                    onChange={(e) => range && setRange({ ...range, to: Number(e.target.value) })}
-                  />
+                  <NumberInput className="w-[5.5em]" min={1} max={pageCount || undefined} value={range?.to} disabled={!range} aria-label={t("Letzte Seite", "Last page")} live onValue={(to) => range && setRange({ ...range, to })} />
                 </span>
                 {range && pages && (
                   <p className="muted basis-full m-0" role="status">
@@ -307,7 +290,7 @@ export function StudyAiCards({
                       ? t("Die Seiten werden gelesen …", "Reading the pages …")
                       : !pagesText.trim()
                         ? t("Auf diesen Seiten steht kein lesbarer Text (z. B. ein Scan). Mit „Alle Seiten“ nimmt K-Note den erkannten Text der Datei.", "These pages have no readable text (a scan, for example). With “All pages” K-Note takes the file’s recognised text.")
-                        : t(`Seiten ${pages.from}–${pages.to}: ${pagesText.length.toLocaleString()} Zeichen`, `Pages ${pages.from}–${pages.to}: ${pagesText.length.toLocaleString()} characters`)}
+                        : t(`Seiten ${pages.from}–${pages.to}: ${pagesText.length.toLocaleString(LOCALE_TAG)} Zeichen`, `Pages ${pages.from}–${pages.to}: ${pagesText.length.toLocaleString(LOCALE_TAG)} characters`)}
                   </p>
                 )}
               </fieldset>
@@ -352,7 +335,7 @@ export function StudyAiCards({
               )}
               <label className="display-grid gap-1 flex-[0_0_8em] min-w-0">
                 {t("Höchstens", "At most")}
-                <input type="number" min={1} max={AI_CARDS_MAX} value={count} onChange={(e) => setCount(Math.max(1, Math.min(AI_CARDS_MAX, Math.round(Number(e.target.value)) || 1)))} />
+                <NumberInput min={1} max={AI_CARDS_MAX} value={count} onValue={setCount} />
               </label>
             </div>
             <fieldset className={AI_FIELDSET}>
@@ -375,8 +358,8 @@ export function StudyAiCards({
             {estimate && (
               <p className="muted study-ai-estimate m-0">
                 {estimate.parts > 1
-                  ? t(`Etwa ${estimate.tokens.toLocaleString()} Tokens in ${estimate.parts} Teilen.`, `About ${estimate.tokens.toLocaleString()} tokens in ${estimate.parts} parts.`)
-                  : t(`Etwa ${estimate.tokens.toLocaleString()} Tokens.`, `About ${estimate.tokens.toLocaleString()} tokens.`)}
+                  ? t(`Etwa ${estimate.tokens.toLocaleString(LOCALE_TAG)} Tokens in ${estimate.parts} Teilen.`, `About ${estimate.tokens.toLocaleString(LOCALE_TAG)} tokens in ${estimate.parts} parts.`)
+                  : t(`Etwa ${estimate.tokens.toLocaleString(LOCALE_TAG)} Tokens.`, `About ${estimate.tokens.toLocaleString(LOCALE_TAG)} tokens.`)}
               </p>
             )}
             <p className="muted">
@@ -397,7 +380,9 @@ export function StudyAiCards({
             <ul className="study-ai-list list-none m-0 p-0 display-grid gap-1.5" aria-label={t("Vorgeschlagene Karten", "Proposed cards")}>
               {cards.map((card) => (
                 <li key={card.id} className={`display-grid grid-cols-[auto_minmax(0,1fr)] gap-2.5 [align-items:start] py-2 px-2.5 border border-border rounded-[0.5rem] ${card.picked ? "picked" : "opacity-70"}`}>
-                  <input type="checkbox" className="mt-0.75" checked={card.picked} onChange={(e) => change(card.id, { picked: e.target.checked })} aria-label={t(`Übernehmen: ${card.front}`, `Take: ${card.front}`)} />
+                  <label className="hit-check mt-0.75">
+                    <input type="checkbox" checked={card.picked} onChange={(e) => change(card.id, { picked: e.target.checked })} aria-label={t(`Übernehmen: ${card.front}`, `Take: ${card.front}`)} />
+                  </label>
                   <div>
                     {editing === card.id ? (
                       <div className="display-grid gap-2">
@@ -462,7 +447,7 @@ export function StudyAiCards({
                 <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("z. B. Kapitel 3", "e.g. Chapter 3")} />
               </label>
               <p className="muted mx-0 mt-0 mb-2">
-                {t("Ziel:", "Target:")} {deck === NEW_DECK ? t(`neuer Stapel „${newTitle}“`, `new deck “${newTitle}”`) : `„${deckTitle(deck)}“`}
+                {t("Ziel:", "Target:")} {deck === NEW_DECK ? t(`neuer Stapel „${newTitle}“`, `new deck “${newTitle}”`) : t(`„${deckTitle(deck)}“`, `“${deckTitle(deck)}”`)}
               </p>
             </div>
           </>

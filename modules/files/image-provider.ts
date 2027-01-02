@@ -9,7 +9,6 @@ import { HttpError } from "@/modules/platform/http-error";
 import type { CoverCredit, CoverProvider } from "@/modules/ui/cover-credit";
 
 export type ProviderId = CoverProvider;
-export const PROVIDERS: readonly ProviderId[] = ["pexels", "pixabay", "openverse"];
 
 export type LibraryAnswer = { status: number; type: string; data: Buffer };
 export type LibraryRequest = { headers: Record<string, string>; maxBytes: number; timeout: number; accept: string; method?: "GET" | "POST"; body?: string };

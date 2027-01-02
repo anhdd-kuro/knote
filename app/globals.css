@@ -36,10 +36,13 @@
   --on-accent: #ffffff;
   /* Focus of fields and the selected table cells: from the accent too, so
      a workspace's own accent (#196, modules/appearance/workspace-theme.ts) changes them. */
-  --focus-border: #8ab4f4;
+  --focus-border: #6a7bc9;
   --focus-ring: #0069c41a;
   /* Every disabled control, whatever it is (#1354, DESIGN.md "Zustände"). */
   --disabled-opacity: 0.45;
+  /* The track of a switch that is off: 3:1 and more on --bg, --surface and
+     --hover, also in a workspace's own look. */
+  --switch-off: #837e75;
   --cell-selection: #0069c41f;
   /* A selected row, column or block of cells (#240): clearly marked. */
   --cell-selection-strong: #0069c433;
@@ -65,6 +68,7 @@
      more, between the accent and --danger's "full" – 3:1 and more as a
      bar on --surface and on its --hover track. Not for text. */
   --warn: #bf6a17;
+  --warn-text: #6f5b22;
   /* A segment or tab raised from its track (segmented controls). */
   --raised: var(--bg);
   /* Inline code (#241): an accent colour on a light grey, as in Notion;
@@ -191,6 +195,8 @@
   --control-md: 32px;
   --control-lg: 36px;
   --control-touch: 44px;
+  /* Side padding of everything in a settings card: heading, rows, lists. */
+  --card-inset: 22px;
   /* Gaps and padding on a 4 px grid. */
   --space-1: 4px;
   --space-2: 8px;
@@ -297,6 +303,11 @@ button:disabled {
   button:hover {
     background: var(--hover);
   }
+}
+/* A heading (or a part of the page) that script moved the focus to is where
+   one goes on, not a control. */
+:is(h1, h2, h3, section)[tabindex="-1"]:focus {
+  outline: none;
 }
 button:focus-visible,
 a:focus-visible {
@@ -432,12 +443,28 @@ textarea,
   min-width: 0;
   outline: none;
 }
-input:focus,
+/* Choices that stay the browser's own (a block outside React, a form that
+   works without scripts) with the thin arrow of modules/ui/ui/select.tsx. */
+:is(.flowlet-binding-row, .report-form) select {
+  padding-inline-end: 30px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='gray' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+}
+input:where(:not([type="checkbox"], [type="radio"])):focus,
 textarea:focus,
 :is(select, .fp-select):focus,
 .fp-select:focus-within {
   border-color: var(--focus-border);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+/* A choice field has no caret to show the focus: with the keyboard it has
+   the ring of a button. */
+:where(html:not([data-modality="pointer"])) .fp-select:has(> .fp-select-native:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
 }
 input[type="radio"] {
   accent-color: var(--blue);
@@ -448,6 +475,41 @@ input[type="checkbox"] {
   height: 16px;
   flex-shrink: 0;
 }
+/* Without the browser's 4 or 5 px at the start, which set a box off from the
+   texts and fields above and below it. Weak, so every class still decides. */
+input:where([type="checkbox"], [type="radio"]) {
+  margin-inline-start: 0;
+}
+/* Alone in the middle of its cell: nothing at its end either. */
+:is(.hit-check, .getting-started-tick) > input[type="checkbox"] {
+  margin-inline-end: 0;
+}
+/* The browser's cross in a search field is bold and blue; here a thin grey
+   one. Fields with a cross of their own beside them hide it. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5l9 9m0-9l-9 9' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5l9 9m0-9l-9 9' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+  cursor: pointer;
+}
+/* The browser moves a group's title 2 px to the right of what it heads. */
+:where(legend) {
+  padding: 0;
+}
+/* A text field's frame and side padding would stop a slider's knob short of
+   the end of its track. The height stays, for the finger. */
+input:where([type="range"]) {
+  padding: 10px 0;
+  border: 0;
+  background: none;
+}
+/* A hint longer than its field ends in "…", not in the middle of a letter. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 textarea {
   resize: vertical;
   min-height: 100px;
@@ -455,6 +517,11 @@ textarea {
 a {
   color: var(--blue);
   text-decoration: none;
+}
+/* A link that looks like a button is dark like one; the primary and the red
+   one keep their colours. */
+a:where(.button) {
+  color: var(--text);
 }
 p {
   margin: 0 0 16px;
@@ -511,6 +578,12 @@ label small,
 .field-group small {
   font-weight: 400;
 }
+/* A label drawn as a button (a file picker) is one: its text in one line, no
+   room below it as for a field. */
+label:where(.button) {
+  flex-direction: row;
+  margin-bottom: 0;
+}
 label input,
 label :is(select, .fp-select),
 label textarea,
@@ -519,6 +592,10 @@ label textarea,
 .field-group textarea {
   width: 100%;
   font-weight: 400;
+}
+/* What is chosen reads as text, also where the label's words are grey. */
+:where(label, .field-group) :is(select, .fp-select) {
+  color: var(--text);
 }
 /* A checkbox or radio button stands beside its text, never above it. As
    weak as the rule for fields above, so every class still decides. */
@@ -530,8 +607,7 @@ label input:where([type="radio"]) {
   width: auto;
   flex-shrink: 0;
 }
-kbd,
-.keycap {
+kbd {
   font-size: var(--text-sm);
   color: var(--muted);
   border: 1px solid var(--border);
@@ -542,17 +618,17 @@ kbd,
 }
 /* The server cannot know whether it is a Mac: until the script does, the
    keys keep their room but are not shown ("Ctrl + N" became "⌘ N"). */
-:root:not([data-keyboard-hints]) :is(kbd, .keycap, .kbd-hint):not(.shortcuts-dialog *) {
+:root:not([data-keyboard-hints]) :is(kbd, .kbd-hint):not(.shortcuts-dialog *) {
   visibility: hidden;
 }
 /* Shortcut hints only where a keyboard is (modules/ui/keyboard-hints.ts sets
    data-keyboard-hints; before that, touch-only screens hide them). The
    shortcut overview itself always lists the keys. */
-:root[data-keyboard-hints="off"] :is(kbd, .keycap, .kbd-hint):not(.shortcuts-dialog *) {
+:root[data-keyboard-hints="off"] :is(kbd, .kbd-hint):not(.shortcuts-dialog *) {
   display: none !important;
 }
 @media (hover: none) and (pointer: coarse) {
-  :root:not([data-keyboard-hints]) :is(kbd, .keycap, .kbd-hint):not(.shortcuts-dialog *) {
+  :root:not([data-keyboard-hints]) :is(kbd, .kbd-hint):not(.shortcuts-dialog *) {
     display: none !important;
   }
 }
@@ -1607,7 +1683,8 @@ a.icon-button {
 /* Space header (issue #48): the name folds the space; owners drag the
    header to reorder, the drop line shows like in the page tree. */
 .nav-section-title > .space-toggle {
-  min-width: 72px;
+  /* Its three tools stay beside it in the narrowest sidebar (200 px). */
+  min-width: 64px;
   flex: 1 1 0;
   display: flex;
   align-items: center;
@@ -1834,6 +1911,10 @@ a.icon-button {
   width: 14px;
   height: 14px;
 }
+/* Below the sticky filter field, while it is open (#1374). */
+.tree-filter ~ .page-selection-bar {
+  top: 40px;
+}
 .page-selection-bar > span {
   font-weight: 600;
   margin-right: auto;
@@ -2037,7 +2118,6 @@ a.icon-button {
 }
 .sidebar-tools > button {
   flex: 1 0 26px;
-  /* All of them in the narrowest sidebar, none too small to hit. */
   min-width: 24px;
   height: 34px;
   max-width: 44px;
@@ -2387,11 +2467,6 @@ a.icon-button {
 .quick-section {
   margin: 35px 0;
 }
-.quick-section h2 {
-  font-size: var(--text-base);
-  letter-spacing: 0;
-  margin-bottom: 15px;
-}
 .quick-actions {
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 16px;
@@ -2574,7 +2649,7 @@ a.icon-button {
   padding: var(--space-1) var(--space-2) 0;
 }
 .save-status-alert {
-  color: var(--warn);
+  color: var(--warn-text);
   font-weight: 600;
 }
 /* Everything saved: the cloud fades out on wide screens too (#599), as
@@ -2651,6 +2726,10 @@ a.icon-button {
    the title (icon-inline) it stays on the title's first line. */
 .document-header:not(.icon-inline) > .large-page-icon {
   align-self: center;
+}
+/* Not a button where the icon cannot be changed: centred as in one. */
+span.large-page-icon {
+  align-items: safe center;
 }
 .sk-title-box,
 .page-title {
@@ -3095,7 +3174,8 @@ a.icon-button {
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }
-/* Where the browser's own box sits (its margin), so the text stays in line. */
+/* Every box of a list sits at the same place, so the texts stay in line. */
+.document-editor ul[data-type="taskList"] > li > label input[type="checkbox"],
 .document-editor ul[data-type="taskList"] > li:is([data-status], [data-symbol]) > label input[type="checkbox"] {
   margin: 3px 3px 3px 4px;
 }
@@ -3386,8 +3466,10 @@ span.task-status-icon[data-status="done"]::after {
   width: auto;
   margin: 15px 0 20px;
 }
-.document-editor td,
-.document-editor th {
+/* The tables of the text, not those of a database in it, which look as on
+   the database's own page (:where: weighs nothing) – but the tables of the
+   records' own texts, which a feed or a card shows there. */
+.document-editor :is(td, th):not(:where(.linked-database :not(.linked-database .document-editor *))) {
   border: 0 solid var(--border);
   border-right-width: 1px;
   border-bottom-width: 1px;
@@ -3399,19 +3481,19 @@ span.task-status-icon[data-status="done"]::after {
   line-height: 1.5;
   text-align: start;
 }
-.document-editor :is(td, th) > :is(p, ul, ol, blockquote, pre) {
+.document-editor :is(td, th):not(:where(.linked-database :not(.linked-database .document-editor *))) > :is(p, ul, ol, blockquote, pre) {
   margin-top: 0;
   margin-bottom: 0;
 }
-.document-editor :is(td, th) > * + * {
+.document-editor :is(td, th):not(:where(.linked-database :not(.linked-database .document-editor *))) > * + * {
   margin-top: 6px;
 }
-.document-editor th {
+.document-editor th:not(:where(.linked-database :not(.linked-database .document-editor *))) {
   font-weight: 600;
 }
 /* A header cell's own background colour wins over the header tint (#283):
    `.document-editor th` outweighs the colour's attribute selector. */
-.document-editor th:not([data-block-color$="-background"]) {
+.document-editor th:not(:where(.linked-database :not(.linked-database .document-editor *))):not([data-block-color$="-background"]) {
   background: var(--surface);
 }
 /* Coloured cells (#240): the block colours' names, without the rounding
@@ -3552,13 +3634,25 @@ span.task-status-icon[data-status="done"]::after {
 .block-caption[data-kind="table"] .block-caption-add {
   top: 2px;
 }
-/* The button sits inside the block's bottom corner, never over the first
-   line of the block after it (#241); images and tables have their own
-   tools for it (#240). */
+/* The button sits on the code block's lower edge, in the margin below it:
+   neither over the last line of code nor over the first line of the block
+   after it (#241). Images and tables have their own tools for it (#240). */
 .block-caption[data-state="add"] .block-caption-add {
   top: auto;
   bottom: 0;
-  left: 8px;
+  left: auto;
+  inset-inline-end: 6px;
+}
+/* On a phone the button is half as wide as the code: inside the block, below
+   the last line, where a finger still reaches the code itself. Not where the
+   block ends with "Show all … lines", which it would cover. */
+@media (pointer: coarse) {
+  .document-editor .node-codeBlock:not(:has(.code-block-expand:not([hidden]))):has(+ .block-caption[data-state="add"]) pre {
+    padding-bottom: 34px;
+  }
+  .node-codeBlock:not(:has(.code-block-expand:not([hidden]))) + .block-caption[data-state="add"] .block-caption-add {
+    bottom: 24px;
+  }
 }
 *:hover + .block-caption[data-state="add"] .block-caption-add,
 .block-caption[data-state="add"]:hover .block-caption-add,
@@ -4125,8 +4219,9 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   align-items: center;
   margin-bottom: 20px;
 }
-.comments-panel h3 {
+.comments-panel > header > h2 {
   margin: 0;
+  font-size: var(--text-base);
 }
 .comments-panel textarea {
   width: 100%;
@@ -4269,8 +4364,12 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   flex-wrap: wrap;
   min-width: 0;
   gap: 4px;
-  align-items: center;
+  /* The right buttons stay level with the first line of chips. */
+  align-items: flex-start;
   margin-left: auto;
+}
+.toolbar-left.toolbar-chips {
+  min-height: var(--control-md);
 }
 .toolbar-left,
 .toolbar-right {
@@ -4330,10 +4429,36 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 .scroll-fade.scroll-more::after {
   opacity: 1;
 }
-.scroll-fade > .database-tabs {
+/* A bar of buttons (fadeAtEnd). The fade is stuck to the end instead of a mask,
+   which would also cut the menus inside the bar. --bar-end: its padding there.
+   .ink-end, .bar-end: what stays at the end while the bar scrolls. */
+.bar-end {
+  display: flex;
+  flex: none;
+}
+[data-more-end]:not(:has(> :is(.ink-end, .bar-end)))::after,
+[data-more-end] > :is(.ink-end, .bar-end)::before {
+  content: "";
+  flex: none;
+  align-self: stretch;
+  width: 28px;
+  background: linear-gradient(to right, transparent, var(--ink-bar-bg, var(--bg)));
+  pointer-events: none;
+}
+[data-more-end]:not(:has(> :is(.ink-end, .bar-end)))::after {
+  position: sticky;
+  right: calc(-1 * var(--bar-end, 0px));
+  margin-left: -28px;
+}
+[data-more-end] > :is(.ink-end, .bar-end)::before {
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+}
+.scroll-fade > :is(.database-tabs, .public-views) {
   scrollbar-width: none;
 }
-.scroll-fade > .database-tabs::-webkit-scrollbar {
+.scroll-fade > :is(.database-tabs, .public-views)::-webkit-scrollbar {
   display: none;
 }
 /* "Kompakter Kopf" (#1078, modules/database-model/compact-header.ts): a database page's title,
@@ -4445,6 +4570,9 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 :is(.field-access, .field-default).sd-group .sd-row:not(.wide) > .sd-row-control > .fp-select {
   min-width: 200px;
 }
+.field-default.sd-group .sd-row:not(.wide) > .sd-row-control > input {
+  width: 200px;
+}
 .data-table td {
   height: 44px;
   padding: 9px 12px;
@@ -4474,16 +4602,6 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   gap: 25px;
   font-weight: 500;
 }
-.row-open {
-  opacity: 0;
-  color: var(--muted);
-  padding: 2px;
-  margin: -2px;
-}
-tr:hover .row-open,
-.row-open:focus-visible {
-  opacity: 1;
-}
 .data-table .add-property {
   width: 35px;
   min-width: 35px;
@@ -4508,7 +4626,7 @@ tr:hover .row-open,
   cursor: auto;
 }
 /* Touch screens keep a finger's height per footer line (#1174): the touch
-   areas of "Neue Zeile" and the calculations reach out of them to 44 px
+   areas of "Neuer Eintrag" and the calculations reach out of them to 44 px
    (app/mobile-ux.css), inside the cell that would clip them. */
 @media (pointer: coarse) {
   .data-table tfoot td {
@@ -4724,11 +4842,16 @@ tr:hover .row-open,
 /* Several people in one property (#535): side by side, wrapping. */
 .check-display {
   display: inline-flex;
+  /* Ticked or not, in the middle of the line. */
+  vertical-align: middle;
   width: 15px;
   height: 15px;
   /* Not ticked it is as clear as a checkbox one ticks (the browser's own). */
   border: 1px solid var(--muted);
   border-radius: 3px;
+}
+button.check-display {
+  padding: 0;
 }
 .check-display.checked {
   background: var(--blue);
@@ -4951,11 +5074,19 @@ tr:hover .row-open,
   flex-wrap: wrap;
   gap: 8px;
 }
-/* In the row with the selects ("Weekends"), without a form field's space below. */
+/* In the row with the selects ("Weekends"): no form field's space below, and
+   closer to its own box than to the next control. */
 .calendar-options > .checkbox-label {
-  margin-bottom: 0;
+  margin: 0;
+  margin-inline: 4px 8px;
 }
-.calendar-controls input,
+.calendar-options > .checkbox-label:last-child {
+  margin-inline-end: 0;
+}
+.calendar-options > .checkbox-label > input {
+  margin: 0;
+}
+.calendar-controls input:where(:not([type="checkbox"])),
 .calendar-controls :is(select, .fp-select) {
   width: auto;
   min-width: 0;
@@ -5142,9 +5273,18 @@ tr:hover .row-open,
   background: var(--blue-light);
   border-color: var(--blue-light);
 }
+.calendar-hours-heading > span + .calendar-all-day {
+  max-height: 73px;
+}
 .calendar-all-day-label {
+  min-width: 24px;
+  min-height: 24px;
   font-size: var(--text-fixed-sm);
   color: var(--muted);
+}
+/* Where nothing can be added it still names its row. */
+.calendar-all-day-label:disabled {
+  opacity: 1;
 }
 .calendar-hours-day {
   position: relative;
@@ -5186,9 +5326,11 @@ tr:hover .row-open,
 .calendar-time-body {
   font-size: var(--text-fixed-sm);
   cursor: grab;
+  line-height: 1.25;
 }
 .calendar-time-body strong,
 .calendar-time-body span {
+  flex: none;
   width: 100%;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -5254,6 +5396,10 @@ tr:hover .row-open,
   padding-block: 0;
   font-size: 10px;
 }
+/* Nothing to edit here ("Alle Kalender"): the text has the button's room. */
+.calendar-time-event:not(:has(> .calendar-edit)) > .calendar-time-body {
+  padding-right: 5px;
+}
 .calendar-time-event.short > .calendar-edit {
   top: 50%;
   translate: 0 -50%;
@@ -5302,7 +5448,7 @@ tr:hover .row-open,
    selects and the date field like the "Zeitzone" and "Abonnieren" buttons.
    Phones keep 16px in fields (no zoom on iOS). */
 @media (min-width: 768px) {
-  .calendar-options :is(select, .fp-select, input:not([type="checkbox"]), .button) {
+  :is(.calendar-options, .calendar-zone) :is(select, .fp-select, input:not([type="checkbox"]), .button) {
     min-height: var(--control-md);
     padding-block: 5px;
     padding-inline: 10px;
@@ -5484,7 +5630,11 @@ tr:hover .row-open,
   border-bottom: 1px solid var(--border);
   padding: 5px;
 }
-.calendar-day > button:first-child {
+.calendar-day-number {
+  display: grid;
+  place-items: center;
+}
+.calendar-day > :is(button, .calendar-day-number):first-child {
   width: 26px;
   height: 26px;
   padding: 0;
@@ -5625,9 +5775,15 @@ tr:hover .row-open,
   margin-right: auto;
   font-size: var(--text-md);
 }
-.timeline-controls > .icon-button > span {
-  font-size: var(--text-xl);
-  line-height: 1;
+/* "Heute", "Einpassen" and the menus between them at one height. */
+.timeline-controls > label > .fp-select {
+  padding-block: 6px;
+}
+@media (pointer: coarse) {
+  .timeline-controls > label > .fp-select,
+  .timeline-controls .button.compact {
+    min-height: var(--control-touch);
+  }
 }
 /* Zoom (modules/databases/ui/timeline-frame.tsx, #390): − slider + Einpassen. */
 .timeline-zoom,
@@ -5722,7 +5878,6 @@ tr:hover .row-open,
   transition: opacity var(--motion-fast);
 }
 .timeline-range:hover .timeline-link-handle,
-.timeline-link-handle:focus-visible,
 .timeline-link-handle:active {
   opacity: 1;
 }
@@ -5909,9 +6064,15 @@ tr:hover .row-open,
   max-width: 220px;
   overflow: hidden;
   translate: 0 -50%;
-  /* Readable over the grid lines and today's line, without a box. */
+  /* Readable over the grid lines and today's line, without a box: the
+     shadows add up, one alone lets the strong line through between the
+     letters. */
   text-shadow:
+    0 0 1px var(--bg),
     0 0 2px var(--bg),
+    0 0 2px var(--bg),
+    0 0 3px var(--bg),
+    0 0 3px var(--bg),
     0 0 4px var(--bg);
   color: var(--text);
   font-size: var(--text-sm);
@@ -5924,12 +6085,6 @@ tr:hover .row-open,
 }
 .timeline-range.label-left .timeline-range-label {
   right: calc(100% + var(--timeline-label-gap));
-}
-/* The hint on holding a bar is for touch screens. */
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .timeline-touch-help {
-    display: none;
-  }
 }
 .timeline-resize {
   top: 0;
@@ -5954,6 +6109,9 @@ tr:hover .row-open,
   color: var(--muted);
   font-size: var(--text-sm);
   background: var(--bg);
+}
+.calendar-view > .timeline-notice {
+  padding-inline: 0;
 }
 @media (max-width: 650px) {
   .timeline-grid {
@@ -6123,17 +6281,6 @@ tr:hover .row-open,
 .settings-section form > label input {
   max-width: 450px;
 }
-.shortcut {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px 0;
-  font-size: var(--text-md);
-  max-width: 450px;
-}
-.file-label {
-  width: fit-content;
-  cursor: pointer;
-}
 .admin-page .callout {
   margin-bottom: 25px;
 }
@@ -6142,9 +6289,6 @@ tr:hover .row-open,
   font-weight: 600;
 }
 .admin-build code {
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
   color: var(--secondary);
   font: var(--text-sm) var(--font-mono);
 }
@@ -6216,6 +6360,10 @@ tr:hover .row-open,
 }
 .update-check-now small {
   color: var(--secondary);
+}
+/* Nothing to say yet: no gap after the button either. */
+.update-check-now > small:empty {
+  margin-inline-start: -10px;
 }
 .update-hint-command .copy-field input {
   background: var(--bg);
@@ -6484,6 +6632,8 @@ tr:hover .row-open,
   min-width: 250px;
   max-width: min(320px, calc(100vw - 16px));
 }
+/* Their 23 px picture and this gap: the name starts where the workspaces'
+   names do, beside their 25 px letters. */
 .workspace-menu-person {
   display: flex;
   align-items: center;
@@ -6594,7 +6744,7 @@ label.corner-tile {
   position: relative;
   display: flex;
   align-items: center;
-  margin: var(--space-2) var(--space-2) 0;
+  margin: var(--space-2) 0 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -6696,6 +6846,9 @@ label.corner-tile {
   margin-inline-start: auto;
   color: var(--blue);
 }
+.workspace-menu-check + kbd.shortcut-badge {
+  margin-left: 0;
+}
 .workspace-menu-item.dragging {
   opacity: 0.5;
 }
@@ -6712,6 +6865,21 @@ label.corner-tile {
 }
 .workspace-menu-list.arranging .workspace-menu-item {
   cursor: default;
+}
+/* Beside the entry: up and down, for a finger ("Anordnen" is touch only). */
+.workspace-menu-list.arranging .workspace-menu-row {
+  display: flex;
+}
+.workspace-menu-list.arranging .workspace-menu-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dropdown .dropdown-item.workspace-menu-step {
+  flex: none;
+  justify-content: center;
+  width: var(--control-touch);
+  min-height: var(--control-touch);
+  padding: 0;
 }
 /* The number of Ctrl/⌘ + Shift + 1 … 9 (or, in the desktop app, ⌘/Ctrl +
    1 … 9 on the tabs) while the keys are held (modules/app-shell/ui/held-keys.tsx). */
@@ -6802,27 +6970,17 @@ kbd.shortcut-badge {
 .publication-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
   margin: 4px 0 18px;
   font-size: var(--text-md);
-}
-.publication-copy form {
-  display: grid;
-  gap: 8px;
-  max-width: 360px;
-}
-.publication-copy p {
-  font-size: var(--text-sm);
-  margin: 0;
 }
 /* Copied with pages left out (#1414): the note, then "Open the copy". */
 .publication-copy-done {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-  max-width: 360px;
 }
 .admin-page meter {
   display: block;
@@ -6914,6 +7072,24 @@ kbd.shortcut-badge {
 }
 .calendar-time-event.calendar-tinted {
   border-color: color-mix(in srgb, var(--swatch) 45%, transparent);
+}
+.calendar-option,
+.calendar-overview .calendar-chip.calendar-option {
+  background: linear-gradient(var(--opt-bg), var(--opt-bg)) var(--bg);
+  color: var(--opt-fg);
+}
+[data-theme="dark"] .calendar-option {
+  --opt-fg: #f4f4f6;
+}
+.calendar-option :is(.calendar-event, .calendar-agenda-event, .calendar-time-body),
+.calendar-option :is(.calendar-event-time, .calendar-time-body span, .calendar-drag, .calendar-edit),
+.calendar-overview .calendar-chip.calendar-option :is(.calendar-event, .calendar-event-time) {
+  background: none;
+  color: inherit;
+}
+.calendar-time-event.calendar-option,
+.public-calendar-entry.occurrence.calendar-option {
+  border-color: color-mix(in srgb, var(--opt-fg) 30%, transparent);
 }
 .relation-links a {
   color: var(--blue);
@@ -7156,10 +7332,6 @@ td:hover .link-cell-edit,
 .public-calendar-day.drop {
   background: var(--blue-light);
 }
-.public-calendar-dialog {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
 .public-embed-search {
   width: 100%;
   max-width: 280px;
@@ -7250,6 +7422,18 @@ td:hover .link-cell-edit,
   }
   .public-calendar-entry {
     font-size: var(--text-sm);
+    line-height: 22px;
+  }
+  /* Side by side, the button left the title one letter. */
+  .public-calendar-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .public-calendar-item .public-calendar-entry {
+    flex: none;
+  }
+  .public-calendar-move {
+    min-height: 24px;
   }
 }
 .public-views {
@@ -7267,6 +7451,17 @@ td:hover .link-cell-edit,
 .public-views a[aria-current="page"] {
   color: var(--blue);
   border-bottom: 2px solid var(--blue);
+}
+/* One row that scrolls, as the tabs in the app (modules/publishing/ui/public-view-tabs.tsx). */
+@media (max-width: 767.98px) {
+  .public-views {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .public-views a {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 .public-board .record-card,
 .public-gallery .record-card,
@@ -7304,6 +7499,14 @@ td:hover .link-cell-edit,
   color: inherit;
   text-decoration: line-through;
   border-radius: 2px;
+}
+/* The old and the new word do not run into one. */
+.version-diff .diff-changed :is(del, ins) + :is(del, ins) {
+  margin-left: 3px;
+}
+/* The legend: its grey is too light on the two tints. */
+.version-diff p.muted :is(del, ins) {
+  color: var(--secondary);
 }
 /* Blocks keep the structure they came from (modules/document-model/text-diff.ts). */
 .version-diff .diff-kind-heading {
@@ -7829,7 +8032,7 @@ mark[data-color],
   margin: 12px 0;
   padding: 12px 12px 12px 14px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--blue);
   border-radius: var(--radius-md);
   color: var(--text);
 }
@@ -7862,7 +8065,7 @@ mark[data-color],
 }
 .template-preview > .button {
   display: inline-block;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-7);
 }
 .instance-announcement {
   padding: 8px 16px;
@@ -7884,8 +8087,11 @@ mark[data-color],
   background: var(--blue-light);
   border-color: color-mix(in srgb, var(--blue) 35%, transparent);
 }
+/* As tall as the chips beside them; so is the tag's field
+   (app/page-properties.css). */
 .search-filters :is(select, .fp-select) {
   width: auto;
+  padding-block: 3px;
   font-size: var(--text-sm);
 }
 .search-results mark {
@@ -8030,8 +8236,13 @@ mark[data-color],
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 24px;
   margin: -6px 0 18px;
   font-size: var(--text-md);
+}
+/* No templates between them ("My templates"). */
+.template-categories + .template-more {
+  margin-top: var(--space-3);
 }
 .template-more svg {
   flex: none;
@@ -8165,6 +8376,20 @@ mark[data-color],
   }
 }
 
+@media (max-width: 767.98px) {
+  :root {
+    --card-inset: 16px;
+  }
+}
+@container main (max-width: 767.98px) {
+  .sk-settings-card,
+  .setting-group,
+  .admin-users,
+  .admin-status,
+  .admin-list-card {
+    --card-inset: 16px;
+  }
+}
 .sk-settings-card,
 .setting-group {
   margin-bottom: 22px;
@@ -8178,7 +8403,7 @@ mark[data-color],
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 22px 14px;
+  padding: 18px var(--card-inset) 14px;
 }
 .sk-settings-card > header h2,
 .setting-group > header h2,
@@ -8209,11 +8434,15 @@ mark[data-color],
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 24px;
-  padding: 14px 22px;
+  padding: 14px var(--card-inset);
   border-top: 1px solid var(--border);
 }
 .setting-row.wide {
   grid-template-columns: minmax(0, 1fr);
+}
+/* A button of its own is as wide as its text. */
+.setting-row.wide > .button {
+  justify-self: start;
 }
 .setting-text {
   grid-template-columns: minmax(0, 1fr);
@@ -8260,7 +8489,21 @@ mark[data-color],
   flex-basis: 100%;
 }
 .setting-control > input:not([type="checkbox"]) {
-  width: min(320px, 100%);
+  width: 320px;
+  max-width: 100%;
+}
+/* A long field leaves its label too little of a narrow row: below it. */
+@container main (max-width: 960px) {
+  .setting-row:has(> .setting-control > :is(input:not([type="checkbox"], .control-sm, .control-md), .control-lg)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setting-row > .setting-control:has(> :is(input:not([type="checkbox"], .control-sm, .control-md), .control-lg)) {
+    justify-content: flex-start;
+  }
+  /* With an error below it, the field stays where it is. */
+  .setting-control:has(> .save-state.error):has(> :is(input:not([type="checkbox"], .control-sm, .control-md), .control-lg)) {
+    align-items: flex-start;
+  }
 }
 @media (max-width: 700px) {
   .sk-setting-row,
@@ -8321,7 +8564,7 @@ mark[data-color],
   display: flex;
   align-items: center;
   gap: 6px 10px;
-  margin: 0 22px 14px;
+  margin: 0 var(--card-inset) 14px;
 }
 .about-update > svg {
   flex: none;
@@ -8350,9 +8593,14 @@ mark[data-color],
   height: 24px;
   padding: 0;
   border-radius: var(--radius-full);
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--switch-off);
   transition: background var(--motion-base) var(--ease-out);
+}
+/* Not the highlight of a button: that is almost the page's colour. */
+@media (hover: hover) {
+  .switch:hover {
+    background: var(--switch-off);
+  }
 }
 .switch > span {
   position: absolute;
@@ -8367,7 +8615,6 @@ mark[data-color],
 }
 .switch[aria-checked="true"] {
   background: var(--blue);
-  box-shadow: none;
 }
 .switch[aria-checked="true"] > span {
   transform: translateX(16px);
@@ -8758,8 +9005,13 @@ h2:has(> .row-title-editor) .row-title-icon {
   text-align: left;
   cursor: pointer;
 }
-.record-value[aria-expanded="true"] {
+.record-value[aria-expanded="true"],
+.record-value-wrap.with-links:has(> .record-value[aria-expanded="true"]) {
   background: var(--hover);
+}
+/* The whole row is marked, not only the free part behind the links. */
+.record-value-wrap.with-links > .record-value[aria-expanded="true"] {
+  background: transparent;
 }
 @media (hover: hover) {
   button.record-value:hover,
@@ -8972,7 +9224,7 @@ a.relation-chip {
 .row-property:has(> * > .date-input) > span.row-property-name {
   display: flex;
   align-items: center;
-  min-height: calc(1.5em + 22px);
+  min-height: calc(1.5em + 20px);
 }
 /* In properties: the date (and time) at their own width with "Datum
    entfernen" / "+ Uhrzeit" beside them, wrapping when narrow (#597) –
@@ -9018,6 +9270,10 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
   /* Empty, iOS draws the value as nothing at all and the field shrinks to
      a thin strip; one line keeps it as tall as the fields around it. */
   min-height: 1.5em;
+}
+/* Chrome puts 1 px above and below the date: 2 px taller than the rest. */
+input::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
 }
 /* An empty date field on touch screens: iOS shows a blank box, so a hint
    ("Pick a date") sits in it like a placeholder (modules/ui/ui/date-input.tsx
@@ -9382,6 +9638,7 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
   --text: #f0efed;
   --muted: #a39f99;
   --secondary: #c4c1bd;
+  --switch-off: #7d7989;
   --blue: #62aef0;
   --blue-light: #22394e;
   --count-emphasis: var(--blue-light);
@@ -9403,6 +9660,7 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
   /* The light theme's alphas hardly show on the dark page: the ring and
      the selection at those of a workspace's dark accent
      (modules/appearance/workspace-theme.ts derivePalette). */
+  --focus-border: #9fb3ff;
   --focus-ring: #62aef033;
   --cell-selection: #62aef033;
   --cell-selection-strong: #62aef052;
@@ -9414,6 +9672,7 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
   --danger-border: #7a3a3c;
   --ok: #a8d8b9;
   --warn: #e8a35a;
+  --warn-text: #f2c27a;
   --raised: #3a3842;
   --avatar-tint-0: #2c3350;
   --avatar-tint-1: #362c48;
@@ -9459,7 +9718,7 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
 /* Dark chips: a translucent tint with light text (the --chip-* tokens of
    the dark block); only the plain tag is dimmed, so a coloured tag looks
    like the page tag of the same colour (#700). */
-[data-theme="dark"] .tag:not(.tag-blue, .tag-green, .tag-red, .tag-yellow, .tag-gray, .tag-from-tags) {
+[data-theme="dark"] .tag:not(.tag-blue, .tag-green, .tag-red, .tag-yellow, .tag-gray) {
   filter: brightness(0.85);
 }
 [data-theme="dark"] .workspace-letter {
@@ -10619,6 +10878,14 @@ time.date-chip::before {
     padding-right: 261px;
   }
 }
+/* At full width the text has no margin beside it: it makes room for the
+   list at every width. */
+@media (min-width: 901px) {
+  .public-page.public-wide.with-outline {
+    max-width: none;
+    padding-right: 261px;
+  }
+}
 @media (max-width: 767.98px) {
   .outline-toggle {
     position: fixed;
@@ -11054,12 +11321,43 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   margin-bottom: 0;
   min-width: 0;
 }
-.public-theme-toggle {
+.public-header-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+.public-theme-toggle,
+.public-width-toggle {
   border-radius: var(--radius-control);
 }
 @media (hover: hover) {
-  .public-theme-toggle:hover {
+  .public-theme-toggle:hover,
+  .public-width-toggle:hover {
     background: var(--hover);
+  }
+}
+/* Normal or full width (#2084, modules/publishing/ui/public-width-toggle.tsx): only
+   where the window has room beside the reading column – more of it with the
+   side bar, the open table of contents or a record's properties there. */
+@media (max-width: 999.98px) {
+  .public-width-toggle {
+    display: none;
+  }
+}
+@media (max-width: 1199.98px) {
+  .public-page:is(.with-site-nav, .with-outline) .public-width-toggle {
+    display: none;
+  }
+}
+@media (max-width: 1279.98px) {
+  .public-page:has(> .public-record-columns) .public-width-toggle {
+    display: none;
+  }
+}
+@media (max-width: 1439.98px) {
+  .public-page.with-site-nav.with-outline .public-width-toggle {
+    display: none;
   }
 }
 .public-back {
@@ -11156,8 +11454,14 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   position: relative;
   overflow: hidden;
 }
+/* A box of its own, not one in a line of text: there the icon's lower edge
+   sat on the baseline and the name above the middle of the row, so higher
+   than the checkbox beside it. */
 .configurable-table th > button {
+  display: flex;
+  width: fit-content;
   max-width: 100%;
+  min-height: 22px;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -11552,6 +11856,9 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.relation-options ~ .button {
+  margin-top: var(--space-2);
+}
 .relation-picker:focus {
   outline: none;
 }
@@ -11619,6 +11926,9 @@ body:has(.public-page:not(.public-wide) .public-embed) {
    so "select all" stands right above the rows' checkboxes (#676). */
 .row-selection-controls {
   gap: var(--action-gap);
+}
+.selection-cell > .row-selection-controls {
+  width: calc(var(--selection-column, 76px) - 10px);
 }
 .row-order-handle-spacer {
   flex-shrink: 0;
@@ -12321,7 +12631,6 @@ tr.order-drop-after > td {
 }
 
 .chart-scroll svg .chart-segment-label {
-  fill: white;
   font-weight: 600;
 }
 
@@ -12923,6 +13232,10 @@ tr.order-drop-after > td {
 @media (max-width: 600px) {
   .cover-actions > .cover-remove {
     flex-basis: 100%;
+  }
+  /* More specific than the footer's own rule in settings-dialog.css. */
+  .modal:has(.sd-dialog-footer > .cover-actions) {
+    scroll-padding-bottom: 128px;
   }
 }
 .gallery-cover {
@@ -13620,11 +13933,15 @@ tr.order-drop-after > td {
 .code-option-check:has(input:disabled) {
   color: var(--muted);
 }
+.code-option-field > span:not(.fp-select) {
+  color: var(--secondary);
+  font-size: var(--text-sm);
+}
 .code-option-field span {
   color: var(--secondary);
   font-size: var(--text-sm);
 }
-.code-option-field :is(input, select) {
+.code-option-field :is(input, .fp-select) {
   width: 100%;
   padding: 6px 9px;
   font-size: var(--text-field);
@@ -13710,7 +14027,7 @@ tr.order-drop-after > td {
   opacity: var(--disabled-opacity);
   cursor: default;
 }
-.mermaid-block[role="button"] {
+.mermaid-block:is([role="button"], [role="group"]) {
   cursor: pointer;
 }
 .mermaid-block:focus-visible {
@@ -13760,7 +14077,7 @@ tr.order-drop-after > td {
   color-scheme: light;
   overflow: auto;
 }
-.drawio-block[role="button"] {
+.drawio-block[role="group"] {
   cursor: pointer;
 }
 .drawio-block:focus-visible {
@@ -14245,9 +14562,6 @@ details[data-heading] > summary {
   box-shadow: none;
   font-size: var(--text-fixed-md);
   color: var(--text);
-}
-.block-menu-search input::-webkit-search-cancel-button {
-  display: none;
 }
 .block-menu-heading {
   padding: 8px 10px 4px;
@@ -14853,6 +15167,9 @@ img.inline-comment-mark {
   flex-wrap: wrap;
   gap: 8px;
 }
+.inline-comment-actions + .muted {
+  margin-top: var(--space-2);
+}
 .inline-comment-panel blockquote {
   margin: 12px 0;
   padding: 8px 12px;
@@ -15149,6 +15466,10 @@ img.inline-comment-mark {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+/* A frame's line keeps a gap to the title in it. */
+:is(.record-layout fieldset, .slack-import-list) > legend {
+  padding: 0 var(--space-1);
 }
 /* The properties right of the text (#1070, "Rechts neben dem Text"): a
    column of fixed width that stays in view while the text scrolls, with a
@@ -15502,6 +15823,40 @@ img.inline-comment-mark {
   .sk {
     animation: none;
     background-image: none;
+  }
+}
+/* The heading of a part that folds open (<summary>): the thin arrow in front,
+   turned when open, instead of the browser's black triangle. */
+.fold-summary {
+  list-style: none;
+  cursor: pointer;
+}
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+.fold-summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 1px 9px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  /* Its middle at the middle of the capitals, whatever the text's size. */
+  vertical-align: calc(0.35em - 3px);
+  transform: rotate(-45deg);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+.fold-summary:dir(rtl)::before {
+  transform: rotate(135deg);
+}
+[open] > .fold-summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-summary::before {
+    transition: none;
   }
 }
 /* Styled dropdowns (modules/ui/ui/select.tsx) */
@@ -16508,8 +16863,16 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   --wb-inset-bottom: 0px;
   --wb-inset-left: 0px;
 }
-.whiteboard:focus-visible {
-  box-shadow: 0 0 0 3px var(--blue-light);
+/* Over the board's layers, which would cover an outline. Not with a pointer:
+   the board takes the focus back after every note one wrote in. */
+html:not([data-modality="pointer"]) .whiteboard:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border: 2px solid var(--blue);
+  border-radius: inherit;
+  pointer-events: none;
 }
 /* The field for the system's undo gestures on iPhone and iPad (#1465,
    modules/whiteboards/ui/system-undo.tsx): focused, never seen or touched.
@@ -16717,6 +17080,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   margin: 0 var(--space-1);
   align-self: center;
 }
+/* Nothing to its left to be parted from. */
+.wb-style-scroll > .wb-sep:first-child {
+  display: none;
+}
 .wb-toolbar .wb-sep {
   width: 16px;
   height: 1px;
@@ -16852,9 +17219,6 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   font: inherit;
   appearance: none;
 }
-.wb-plus-search input::-webkit-search-cancel-button {
-  display: none;
-}
 .wb-plus h2 {
   margin: 4px 6px 4px;
   font-size: var(--text-sm);
@@ -16988,7 +17352,7 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   color: var(--muted);
 }
 .wb-status-failed {
-  color: var(--warn);
+  color: var(--warn-text);
   font-weight: 600;
 }
 .wb-style-bar {
@@ -17027,6 +17391,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   padding: 0 !important;
   border-radius: 50% !important;
   border: 1px solid #00000022;
+}
+/* Room between two circles (WCAG 2.5.8); the phone's row has its own. */
+.whiteboard:not(.wb-layout-dock) .wb-style-scroll > :is(.wb-swatch, .wb-own-color) {
+  margin: 2px;
 }
 .wb-swatch.none {
   background: linear-gradient(135deg, #fff 45%, #e03131 45% 55%, #fff 55%) !important;
@@ -17097,11 +17465,18 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   width: 100%;
   margin-bottom: 10px;
 }
+/* A line at the edge behind which more lies: the first two layers move with
+   the list and cover it at the list's start and end. */
 .wb-card-list {
   display: grid;
   gap: 2px;
   max-height: 50vh;
   overflow: auto;
+  background:
+    linear-gradient(var(--modal-bg), var(--modal-bg)) top / 100% 1px no-repeat local,
+    linear-gradient(var(--modal-bg), var(--modal-bg)) bottom / 100% 1px no-repeat local,
+    linear-gradient(var(--border), var(--border)) top / 100% 1px no-repeat scroll,
+    linear-gradient(var(--border), var(--border)) bottom / 100% 1px no-repeat scroll;
 }
 .wb-card-list button {
   justify-content: space-between;
@@ -17264,19 +17639,21 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     text-decoration-thickness: 2px;
   }
 }
+/* No second arrow where the link draws one itself (modules/editor-kit/ui/consent-embed.tsx),
+   none at the address of such a card: cut short it lost the arrow.
+   Inline, its width a padding: a box of its own (inline-block) could wrap to
+   the next line without the link's last word. The height counts only in a
+   card (.link-card), whose link is a flex box. */
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  a[href^="http"]::after {
+  a[href^="http"]:not(:where(.consent-embed-open, .consent-embed-url))::after {
   content: "";
-  display: inline-block;
-  width: 0.7em;
   height: 0.7em;
-  margin-left: 2px;
-  vertical-align: 0.05em;
+  padding-left: calc(0.7em + 2px);
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 3h8v8M13 3 3 13' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+    right calc(50% - 0.05em) / 0.7em 0.7em no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 3h8v8M13 3 3 13' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+    right calc(50% - 0.05em) / 0.7em 0.7em no-repeat;
 }
 /* "Symbol bei externen Links" off (#217, modules/document-model/external-link-icon-pref.ts):
    no arrow; colour and underline stay. On a published page the class sits
@@ -17464,10 +17841,19 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   max-height: 260px;
   overflow: auto;
 }
-.wb-comment-message span {
+/* Name and time; the comment's own text is made of spans too (mentions). */
+.wb-comment-message > span {
   display: flex;
   gap: 6px;
   align-items: baseline;
+}
+/* A name stays on one line; a long time goes on below itself. */
+.wb-comment-message > span > strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wb-comment-message small {
   color: var(--muted);
@@ -17478,6 +17864,7 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 }
 /* Own messages (#455): pencil and bin, shown on hover and focus. */
 .wb-comment-message > span > .wb-comment-message-actions {
+  display: flex;
   margin-left: auto;
   gap: 2px;
   align-self: center;
@@ -17495,12 +17882,22 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .wb-comment-message-actions button {
   display: inline-grid;
   place-items: center;
+  min-width: 24px;
+  min-height: 24px;
   padding: 3px;
   border: 0;
   border-radius: var(--radius-control);
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+/* As large as a finger, without pushing the comment's text down. */
+@media (pointer: coarse) {
+  .wb-comment-message-actions button {
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+    margin-block: -10px;
+  }
 }
 @media (hover: hover) {
   .wb-comment-message-actions button:hover {
@@ -17782,12 +18179,12 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 }
 .wb-toolbar.wb-dock .wb-more {
   position: relative;
-  margin-left: 2px;
+  margin-left: 5px;
 }
 .wb-toolbar.wb-dock .wb-more::before {
   content: "";
   position: absolute;
-  left: -2px;
+  left: -3px;
   top: 10px;
   bottom: 10px;
   width: 1px;
@@ -17835,7 +18232,7 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   box-shadow: var(--shadow);
   animation: menu-in var(--motion-menu) var(--ease-standard) both;
 }
-.wb-sheet h2 {
+.wb-sheet section > h2 {
   margin: 0 6px 4px;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -18038,9 +18435,12 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   min-height: 40px;
   white-space: nowrap;
 }
-.whiteboard.wb-layout-dock .wb-style-scroll button:not(.wb-swatch, .wb-own-color-button) {
+.whiteboard.wb-layout-dock .wb-style-scroll button:not(.wb-swatch, .wb-own-color-button, .wb-arrange-menu > *) {
   min-width: 40px;
   justify-content: center;
+}
+.whiteboard.wb-layout-dock .wb-style-scroll .wb-arrange-menu > button {
+  justify-content: flex-start;
 }
 .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button) {
   position: relative;
@@ -18343,10 +18743,17 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   border: 1px dashed var(--border);
   border-radius: 12px;
 }
+:is(.security-center, .my-security, .sharing-overview) .setting-rows > .settings-empty {
+  margin-inline: 0;
+}
 /* One icon size in every section's empty state, whatever the caller passes. */
 .settings-empty-icon > svg {
   width: 20px;
   height: 20px;
+}
+/* A button in it is as dark as anywhere. */
+:where(.settings-empty) button:where(.button) {
+  color: var(--text);
 }
 .settings-empty strong {
   color: var(--text);
@@ -18450,8 +18857,17 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     padding: 10px 0;
     border-bottom: 1px solid var(--border);
   }
+  /* Right in a settings card: its entries stand in line with the rows. */
+  .setting-rows > .responsive-table tr {
+    padding-inline: var(--card-inset);
+  }
+  /* What holds the table has an edge of its own below the last entry. */
+  .responsive-table tbody:last-child > tr:last-child {
+    border-bottom: 0;
+  }
   .responsive-table td {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     padding: 3px 0;
@@ -18468,6 +18884,15 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   }
   .responsive-table td.hide-phone {
     display: none;
+  }
+  /* The icon of a button stands at the edge, not its larger box. */
+  .responsive-table td > .icon-button:last-child {
+    margin-inline-end: -7px;
+  }
+  @media (max-width: 860px) {
+    .responsive-table td > .icon-button:last-child {
+      margin-inline-end: -14px;
+    }
   }
   /* Long labels (French, German) wrap instead of widening the page. */
   .settings-shell .settings-body .button {
@@ -18732,18 +19157,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 /* The statistics' body inside its setting group (as wide as a row). */
 #ai-statistics > .settings-loading,
 #ai-statistics > .empty-state {
-  margin: 0 22px 18px;
+  margin: 0 var(--card-inset) 18px;
 }
 .ai-stats-totals {
   margin-bottom: 14px;
-}
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 16px;
-}
-.kpi-grid.placeholder {
-  min-height: 110px;
 }
 .kpi {
   display: grid;
@@ -18796,12 +19213,35 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .settings-detail[data-detail="monitoring"] .settings-detail-layout {
   grid-template-columns: minmax(0, 1fr);
 }
+.mon-note.security-my-alerts > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.security-my-alerts > span > span {
+  flex: 1 1 200px;
+}
+.mon-card-body .mon-table .responsive-table :is(th, td):first-child {
+  padding-left: 0;
+}
+.mon-card-body .mon-table .responsive-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.mon-range :is(select, .fp-select) {
+  width: auto;
+}
 @container main (max-width: 767.98px) {
   .kpi strong {
     font-size: var(--text-display-22);
   }
   .settings-tile-meter {
     margin: 0;
+  }
+  .mon-range :is(select, .fp-select) {
+    flex: 1;
+  }
+  .mon-card-body .mon-table .responsive-table {
+    padding: 0;
   }
   .vz-table summary,
   .vz-legend.vertical button,
@@ -18851,7 +19291,6 @@ h3 {
 code,
 kbd,
 pre,
-.keycap,
 .font-mono {
   font-family: var(--font-mono);
 }
@@ -18925,22 +19364,6 @@ pre,
      second logo; less outer margin leaves room for the form. */
   .login {
     padding: max(28px, var(--safe-top, 0px)) 16px max(24px, var(--safe-bottom, 0px));
-  }
-  .login-brand {
-    align-self: center;
-    margin-bottom: 22px;
-  }
-  .login-card {
-    margin: 0 auto auto;
-    padding: 32px 22px;
-  }
-  .login-card .login-mark {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .login-card:hover .login-mark .brand-mark {
-    transform: none;
   }
 }
 
@@ -19545,10 +19968,10 @@ th[data-field-drop] {
   .journal-toolbar {
     gap: 6px;
   }
-  .journal-layout button {
-    padding: 4px 9px;
+  .journal-toolbar > .segmented button {
+    padding-inline: 10px;
   }
-  .journal-layout button svg {
+  .journal-toolbar > .segmented svg {
     display: none;
   }
   .journal-toolbar > .button {
@@ -19993,6 +20416,12 @@ th[data-field-drop] {
 .journal-inline-form input[type="password"] {
   width: 150px;
 }
+.journal-review-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .journal-review-head strong {
   font-size: var(--text-base);
 }
@@ -20344,6 +20773,9 @@ button.task-assignee {
   display: inline-flex;
   align-items: center;
 }
+.segmented.my-tasks-range > * {
+  flex: 1 1 auto;
+}
 /* "Jetzt" (#904) adds, like "+ Uhrzeit": no red of "remove" on hover. */
 @media (hover: hover) {
   .date-time-add:hover,
@@ -20358,8 +20790,7 @@ button.task-assignee {
 .chip-panel.chip-options {
   gap: 2px;
 }
-.chip-panel.chip-options > label,
-.chip-options > .chip-option {
+.chip-panel.chip-options > label {
   position: relative;
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
@@ -20450,6 +20881,7 @@ button.task-assignee {
    and struck the whole field through once its text was selected. As in the
    documents, ticking off fades the line in (@keyframes strike-in). */
 .my-tasks-group li .my-task-text {
+  overflow-wrap: anywhere;
   transition: color var(--motion-slow) var(--ease-out);
 }
 .my-tasks-group li.checked .my-task-text {
@@ -20468,18 +20900,21 @@ button.task-assignee {
   text-decoration: none;
   animation: none;
 }
+.page-reminder-field .date-field > input {
+  flex-basis: 0;
+}
+.my-task-move-modal > .modal-foot {
+  flex-wrap: nowrap;
+}
+.my-task-move-modal > .modal-foot > .button {
+  flex: none;
+}
+.my-task-move-modal > .modal-foot > .my-task-move-open {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 
 /* Following, readers, changes since the last visit. */
-.visited-section {
-  margin-top: 30px;
-}
-.visited-section h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-base);
-  margin: 0 0 10px;
-}
 .visited-list {
   gap: 6px;
 }
@@ -20524,12 +20959,28 @@ button.task-assignee {
   font-variant-numeric: tabular-nums;
   color: var(--secondary);
 }
-.readers-menu {
-  min-width: 260px;
-  max-height: min(420px, var(--radix-dropdown-menu-content-available-height));
-  overflow: auto;
+.readers-popover.meeting-popover {
+  width: 260px;
+}
+/* The panel around it shows that it is open. */
+.readers-menu:focus {
+  outline: none;
+}
+/* In the phone's sheet the title says "Gesehen von", and the names start
+   below it. */
+.meeting-popover-sheet > .readers-menu {
+  margin: 0 -8px;
+}
+.meeting-popover-sheet > .readers-menu > .menu-label {
+  display: none;
+}
+.readers-menu > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .readers-menu .menu-label {
+  margin: 0;
   padding: 6px 8px 4px;
   font-size: var(--text-fixed-xs-plus);
   font-weight: 600;
@@ -20539,7 +20990,7 @@ button.task-assignee {
 }
 .readers-menu .reader {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
@@ -20558,6 +21009,9 @@ button.task-assignee {
 .readers-menu .reader span {
   display: grid;
   line-height: 1.25;
+}
+.readers-menu .reader strong {
+  overflow-wrap: anywhere;
 }
 .readers-menu .reader small {
   color: var(--muted);
@@ -20746,64 +21200,69 @@ button.task-assignee {
 
 /* Indented paragraphs and headings (Tab / Shift+Tab). Padding, not margin:
    the editor's and the published page's "p { margin: … }" rules are more
-   specific and would reset a margin. */
+   specific and would reset a margin. A large heading's step follows the
+   width of a phone, so the deepest one leaves room for its words. */
 [data-indent="1"] {
-  padding-inline-start: 1.75em;
+  padding-inline-start: min(1.75em, 7.2vw);
 }
 [data-indent="2"] {
-  padding-inline-start: 3.5em;
+  padding-inline-start: min(3.5em, 14.4vw);
 }
 [data-indent="3"] {
-  padding-inline-start: 5.25em;
+  padding-inline-start: min(5.25em, 21.6vw);
 }
 [data-indent="4"] {
-  padding-inline-start: 7.0em;
+  padding-inline-start: min(7em, 28.8vw);
 }
 [data-indent="5"] {
-  padding-inline-start: 8.75em;
+  padding-inline-start: min(8.75em, 36vw);
 }
 [data-indent="6"] {
-  padding-inline-start: 10.5em;
+  padding-inline-start: min(10.5em, 43.2vw);
 }
 [data-indent="7"] {
-  padding-inline-start: 12.25em;
+  padding-inline-start: min(12.25em, 50.4vw);
 }
 [data-indent="8"] {
-  padding-inline-start: 14.0em;
+  padding-inline-start: min(14em, 57.6vw);
 }
 /* Indented lists and task lists: the whole list by the same step, as a
    margin – the list keeps its own padding for the bullets, numbers and
    boxes. The repeated :is() outweighs the editor's ".document-editor ul"
    margin. */
 :is(ul, ol)[data-indent="1"]:is(ul, ol) {
-  margin-inline-start: 1.75em;
+  margin-inline-start: min(1.75em, 7.2vw);
 }
 :is(ul, ol)[data-indent="2"]:is(ul, ol) {
-  margin-inline-start: 3.5em;
+  margin-inline-start: min(3.5em, 14.4vw);
 }
 :is(ul, ol)[data-indent="3"]:is(ul, ol) {
-  margin-inline-start: 5.25em;
+  margin-inline-start: min(5.25em, 21.6vw);
 }
 :is(ul, ol)[data-indent="4"]:is(ul, ol) {
-  margin-inline-start: 7.0em;
+  margin-inline-start: min(7em, 28.8vw);
 }
 :is(ul, ol)[data-indent="5"]:is(ul, ol) {
-  margin-inline-start: 8.75em;
+  margin-inline-start: min(8.75em, 36vw);
 }
 :is(ul, ol)[data-indent="6"]:is(ul, ol) {
-  margin-inline-start: 10.5em;
+  margin-inline-start: min(10.5em, 43.2vw);
 }
 :is(ul, ol)[data-indent="7"]:is(ul, ol) {
-  margin-inline-start: 12.25em;
+  margin-inline-start: min(12.25em, 50.4vw);
 }
 :is(ul, ol)[data-indent="8"]:is(ul, ol) {
-  margin-inline-start: 14.0em;
+  margin-inline-start: min(14em, 57.6vw);
 }
 
 /* Move page dialog */
 .move-page-dialog {
   display: grid;
   gap: 14px;
+}
+/* With the grid's gap the 24 px every dialog has above its buttons. */
+.move-page-dialog > .modal-actions {
+  margin-top: 10px;
 }
 .move-page-note {
   margin: 0;
@@ -21235,7 +21694,12 @@ h3 .block-reactions {
   font-size: var(--text-md);
   color: var(--secondary);
   animation: since-visit-in 0.3s var(--ease-out);
+  /* At left: 50% it would only get half the window to lay itself out in. */
+  width: max-content;
   max-width: calc(100vw - 24px);
+}
+.focus-count {
+  white-space: nowrap;
 }
 .focus-count strong {
   color: var(--text);
@@ -21288,6 +21752,10 @@ h3 .block-reactions {
   background: var(--bg);
   color: var(--muted);
 }
+.graph-search:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
 .graph-search input {
   border: 0;
   background: transparent;
@@ -21303,10 +21771,26 @@ h3 .block-reactions {
   font-size: var(--text-md);
   color: var(--secondary);
 }
+.graph-frame {
+  position: relative;
+}
+.graph-zoom {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
 .graph-canvas {
   border: 1px solid var(--border);
   border-radius: 14px;
   cursor: grab;
+  display: block;
 }
 .graph-canvas:active {
   cursor: grabbing;
@@ -21399,7 +21883,7 @@ h3 .block-reactions {
   gap: var(--space-3);
   width: 100%;
 }
-.graph-places h3 {
+.graph-places-title {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--muted);
@@ -21435,6 +21919,10 @@ h3 .block-reactions {
 .graph-sheet .graph-places > button {
   min-height: 44px;
 }
+/* Rows of 44 px need no gap, as the switches above them. */
+.graph-sheet .graph-places > [role="group"] {
+  gap: 0;
+}
 .graph-sheet .graph-days {
   justify-content: space-between;
 }
@@ -21444,7 +21932,8 @@ h3 .block-reactions {
     min-height: 44px;
   }
 }
-.graph-days select {
+/* In the bar only: in the sheet on phones it is a field like any other. */
+.graph-toolbar .graph-days .fp-select {
   padding: 3px 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -21492,15 +21981,7 @@ h3 .block-reactions {
 }
 /* Unlinked mentions below the backlinks. */
 .unlinked-mentions {
-  margin-bottom: 14px;
-}
-.unlinked-toggle {
-  font-size: var(--text-md);
-  color: var(--secondary);
-}
-.unlinked-toggle small {
-  color: var(--muted);
-  font-weight: 400;
+  margin: 18px 0 14px;
 }
 .unlinked-mentions ul {
   list-style: none;
@@ -21722,11 +22203,10 @@ h3 .block-reactions {
 .notebook-audio-speed {
   min-width: 52px;
 }
-.notebook-audio-menu {
+.notebook-menu.notebook-audio-menu {
   width: min(340px, calc(100vw - 32px - var(--safe-left, 0px) - var(--safe-right, 0px)));
 }
 .notebook-menu .notebook-audio-record {
-  justify-content: flex-start;
   font-weight: 550;
 }
 .notebook-audio-list li {
@@ -21741,14 +22221,11 @@ h3 .block-reactions {
   flex: 1;
   min-width: 0;
 }
-.notebook-audio-name strong,
-.notebook-audio-name small {
+.notebook-audio-name strong {
   overflow: hidden;
+  font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.notebook-audio-name strong {
-  font-weight: 550;
 }
 .notebook-audio-name small {
   color: var(--secondary);
@@ -21764,6 +22241,12 @@ h3 .block-reactions {
 .notebook-menu .notebook-audio-actions .icon-button.danger {
   color: var(--danger);
 }
+@media (pointer: coarse), (max-width: 600px) {
+  .notebook-menu .notebook-audio-actions .icon-button {
+    width: var(--control-touch);
+    min-height: var(--control-touch);
+  }
+}
 @media (max-width: 640px) {
   .notebook-audio-bar {
     gap: 4px;
@@ -21773,8 +22256,12 @@ h3 .block-reactions {
   .notebook-audio-time.is-total {
     display: none;
   }
+  .notebook-audio-player {
+    flex-wrap: nowrap;
+  }
   .notebook-audio-scrub {
-    min-width: 80px;
+    flex-basis: 0;
+    min-width: 60px;
   }
 }
 
@@ -21886,9 +22373,8 @@ h3 .block-reactions {
     content: " (" attr(href) ")";
     display: inline;
     position: static;
-    width: auto;
     height: auto;
-    margin: 0;
+    padding: 0;
     background: none;
     mask: none;
     -webkit-mask: none;
@@ -21982,6 +22468,12 @@ h3 .block-reactions {
   font-size: 18px;
   line-height: 1;
 }
+@media (pointer: coarse) {
+  .wb-stamp-choice {
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+  }
+}
 .wb-menu-hint {
   grid-column: 1 / -1;
   padding: 2px 4px;
@@ -22066,7 +22558,7 @@ h3 .block-reactions {
   width: 90%;
   height: 90%;
 }
-.wb-media-search .journal-layout {
+.wb-media-search > .segmented {
   margin-bottom: 10px;
 }
 .wb-media-query {
@@ -22392,16 +22884,14 @@ h3 .block-reactions {
   border-radius: var(--radius-md);
   background: var(--bg);
 }
-.js-trackers input,
-.js-trackers select {
+.js-trackers :is(input, .fp-select) {
   min-width: 0;
   padding: 6px 9px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
 }
-.js-trackers input:focus,
-.js-trackers select:focus {
+.js-trackers :is(input:focus, .fp-select:focus-within) {
   border-color: var(--blue);
   outline: none;
 }
@@ -22512,7 +23002,7 @@ h3 .block-reactions {
   .js-trackers li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .js-trackers select,
+  .js-trackers .fp-select,
   .js-trackers .js-unit {
     grid-column: 1;
   }
@@ -22977,7 +23467,7 @@ h3 .block-reactions {
 .modal-heading:has(.modal-heading-actions) {
   column-gap: var(--action-gap);
 }
-/* Text buttons (Cancel, Move) need air between them. */
+/* Text buttons (Discard, Publish) need air between them. */
 .modal-heading-actions:has(> :is(.button, .ui-button)) {
   gap: var(--space-2);
 }
@@ -23285,7 +23775,8 @@ h3 .block-reactions {
   margin-bottom: 12px;
   text-align: left;
 }
-.login-form label {
+.login-form label,
+.login-form .password-group {
   display: grid;
   gap: 5px;
   font-size: var(--text-fixed-md);
@@ -23313,7 +23804,8 @@ h3 .block-reactions {
   background: var(--hover);
   color: var(--secondary);
 }
-.login-form label small {
+.login-form label small,
+.login-form .password-group small {
   margin: 0;
   font-size: var(--text-fixed-sm);
   font-weight: 400;
@@ -23858,7 +24350,8 @@ h3 .block-reactions {
   margin: 0 2px;
   border-radius: 50%;
   background: var(--swatch);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  /* From the text colour: black shows on the dark dialog too. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent);
 }
 /* A swatch keeps its colour under the pointer and the pen (#404: it turned
    grey, which looked like picking grey); hover is a ring instead. */
@@ -23866,7 +24359,7 @@ h3 .block-reactions {
   .annotator-tools .annotator-color:hover:not(:disabled) {
     background: var(--swatch);
     box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.15),
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent),
     0 0 0 2px var(--border);
   }
 }
@@ -24144,6 +24637,10 @@ h3 .block-reactions {
 .ink-bar-scroll::-webkit-scrollbar {
   display: none;
 }
+/* The fade while more lies beyond the edge (fadeAtEnd), in the bar's colour. */
+.ink-bar-scroll::after {
+  --ink-bar-bg: var(--bar-dark);
+}
 .ink-bar-scroll > * {
   flex: none;
 }
@@ -24163,6 +24660,11 @@ h3 .block-reactions {
 }
 .ink-selection-colors .ink-swatch {
   margin: 0;
+}
+.ink-selection-bar .ink-selection-colors .ink-swatch {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
 }
 .ink-selection-widths button {
   display: grid;
@@ -24415,19 +24917,20 @@ h3 .block-reactions {
   width: 18px;
 }
 /* Favourites on a light chip, so a black pen shows on a dark bar too. */
-.ink-toolbar .ink-preset {
+:is(.ink-toolbar, .ink-sheet) .ink-preset {
   min-width: 34px;
   height: 30px;
   margin: 0 1px;
+  border-radius: var(--radius-md);
   background: #f6f4ef;
   box-shadow: inset 0 0 0 1px #0002;
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-preset:hover:not(:disabled) {
+  :is(.ink-toolbar, .ink-sheet) .ink-preset:hover:not(:disabled) {
     background: #fff;
   }
 }
-.ink-toolbar .ink-preset.active {
+:is(.ink-toolbar, .ink-sheet) .ink-preset.active {
   background: #fff;
   outline: 2px solid var(--ink-bar-active);
   outline-offset: 1px;
@@ -24454,6 +24957,46 @@ h3 .block-reactions {
   border: 1px solid var(--border);
   box-shadow: 0 12px 32px #0004;
   font-size: var(--text-fixed-base);
+}
+/* On phones in a bottom sheet (modules/notebooks/ui/ink/ink-sheet.tsx): the sheet has
+   the frame, its entries the look of the other menus' rows. */
+.ink-sheet > .ink-menu {
+  position: static;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ink-sheet > .notebook-menu > button:not(.danger) {
+  color: var(--secondary);
+}
+.ink-sheet .ink-menu :is(button:not(.ink-swatch), .ink-text-size-field label, .color-picker-hex input) {
+  min-height: var(--control-touch);
+}
+.ink-sheet :is(.ink-text-size-field button, .color-picker-eyedropper) {
+  min-width: var(--control-touch);
+}
+/* 36 px to see, 44 px to hit. */
+.ink-sheet :is(.ink-selection-colors, .color-picker-recent) {
+  gap: var(--space-2);
+}
+.ink-sheet .ink-swatch {
+  position: relative;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  margin: 0;
+}
+.ink-sheet .ink-swatch::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.ink-sheet .ink-swatch.active {
+  outline-color: var(--blue);
 }
 .ink-menu label {
   display: flex;
@@ -24561,6 +25104,15 @@ h3 .block-reactions {
 .color-picker-recent .ink-swatch.active {
   outline-color: var(--blue);
 }
+:is(.ink-toolbar, .ink-sheet) .ink-versions button {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  height: auto;
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--text);
+}
 .ink-toolbar .ink-versions button {
   display: grid;
   justify-items: start;
@@ -24578,6 +25130,17 @@ h3 .block-reactions {
 .ink-versions span {
   font-size: var(--text-sm);
   color: var(--secondary);
+}
+.ink-status[data-texts] {
+  text-align: end;
+}
+.ink-status[data-texts]::after {
+  content: attr(data-texts);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
 }
 .ink-toolbar .ink-done {
   display: flex;
@@ -24600,6 +25163,7 @@ h3 .block-reactions {
 }
 @media (max-width: 600px) {
   .ink-toolbar {
+    --bar-end: 8px;
     flex-wrap: nowrap;
     gap: 4px 6px;
     padding: 4px 8px;
@@ -24616,7 +25180,6 @@ h3 .block-reactions {
     right: -8px;
     padding: 0 8px 0 6px;
     background: var(--ink-bar-bg);
-    box-shadow: -10px 0 10px -6px var(--ink-bar-bg);
   }
 }
 
@@ -25149,6 +25712,13 @@ h3 .block-reactions {
   gap: var(--space-1);
   margin-bottom: 0;
 }
+.check-grid .checkbox-label,
+.check-grid + .checkbox-label {
+  margin-bottom: 0;
+}
+.check-grid + .checkbox-label {
+  margin-top: 4px;
+}
 /* Always whole at the dialog's foot (phones: app/mobile-ux.css), not cut by
    its edge while the rule is longer than the window. */
 @media (min-width: 768px) {
@@ -25176,14 +25746,25 @@ h3 .block-reactions {
 .workflow-matrix th[scope="row"] {
   text-align: left;
 }
+@media (pointer: coarse) {
+  .workflow-matrix td {
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+}
 .workflow-statuses details {
   padding: 6px 0;
   border-top: 1px solid var(--border);
 }
 .workflow-statuses summary {
   display: flex;
+  align-items: center;
   gap: 10px;
   cursor: pointer;
+}
+.workflow-statuses summary::before {
+  margin-inline-end: 0;
 }
 
 /* ---------- Subtasks (modules/database-model/subtasks.ts) ---------- */
@@ -25302,7 +25883,7 @@ h3 .block-reactions {
   color: var(--signal);
 }
 .record-time-head strong {
-  font: var(--font-display-weight) var(--text-display-26)/1 var(--font-display);
+  font: 600 var(--text-display-26)/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 .record-time-head .button {
@@ -25351,6 +25932,93 @@ h3 .block-reactions {
   position: absolute;
   right: 8px;
   bottom: 8px;
+}
+/* A button property (#2087, modules/databases/ui/record-button.tsx): a quiet button
+   in cells, on cards and in the record; a long label is cut. */
+.record-button-wrap {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.button.record-button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 26px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.button.record-button svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--secondary);
+}
+.record-button[aria-busy="true"] {
+  opacity: 0.6;
+}
+.record-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-buttons {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.record-list-item > .record-buttons {
+  flex: 0 1 auto;
+  max-width: 50%;
+  margin: 0 var(--space-3) 0 var(--space-1);
+}
+/* Cards: at the bottom left, in room the card keeps for them. */
+.record-card-wrap > .record-buttons {
+  position: absolute;
+  right: 40px;
+  bottom: var(--space-2);
+  left: var(--space-3);
+}
+.record-card-wrap.has-record-buttons.has-row-timer > .record-buttons {
+  right: 108px;
+}
+.record-card-wrap.has-record-buttons > .record-card {
+  padding-bottom: 42px;
+}
+.record-card-wrap[data-drag="source"] > .record-buttons {
+  visibility: hidden;
+}
+/* On phones as high as a finger needs, on cards too. */
+@media (max-width: 600px) {
+  .record-card-wrap > .record-buttons .record-button {
+    min-height: var(--control-touch);
+    padding-inline: var(--space-3);
+  }
+  .record-card-wrap.has-record-buttons > .record-card {
+    padding-bottom: 60px;
+  }
+}
+.button-field-uses {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: 18px;
+}
+.button-field-uses :is(ul, p) {
+  margin: 0;
+}
+.button-field-uses ul {
+  padding: 0;
+  list-style: none;
+}
+.button-field-uses li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
 }
 /* While a card is dragged (#1039): the button travels in the preview's copy
    of the card (addTimerCopy, modules/ui/ui/row-timer.tsx), at the place the
@@ -25464,8 +26132,9 @@ h3 .block-reactions {
 .sprint-setup svg {
   color: var(--blue);
 }
-.sprint-setup h3 {
+.sprint-setup h2 {
   margin: 0;
+  font-size: var(--text-base);
 }
 .sprints {
   display: grid;
@@ -25503,7 +26172,7 @@ h3 .block-reactions {
   gap: 8px;
   margin-bottom: 10px;
 }
-.sprint-section h3 {
+.sprint-section h2 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -25719,11 +26388,12 @@ h3 .block-reactions {
 }
 .velocity-bar small {
   position: absolute;
-  bottom: -20px;
+  top: calc(100% + 4px);
   overflow: hidden;
   max-width: 64px;
   color: var(--muted);
   font-size: var(--text-sm);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -25786,8 +26456,16 @@ h3 .block-reactions {
 
 .diff-restore {
   float: right;
-  margin-left: 10px;
+  /* On the line of the text it floats beside. */
+  margin: -4px 0 0 10px;
   font-size: var(--text-sm);
+}
+.survey-question > input,
+.survey-question > textarea,
+.survey-dropdown .fp-select,
+.survey-dropdown input {
+  width: 100%;
+  max-width: 520px;
 }
 @keyframes survey-save-pulse {
   from {
@@ -25806,6 +26484,7 @@ h3 .block-reactions {
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: border-color var(--motion-base), background var(--motion-base);
+  align-content: center;
 }
 @media (hover: hover) {
   .view-type-card:hover {
@@ -26030,12 +26709,30 @@ h3 .block-reactions {
   color: var(--secondary);
   cursor: pointer;
 }
+/* The field lies unseen over its label: the label shows the focus. */
+.segmented label:has(input:focus-visible),
+.transfer-target:has(input:focus-visible),
+.meeting-date:has(input:focus-visible),
+.study-import-file:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+/* Its list scrolls and would cut a ring outside the edge. */
+.transfer-target:has(input:focus-visible) {
+  outline-offset: -2px;
+}
 /* Segments as toggle buttons (aria-pressed: collections, the security
-   centre, restarts, study optimisation) look like the label/radio ones
-   (#736): one base and one pressed state, light and dark. Tabs
-   (role="tab", .sh-tabs) are styled on their own. */
+   centre, restarts, study optimisation, the journal) or as tabs (the
+   whiteboard's dialogs) look like the label/radio ones (#736): one base and
+   one pressed state, light and dark. The share dialog's tabs (.sh-tabs) are
+   styled on their own. */
+:where(.segmented) > button {
+  padding: 6px 14px;
+  font-size: var(--text-md);
+}
 .segmented > button[aria-pressed],
-.segmented > button[role="radio"] {
+.segmented > button[role="radio"],
+.segmented:not(.sh-tabs) > button[role="tab"] {
   border: 0;
   border-radius: var(--radius-control);
   background: none;
@@ -26045,7 +26742,8 @@ h3 .block-reactions {
 }
 .segmented label[data-active="true"],
 .segmented > button[aria-pressed="true"],
-.segmented > button[aria-checked="true"] {
+.segmented > button[aria-checked="true"],
+.segmented:not(.sh-tabs) > button[aria-selected="true"] {
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 1px 3px #1d1a1426;
@@ -26064,6 +26762,9 @@ h3 .block-reactions {
   gap: 4px;
   max-height: 280px;
   overflow: auto;
+}
+.transfer-targets[hidden] {
+  display: none;
 }
 .transfer-target {
   position: relative;
@@ -26165,6 +26866,13 @@ h3 .block-reactions {
 }
 .focus-bar {
   bottom: calc(18px + var(--safe-bottom));
+}
+/* While one types on a phone the bar stands above "Hide keyboard", which lay
+   on its ✕ – and above a keyboard that covers the page's end. */
+html.keyboard-docked:has(.hide-keyboard-fab) .focus-bar {
+  top: calc(var(--keyboard-visible-end) - 44px - 8px - 8px);
+  bottom: auto;
+  translate: -50% -100%;
 }
 /* In focus mode a toast rises above the bar (48 px high, 57 px on touch
    screens) instead of covering it (#688) – unless it stands above the
@@ -26309,6 +27017,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   margin-bottom: 6px;
   padding: 0;
   font-weight: 600;
+}
+.sheet-import-sheets > label {
+  margin: 0;
 }
 .sheet-import p {
   margin: 0 0 12px;
@@ -26530,9 +27241,6 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   gap: 12px;
   margin: -2px 0 2px;
 }
-.login-card .login-options {
-  margin-bottom: 12px;
-}
 .login-form .login-remember,
 .login-remember {
   margin: 0;
@@ -26593,7 +27301,7 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 }
 .setting-rows > .setting-note {
   margin: 0;
-  padding: 12px 22px;
+  padding: 12px var(--card-inset);
   border-top: 1px solid var(--border);
   color: var(--secondary);
   font-size: var(--text-md);
@@ -26625,13 +27333,8 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 .setting-group-actions:not(:has(> :not(.save-state.idle))) {
   display: none;
 }
-.webhook-actions a.button,
-.webhook-editor-head a.button,
-.webhook-editor-actions a.button,
-.clipper-settings a.button:not(.bookmarklet) {
-  color: var(--text);
-}
-.setting-control .save-state:empty {
+.setting-control .save-state:empty,
+.ws-item-controls > .save-state:empty {
   display: none;
 }
 /* An error goes under the field and wraps there instead of taking the
@@ -26727,6 +27430,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   color: var(--danger) !important;
   border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
 }
+.notif-matrix[data-columns="2"] :is(.notif-head, .notif-kind) {
+  grid-template-columns: minmax(0, 1fr) repeat(2, 96px);
+}
 /* Switches in these panels get a 44 px hit area without growing. */
 :is(.notif-matrix, .settings-body .setting-control) .switch::after {
   content: "";
@@ -26784,6 +27490,20 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   min-height: 38px;
   color: var(--text);
 }
+.api-token-checks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
+.api-token-option {
+  display: grid;
+  flex: 1 1 260px;
+}
+.api-token-option small {
+  color: var(--secondary);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
 .api-token-name strong {
   font-weight: 550;
   overflow-wrap: anywhere;
@@ -26821,6 +27541,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
     grid-column: 2;
     justify-self: start;
   }
+  .notif-matrix:is([data-columns="2"], [data-columns="4"]) .notif-kind {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .settings-body .setting-control > .date-part > input.control-md,
   .settings-body .setting-control > input:is(.control-sm, .control-md, .control-lg) {
     width: 100%;
@@ -26848,6 +27571,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   .account-identity > .status-badge {
     grid-column: 2;
     justify-self: start;
+  }
+  .notif-matrix:is([data-columns="2"], [data-columns="4"]) .notif-kind {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .settings-body .setting-control > .date-part > input.control-md,
   .settings-body .setting-control > input:is(.control-sm, .control-md, .control-lg) {
@@ -26915,8 +27641,7 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   color: var(--secondary);
 }
 
-/* Sign-in and sign-up fit the screen without scrolling: tighter spacing,
-   and on short screens the logo and the tagline give way to the form. */
+/* Sign-in and sign-up fit the screen without scrolling: tighter spacing. */
 .login {
   padding: 24px 32px;
 }
@@ -26938,25 +27663,12 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   gap: 12px;
   margin-bottom: 10px;
 }
-.login-form label {
+.login-form label,
+.login-form .password-group {
   margin: 0;
 }
 .login-form .button {
   margin-top: 2px;
-}
-.login-card > .button + .button,
-.login-card > .button + a.button,
-.login-card > a.button + a.button {
-  margin-top: 8px;
-}
-.login-or {
-  margin: 12px 0;
-}
-.login-card .login-switch {
-  margin-top: 14px;
-}
-.login-card small {
-  margin-top: 16px;
 }
 .login footer {
   margin-top: 16px;
@@ -26991,8 +27703,7 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   .login-form input {
     padding: 8px 11px;
   }
-  .login footer,
-  .login-card > small {
+  .login footer {
     display: none;
   }
 }
@@ -27108,6 +27819,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 .onboarding-mark {
   color: var(--blue);
 }
+.onboarding-fields .segmented > label {
+  flex: 1 1 auto;
+}
 .onboarding-starters {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -27213,7 +27927,7 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 /* Several saved providers (modules/ai/ui/ai-saved-providers.tsx): the row above
    the note already has the card's padding. */
 .ai-providers-note {
-  margin: 0 22px 14px;
+  margin: 0 var(--card-inset) 14px;
   font-size: var(--text-sm);
 }
 /* The dialog is too narrow for a label beside its field, as on phones. */
@@ -27222,6 +27936,9 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 }
 .ai-provider-rows .setting-control {
   justify-content: flex-start;
+}
+.ai-provider-rows .setting-control > :is(input:not([type="checkbox"]), .fp-select) {
+  width: 100%;
 }
 @media (max-width: 860px) {
   .ai-providers .button {
@@ -27248,7 +27965,8 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   gap: 12px;
   margin-top: 18px;
 }
-.share-password-form label {
+.share-password-form label,
+.share-password-form .password-group {
   display: grid;
   gap: 4px;
   font-size: var(--text-md);
@@ -27268,7 +27986,8 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 .two-factor p {
   margin: 0;
 }
-.two-factor label:where(:not(.checkbox-label)) {
+.two-factor label:where(:not(.checkbox-label)),
+.two-factor .password-group {
   display: grid;
   gap: 4px;
   font-size: var(--text-md);
@@ -27572,6 +28291,9 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   border-collapse: collapse;
   margin: 0.5em 0;
   font-size: 13px;
+  /* No column narrower than a word ("anywhere" above breaks in it); what is
+     wider then scrolls sideways. */
+  overflow-wrap: break-word;
 }
 .ai-preview th,
 .ai-preview td {
@@ -27621,6 +28343,16 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   color: transparent;
   animation: ai-shimmer 1.6s linear infinite;
 }
+.ai-writer-sheet .ai-preview {
+  max-height: none;
+}
+.modal-foot > .ai-writer-buttons {
+  flex: 1;
+}
+.modal-foot > .ai-writer-buttons > .button {
+  flex: 1 1 auto;
+  min-height: var(--control-touch);
+}
 @keyframes ai-caret {
   50% {
     opacity: 0.2;
@@ -27665,6 +28397,9 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+.ai-title-body > .ai-device-chip {
+  justify-self: start;
 }
 @media (hover: hover) {
   .title-hint-close:hover {
@@ -28023,6 +28758,12 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   background: var(--surface);
   font-weight: 600;
 }
+.ai-action-list > li.blocked > label {
+  opacity: 0.75;
+}
+.ai-action-list .error {
+  margin: 0;
+}
 /* Related pages and the duplicate hint (modules/documents/ui/related-pages.tsx). */
 .related-pages {
   margin: 18px 0 8px;
@@ -28073,6 +28814,9 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
+.related-pages-count {
+  word-spacing: 0.2em;
+}
 .related-pages.foldable :is(h2, h3) small {
   font-size: var(--text-sm);
 }
@@ -28120,9 +28864,8 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
 .record-lists-bottom:empty {
   display: none;
 }
-/* Below a page (#1201): "Verwandte Seiten · 3" and "Verlinkt von · 4" fold
-   with the same chevron, in the look of "Nicht verlinkte Erwähnungen"
-   between them (.unlinked-toggle). */
+/* Below a page (#1201): "Verwandte Seiten · 3", "Nicht verlinkte
+   Erwähnungen · 2" and "Verlinkt von · 4" fold with the same chevron. */
 .backlinks .related-pages-toggle {
   gap: 6px;
   font-size: 13px;
@@ -28427,6 +29170,10 @@ td.ai-filled {
 @media (max-width: 767.98px) {
   .modal.shortcuts-dialog {
     --shortcuts-pad: 20px;
+  }
+  /* A sheet (app/mobile-ux.css) brings its own padding at the sides. */
+  .modal.modal-sheet.shortcuts-dialog {
+    padding-inline: 0;
   }
 }
 .modal.shortcuts-dialog > :not(.shortcuts-body, .modal-scroll-sentinel) {
@@ -29072,6 +29819,10 @@ td.ai-filled {
   margin: 0 var(--space-1);
   background: var(--border);
 }
+/* In a page's text the chips just fit in one line without them. */
+.document-editor .toolbar-divider {
+  display: none;
+}
 /* Phones: the chips wrap onto several lines, where a divider would dangle
    at a line's end; the gaps are enough there. */
 @media (max-width: 767.98px) {
@@ -29631,6 +30382,12 @@ td.ai-filled {
       0 6px 8px -6px #00000030;
   }
 }
+/* The cell the arrow keys reached (#2033): the ring lies inside it, where the
+   cells beside it and the table's edge don't cut it off. */
+.configurable-table tbody td:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
 /* Rows take the keyboard: arrows move, Enter opens. */
 .configurable-table tbody tr:focus-visible {
   outline: 2px solid var(--blue);
@@ -29989,6 +30746,7 @@ tr:hover .row-open-mark,
 .dashboard-value {
   font-size: var(--text-display-42);
   color: var(--text);
+  font-weight: 600;
 }
 /* Metric tiles beside each other are equally high (#1999): a line stays one
    line, and one without a target or a source keeps the room where another
@@ -30115,6 +30873,7 @@ tr:hover .row-open-mark,
   gap: 10px;
 }
 .dashboard-ai label {
+  margin: 0;
   font-weight: 600;
 }
 .dashboard-ai textarea {
@@ -30441,6 +31200,13 @@ tr:hover .row-open-mark,
   .mobile-tab[aria-current="page"] > span:last-child {
     font-weight: 600;
   }
+  /* 64 px each: "Posteingang" just fits without its padding. */
+  @media (max-width: 340px) {
+    .mobile-tab {
+      padding-inline: 0;
+      letter-spacing: -0.02em;
+    }
+  }
   .mobile-tab:disabled {
     opacity: var(--disabled-opacity);
   }
@@ -30676,7 +31442,7 @@ tr:hover .row-open-mark,
 /* A row right above the keyboard ends before the button: it lay on what
    stands at the row's end (send, the icons). What scrolls in it: chat.css,
    mail.css. */
-html.keyboard-docked:has(.hide-keyboard-fab) :is(.mail-compose-foot, .call-chat-form:focus-within) {
+html.keyboard-docked:has(.hide-keyboard-fab) :is(.chat-composer:not(.chat-call-announce *) .chat-composer-bar, .mail-compose-foot, .ai-ask-composer:focus-within .ai-ask-tools, .call-chat-form:focus-within) {
   padding-right: calc(var(--control-touch) + var(--space-3));
 }
 /* A dialog leaves a strip at its end for the button above (design review): otherwise it covered the dialog's main button at the bottom
@@ -30939,6 +31705,9 @@ html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
+.time-report-rate-list legend {
+  padding: 0 var(--space-1);
+}
 .time-report-rate-list label {
   display: grid;
   grid-template-columns: 1fr 90px auto;
@@ -30971,6 +31740,13 @@ html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat
 }
 .presentation-stage {
   inset: 0;
+}
+/* Upright (a phone in the hand): fewer words to a line and letters to read,
+   not the wide slide made small. */
+@media screen and (orientation: portrait) {
+  .presentation-body .presentation-slide {
+    width: 520px;
+  }
 }
 .presentation-slide.animate {
   animation: presentation-in 0.3s ease-out;
@@ -31285,7 +32061,6 @@ body:not(.print-view) .presentation-print {
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
-  --group-line: var(--opt-fg);
 }
 .frame-tab-group:focus-visible,
 .frame-tab-group-input:focus-visible {
@@ -31645,6 +32420,12 @@ html.split-resizing.split-resizing-stacked * {
 .shortcut-intro {
   margin: 0 0 6px;
 }
+.shortcut-group-editable > .setting-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-2) 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
 .shortcut-group-editable .shortcut-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -31677,6 +32458,10 @@ html.split-resizing.split-resizing-stacked * {
 .shortcut-actions .icon-button {
   padding: 4px;
   color: var(--secondary);
+}
+/* No combination, nothing to remove: the place stays, so the rows line up. */
+.shortcut-no-remove {
+  visibility: hidden;
 }
 .shortcut-custom,
 .shortcut-fixed {
@@ -31826,8 +32611,16 @@ html.split-resizing.split-resizing-stacked * {
   border-radius: var(--radius-sm);
 }
 .e2ee-file.failed {
-  min-height: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border: 1px dashed var(--border);
+  color: var(--muted);
+}
+.e2ee-file.failed p {
+  margin: 0;
 }
 .e2ee-file-download {
   padding: 6px 10px;
@@ -31998,7 +32791,7 @@ html.split-resizing.split-resizing-stacked * {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 14px;
-  padding: 12px 16px;
+  padding: 12px var(--card-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -32115,7 +32908,7 @@ html.split-resizing.split-resizing-stacked * {
 /* The list cards' heading: the padding and title of a setting group's
    header (.setting-group > header), with the search beside it. */
 .admin-users-head {
-  padding: 18px 22px 14px;
+  padding: 18px var(--card-inset) 14px;
 }
 .admin-users-tools {
   flex-wrap: wrap;
@@ -32150,31 +32943,31 @@ html.split-resizing.split-resizing-stacked * {
   outline: none;
 }
 .admin-filters {
-  padding: 0 22px 14px;
+  padding: 0 var(--card-inset) 14px;
 }
 .admin-list-card .responsive-table th:first-child,
 .admin-list-card .responsive-table td:first-child {
-  padding-left: 22px;
+  padding-left: var(--card-inset);
 }
 .admin-list-card .responsive-table th:last-child,
 .admin-list-card .responsive-table td:last-child {
-  padding-right: 22px;
+  padding-right: var(--card-inset);
 }
 .admin-list-card .responsive-table tr:last-child td {
   border-bottom: 0;
 }
 .admin-list-card .settings-empty {
-  margin: 0 22px 18px;
+  margin: 0 var(--card-inset) 18px;
 }
 .admin-bulk {
-  padding: 10px 22px;
+  padding: 10px var(--card-inset);
 }
 .admin-bulk strong {
   margin-right: auto;
   font-size: var(--text-md);
 }
 .admin-users .settings-empty {
-  margin: 0 22px 18px;
+  margin: 0 var(--card-inset) 18px;
 }
 /* Usage of a workspace: text and a small bar. */
 .admin-usage {
@@ -32202,18 +32995,11 @@ html.split-resizing.split-resizing-stacked * {
 }
 @container main (max-width: 767.98px) {
   .admin-status {
-    padding: 12px 14px;
-  }
-  .admin-status {
     grid-template-columns: minmax(0, 1fr);
   }
   .admin-status-action {
     grid-column: 1;
     grid-row: auto;
-  }
-  .admin-users-head,
-  .admin-filters {
-    padding-inline: 16px;
   }
   .admin-users-tools,
   .admin-search,
@@ -32226,9 +33012,6 @@ html.split-resizing.split-resizing-stacked * {
   .admin-search {
     min-height: 44px;
   }
-  .admin-bulk {
-    padding-inline: 16px;
-  }
   .admin-bulk strong {
     flex-basis: 100%;
   }
@@ -32236,7 +33019,7 @@ html.split-resizing.split-resizing-stacked * {
     border-top: 1px solid var(--border);
   }
   .admin-list-card .responsive-table tr {
-    padding: 10px 16px;
+    padding: 10px var(--card-inset);
   }
   .admin-list-card .responsive-table tr:last-child {
     border-bottom: 0;
@@ -32252,10 +33035,6 @@ html.split-resizing.split-resizing-stacked * {
   .admin-list-card .responsive-table td > * {
     min-width: 0;
     text-align: right;
-  }
-  .admin-list-card .settings-empty,
-  .admin-users .settings-empty {
-    margin-inline: 16px;
   }
   .admin-usage {
     min-width: 0;
@@ -32292,7 +33071,7 @@ html.split-resizing.split-resizing-stacked * {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 14px;
-  padding: 14px 22px;
+  padding: 14px var(--card-inset);
 }
 .ws-item-icon {
   width: 36px;
@@ -32497,10 +33276,6 @@ html.split-resizing.split-resizing-stacked * {
   justify-items: end;
   max-width: 320px;
 }
-.setting-group a.button:not(.primary) {
-  color: var(--text);
-  text-decoration: none;
-}
 /* "Slack-Export importieren" (modules/settings/ui/user/slack-import.tsx):
    the preview's lists use the row's whole width. */
 .ws-stack.slack-import {
@@ -32526,16 +33301,9 @@ html.split-resizing.split-resizing-stacked * {
 .ws-buttons {
   justify-content: flex-end;
 }
-/* A file picker as a button: icon and text in one line (the global label
-   rule stacks them). */
-label.button.ws-file {
-  flex-direction: row;
-  margin: 0;
-  font-weight: 500;
-}
-label.button.ws-file.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.modal > form.ws-form {
+  display: flex;
+  flex-direction: column;
 }
 /* Small forms: every field with a visible label above it. */
 .ws-form-inline {
@@ -32641,7 +33409,7 @@ label.ws-search input {
   flex-wrap: wrap;
 }
 .setting-row.ws-sub {
-  padding-left: 44px;
+  padding-left: calc(var(--card-inset) * 2);
   border-top-style: dashed;
 }
 .setting-row.ws-sub label {
@@ -32653,7 +33421,7 @@ label.ws-search input {
 }
 .ws-space-state {
   justify-content: flex-end;
-  padding: 0 22px 10px;
+  padding: 0 var(--card-inset) 10px;
 }
 /* SSO groups → role and group (modules/auth/ui/sso-mappings.tsx), in the
    administration and in Groups & permissions: the fields in a grid that
@@ -32689,10 +33457,10 @@ label.ws-search input {
   padding: 0;
 }
 .sso-mapping-list .responsive-table :is(th, td):first-child {
-  padding-left: 22px;
+  padding-left: var(--card-inset);
 }
 .sso-mapping-list .responsive-table :is(th, td):last-child {
-  padding-right: 22px;
+  padding-right: var(--card-inset);
 }
 .sso-mapping-list .responsive-table tr:last-child td {
   border-bottom: 0;
@@ -32712,7 +33480,7 @@ label.ws-search input {
 /* Below 860 px the table is a list of cards (settings-ui ResponsiveTable). */
 @container main (max-width: 767.98px) {
   .sso-mapping-list .responsive-table tr {
-    padding: 10px 22px;
+    padding: 10px var(--card-inset);
   }
   .sso-mapping-list .responsive-table :is(th, td):is(:first-child, :last-child) {
     padding-inline: 0;
@@ -32737,7 +33505,7 @@ label.ws-search input {
   .sso-mapping-list .responsive-table td.end {
     position: absolute;
     top: 2px;
-    right: 9px;
+    right: var(--card-inset);
     width: auto;
     padding: 0;
   }
@@ -32747,6 +33515,7 @@ label.ws-search input {
   .sso-mapping-list .responsive-table td.end .icon-button {
     width: 44px;
     height: 44px;
+    margin-inline-end: -14px;
   }
 }
 .settings-shell .workspace-icon-picker {
@@ -32771,6 +33540,10 @@ label.ws-search input {
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.time-report-filter :is(.fp-select, input) {
+  color: var(--text);
+  font-size: var(--text-md);
+}
 .ws-time .time-report-bar {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -32791,7 +33564,6 @@ label.ws-search input {
   .ws-item {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    padding: 14px 16px;
   }
   .ws-item-controls {
     grid-column: 1 / -1;
@@ -32826,12 +33598,8 @@ label.ws-search input {
   .ws-buttons {
     justify-content: flex-start;
   }
-  .setting-row.ws-sub {
-    padding-left: 32px;
-  }
   .ws-space-state {
     justify-content: flex-start;
-    padding-inline: 16px;
   }
   .ws-time .time-report-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -32844,7 +33612,6 @@ label.ws-search input {
   .ws-item {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    padding: 14px 16px;
   }
   .ws-item-controls {
     grid-column: 1 / -1;
@@ -32879,12 +33646,8 @@ label.ws-search input {
   .ws-buttons {
     justify-content: flex-start;
   }
-  .setting-row.ws-sub {
-    padding-left: 32px;
-  }
   .ws-space-state {
     justify-content: flex-start;
-    padding-inline: 16px;
   }
   .ws-time .time-report-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -32974,8 +33737,11 @@ label.ws-search input {
   padding: 6px 10px;
   border-radius: var(--radius-control);
   text-align: left;
-  color: var(--text);
+  color: var(--secondary);
   font-size: var(--text-fixed-base);
+}
+.notebook-menu button.danger {
+  color: var(--danger);
 }
 @media (hover: hover) {
   .notebook-menu button:hover:not(:disabled) {
@@ -32984,6 +33750,14 @@ label.ws-search input {
 }
 .notebook-menu button:disabled {
   opacity: var(--disabled-opacity);
+}
+/* A tablet's menus, a sheet's (modules/notebooks/ui/sheet-menu.tsx) as well;
+   phones show a sheet from the bottom. */
+@media (pointer: coarse) {
+  .notebook-menu button,
+  .notebook-view .record-menu .dropdown-item {
+    min-height: var(--control-touch);
+  }
 }
 .notebook-notice {
   background: var(--blue-light);
@@ -33011,6 +33785,10 @@ label.ws-search input {
 }
 .notebook-thumb {
   position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px;
   border-radius: var(--radius-md);
 }
 .notebook-thumb.is-dragging {
@@ -33035,8 +33813,26 @@ label.ws-search input {
 .notebook-thumb-open {
   border-radius: var(--radius-control);
 }
+.notebook-thumb-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+/* Pressed, it does not give like other buttons: a scaled button would hold
+   its own ::after, and a click on the picture would miss it. */
+:is(.notebook-thumb-open, .notebook-cell-open):is(:active, [data-pressing]):not(:disabled) {
+  scale: none;
+}
+.notebook-thumb-open:focus-visible {
+  outline: none;
+}
+html:not([data-modality="pointer"]) .notebook-thumb-open:focus-visible::after {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 @media (hover: hover) {
-  .notebook-thumb-open:hover {
+  .notebook-thumb:has(.notebook-thumb-open:hover) {
     background: var(--hover);
   }
 }
@@ -33298,10 +34094,15 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
+.notebook-search:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
 .notebook-search input {
   flex: 1;
   min-width: 0;
   border: 0;
+  box-shadow: none;
   outline: 0;
   background: transparent;
   color: var(--text);
@@ -33371,26 +34172,42 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-cell {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  padding: 6px;
 }
 .notebook-cell.is-dragging {
   opacity: 0.35;
 }
 .notebook-cell-open {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   width: 100%;
-  height: 100%;
-  padding: 6px;
+  padding: 0;
+}
+/* The whole cell is the button, the sheet's picture included. */
+.notebook-cell-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: var(--radius-control);
-  align-content: start;
-  gap: 6px;
 }
 @media (hover: hover) {
-  .notebook-cell-open:hover {
+  .notebook-cell:not(.is-selected):has(.notebook-cell-open:hover) {
     background: var(--hover);
+  }
+  .notebook-cell-open:hover {
+    background: none;
   }
 }
 .notebook-cell-open:focus-visible {
+  outline: none;
+}
+.notebook-cell-open:focus-visible::after {
   outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
@@ -33401,7 +34218,7 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-.notebook-cell.is-selected .notebook-cell-open {
+.notebook-cell.is-selected {
   background: var(--blue-light);
 }
 .notebook-cell.is-selected .notebook-thumb-paper {
@@ -33450,9 +34267,6 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-cell-tools .notebook-menu-anchor {
   margin-left: auto;
 }
-.notebook-cell-tools .notebook-menu button {
-  justify-content: flex-start;
-}
 /* In the side strip the menu button is at the top right: the ribbon left. */
 .notebook-thumb .notebook-ribbon {
   right: auto;
@@ -33481,12 +34295,15 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-outline section + section {
   margin-top: 22px;
 }
-.notebook-outline h3 {
+.notebook-outline h2 {
   margin: 0 0 8px;
   font-size: var(--text-md);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--secondary);
+}
+.notebook-outline-head h2 {
+  margin: 0;
 }
 .notebook-outline-head h3 {
   margin: 0;
@@ -33564,6 +34381,9 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-peers li button.chosen {
   background: var(--blue-light);
   color: var(--text);
+}
+.notebook-peers ul:empty {
+  display: none;
 }
 .notebook-trash-list li {
   display: flex;
@@ -34285,10 +35105,7 @@ html[data-route-pending] .mobile-tab[aria-current="page"] > span:last-child {
   margin-bottom: 14px;
 }
 .home-widget .quick-section {
-  margin: 6px 0;
-}
-.home-widget .quick-section h2 {
-  margin-top: 0;
+  margin: 0;
 }
 .home-widget .quick-actions {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -34443,6 +35260,40 @@ svg.page-mark {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+/* One column has no room for the kind beside the name: the icon says it. */
+.home-widget.size-s .home-page-row > span:nth-last-child(2) {
+  display: none;
+}
+.home-widget.size-s .home-page-row > svg {
+  margin-inline: 0 4px;
+}
+/* The property below a page's name (#2121): two lines at most. */
+.home-page-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.home-page-text > strong {
+  flex: none;
+}
+.home-page-value {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.home-page-value > svg {
+  display: inline;
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+}
 .home-inbox li.unread > button {
   font-weight: 550;
 }
@@ -34506,14 +35357,18 @@ svg.page-mark {
 .home-list li.home-agenda-task > .calendar-tick {
   width: auto;
   display: grid;
+  justify-self: start;
+  justify-items: start;
+  padding-left: 6px;
 }
+/* The box takes the place of the time (6 px padding, its width below, 9 px
+   gap, less the button's own 4 px): the names stand below each other. */
 .home-list li.home-agenda-task {
-  display: flex;
+  display: grid;
+  grid-template-columns: calc(4.7 * var(--text-sm) + 11px) minmax(0, 1fr);
   align-items: center;
 }
 .home-list li.home-agenda-task > button {
-  flex: 1;
-  width: auto;
   padding-left: var(--space-1);
 }
 .home-agenda-stale {
@@ -34532,9 +35387,10 @@ svg.page-mark {
   font-weight: 600;
   margin: 0 0 4px;
 }
+/* As wide as "12:30 PM", also in the larger text of phones. */
 .home-list li > button > span.home-agenda-time {
   flex: 0 0 auto;
-  min-width: 52px;
+  min-width: calc(4.7 * var(--text-sm));
   font-size: var(--text-sm);
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
@@ -34578,8 +35434,32 @@ svg.page-mark {
   min-height: 58px;
   font-size: var(--text-md);
 }
-.home-capture input {
+/* The title and the text below it (#2121); what is beside them keeps the
+   title's height, so nothing moves when the text field appears. */
+.home-capture {
+  align-items: flex-start;
+}
+.home-capture-fields {
+  display: flex;
   flex: 1 1 180px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.home-capture-fields textarea {
+  min-height: 76px;
+}
+.home-capture :is(input, .fp-select, .button) {
+  min-height: 40px;
+}
+@media (max-width: 767.98px), (pointer: coarse) {
+  .home-capture :is(input, .fp-select, .button) {
+    min-height: var(--control-touch);
+  }
+  /* 16 px: iOS does not zoom into the field. */
+  .home-capture-fields :is(input, textarea) {
+    font-size: var(--text-lg);
+  }
 }
 .home-capture .fp-select,
 .home-capture select {
@@ -35371,6 +36251,7 @@ svg.page-mark {
 .wb-ai-menu > button {
   display: flex;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: 12px;
   width: 100%;
   padding: 10px 12px;
@@ -35502,13 +36383,13 @@ svg.page-mark {
   border-radius: var(--radius-xs);
   border: 1px solid #0000001f;
 }
+/* As long as its notes: the dialog scrolls, not a box in it that the
+   keyboard could not reach. */
 .wb-ai-preview {
   display: grid;
   gap: 6px;
-  max-height: 220px;
   margin: 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 .wb-ai-preview li {
@@ -35575,15 +36456,22 @@ svg.page-mark {
   }
 }
 /* Administration → Users: the status filter as a row of buttons with their
-   counts (scrolls sideways on phones). */
+   counts (scrolls sideways on phones, wraps where there is room). */
 .admin-user-filters {
   display: flex;
   /* A scrolling row clips on both axes: room for the pills' borders and
      focus ring (on iPhone the bottom edge was cut by a fraction of a
      pixel), taken back from the layout by the negative margin. */
+  flex-wrap: wrap;
+  --bar-end: 2px;
 }
 .admin-user-filters::-webkit-scrollbar {
   display: none;
+}
+@container main (max-width: 767.98px) {
+  .admin-user-filters {
+    flex-wrap: nowrap;
+  }
 }
 .admin-user-filter {
   min-height: 32px;
@@ -35641,7 +36529,7 @@ svg.page-mark {
      when banners push it down (#706): its bottom edge is set from script
      (modules/app-shell/ui/find-in-page.tsx); never into the safe area. */
   top: calc(max(var(--topbar-bottom, calc(var(--topbar-height) + var(--safe-top, 0px))), var(--safe-top, 0px)) + 5px);
-  right: calc(16px + var(--safe-right, 0px));
+  right: calc(16px + max(var(--find-right, 0px), var(--safe-right, 0px)));
   display: flex;
   align-items: center;
   gap: var(--action-gap);
@@ -35651,10 +36539,15 @@ svg.page-mark {
   background: var(--bg);
   box-shadow: var(--shadow);
 }
+.find-bar:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--shadow), 0 0 0 3px var(--focus-ring);
+}
 .find-bar input {
   width: 200px;
   min-width: 0;
   border: 0;
+  box-shadow: none;
   background: transparent;
   outline: none;
   font-size: var(--text-field);
@@ -35805,11 +36698,11 @@ svg.page-mark {
 /* The section's own lists and tables keep the card's inner margin. */
 .security-center .setting-rows {
   grid-template-columns: minmax(0, 1fr);
-  padding: 0 22px 20px;
+  padding: 0 var(--card-inset) 20px;
 }
 @container main (max-width: 600px) {
   .security-center .setting-rows {
-    padding: 0 14px 16px;
+    padding: 0 var(--card-inset) 16px;
   }
 }
 .security-export a {
@@ -36039,6 +36932,11 @@ svg.page-mark {
   display: grid;
   overflow-wrap: anywhere;
 }
+.security-actions > .security-cell-actions {
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+}
 @container main (max-width: 600px) {
   .security-facts {
     grid-template-columns: minmax(0, 1fr);
@@ -36145,7 +37043,7 @@ svg.page-mark {
   gap: 18px;
 }
 .my-security .setting-rows {
-  padding: 0 22px 20px;
+  padding: 0 var(--card-inset) 20px;
 }
 .my-security-meter i {
   display: block;
@@ -36195,7 +37093,7 @@ svg.page-mark {
 }
 @container main (max-width: 600px) {
   .my-security .setting-rows {
-    padding: 0 14px 16px;
+    padding: 0 var(--card-inset) 16px;
   }
   .my-security-checks li {
     flex-wrap: wrap;
@@ -36224,7 +37122,7 @@ svg.page-mark {
   color: var(--muted);
 }
 .messenger-form input,
-.messenger-form select {
+.messenger-form .fp-select {
   width: 100%;
   max-width: 420px;
 }
@@ -36480,9 +37378,15 @@ svg.page-mark {
 .identity-list li span {
   overflow-wrap: anywhere;
 }
+/* Not a grid: its buttons could not stay in view there. */
 .step-up-form {
+  display: flex;
+  flex-direction: column;
   padding: 0;
   background: transparent;
+}
+.step-up-form > .modal-actions {
+  margin-top: var(--space-1);
 }
 .step-up-form > p {
   margin: 0;
@@ -36502,6 +37406,7 @@ svg.page-mark {
 }
 .step-up-confirm .text-button {
   justify-self: start;
+  color: var(--blue);
 }
 .merge-accounts > * {
   min-width: 0;
@@ -36693,8 +37598,24 @@ html.native-app body {
   height: 100%;
   opacity: 0.35;
 }
-.ink-image-bar {
+/* From the picture's left edge, further left where the bar would stick out
+   of the sheet. Without a transform: its menu is placed by the window. */
+.ink-image-bar-row {
+  position: absolute;
+  right: 4px;
+  left: 4px;
   z-index: 2;
+  display: flex;
+  pointer-events: none;
+}
+.ink-image-bar-row::before {
+  content: "";
+  flex: 0 1 var(--bar-left);
+}
+.ink-selection-bar.ink-image-bar {
+  position: relative;
+  flex: none;
+  max-width: 100%;
 }
 .ink-selection-bar .ink-image-text {
   display: inline-flex;
@@ -36737,6 +37658,10 @@ html.native-app body {
     border-color: var(--blue);
     background: var(--hover);
   }
+}
+/* Ink lies on paper, in the dark theme too: black ink stays visible. */
+.notebook-library-tile:has(> .notebook-library-ink) {
+  background: var(--white);
 }
 .notebook-library-tile:focus-visible {
   outline: 2px solid var(--blue);
@@ -36866,18 +37791,15 @@ html.native-app body {
   stroke-width: 1;
 }
 .ink-shape-bar {
-  transform: translateX(-50%);
-  flex-wrap: nowrap;
-  /* The fill swatches open above the bar (.ink-shape-fills): the selection
-     bar's scrolling would clip them, and a click went to the shape below. */
-  overflow: visible;
+  /* Centred on the shape by shape-editor.tsx, and inside the sheet. */
+  width: max-content;
 }
-.ink-shape-bar .ink-swatch {
+.ink-shape-bar .ink-bar-scroll > .ink-swatch {
   width: 22px;
   min-width: 22px;
   height: 22px;
 }
-.ink-shape-bar .ink-swatch.active {
+.ink-shape-bar .ink-bar-scroll > .ink-swatch.active {
   outline: 2px solid #ecebf1;
   outline-offset: 1px;
 }
@@ -37258,7 +38180,6 @@ html.native-app body {
     --auth-glow-x: 72.73%;
   }
   /* The panel carries the logo and the instance's name. */
-  .auth-split .login-brand,
   .login-head-mark,
   .login-instance {
     display: none;
@@ -37268,11 +38189,6 @@ html.native-app body {
   }
   .login-head h1 {
     font-size: var(--text-display-40);
-  }
-  .auth-split .login-card {
-    background: transparent;
-    border: 0;
-    box-shadow: none;
   }
 }
 /* Sign-in keeps the form and its footer together. Auto margins collapse
@@ -37428,9 +38344,30 @@ html.native-app body {
   border-radius: var(--radius-lg);
   background: var(--bg);
 }
+.block-editor-surface:has(.meeting-expanded) .block-handle-layer {
+  visibility: hidden;
+}
+.meeting-back-bar {
+  position: sticky;
+  /* Counted from inside the block's padding, which it covers. */
+  top: -10px;
+  /* Over the tools of a drawing in the agenda, like a dialog's heading. */
+  z-index: 20;
+  display: flex;
+  margin: -10px -14px 0;
+  padding: var(--space-2) var(--space-1);
+  background: var(--bg);
+}
 @media (max-width: 640px) {
   .meeting-block {
     padding: 8px 10px 10px;
+  }
+  .meeting-back-bar {
+    top: -8px;
+    margin: -8px -10px 0;
+  }
+  .meeting-tabs button {
+    padding-inline: var(--space-2);
   }
 }
 .meeting-panel p {
@@ -37478,7 +38415,10 @@ html.native-app body {
   align-items: center;
   column-gap: 10px;
   min-width: 0;
+  height: 100%;
   min-height: 44px;
+  /* Name and translation stay together in a tile as high as a longer one. */
+  align-content: center;
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -37603,9 +38543,6 @@ p[data-segment]::before {
 p[data-segment][data-track="others"]::before {
   color: var(--accent-strong);
 }
-.meeting-segment-flash {
-  background: color-mix(in srgb, var(--blue) 14%, var(--bg));
-}
 /* A citation chip: the time of its transcript passage ("08:17"). */
 sup.meeting-cite,
 .meeting-cite-button {
@@ -37647,14 +38584,22 @@ sup.meeting-cite,
   min-width: 0;
   flex-shrink: 1;
 }
-.breadcrumb-path li:not(.breadcrumb-current) {
+/* The last one is the open page, or the page an open office file lies on:
+   those above it give way first, down to their symbol. */
+.breadcrumb-path li:not(:last-child) {
+  /* Far more than the open page's 1: a pixel off its title cuts a letter. */
+  flex-shrink: 10000;
+  min-width: 44px;
   max-width: 180px;
 }
-.breadcrumb-path li.breadcrumb-current {
-  min-width: min(10em, 60%);
+/* In cqw, not %: a percentage does not count for the path's own width, and
+   the ancestors were cut for it in a bar with plenty of room. */
+.breadcrumb-path li:last-child {
+  min-width: min(10em, 20cqw);
 }
 .breadcrumb-path li.breadcrumb-more {
   flex-shrink: 0;
+  min-width: 0;
 }
 /* Spacing as the .breadcrumb's own gap, so a single segment looks as the
    title alone did; the hover area reaches beyond it without moving it. */
@@ -37827,7 +38772,8 @@ a.favorite-nav.selected {
 /* Next to a row's label, a card's title and a section's heading, without
    changing their accessible names. */
 .setting-text:has(> .level-dot) {
-  grid-template-columns: auto minmax(0, 1fr);
+  /* As wide as the widest mark, so every label starts at the same edge. */
+  grid-template-columns: 10px minmax(0, 1fr);
   column-gap: 8px;
 }
 .setting-text > .level-dot ~ :is(label, .setting-label, small) {
@@ -37836,7 +38782,7 @@ a.favorite-nav.selected {
 .setting-text > .level-dot {
   grid-row: 1;
   grid-column: 1;
-  align-self: center;
+  place-self: center;
 }
 .setting-group-title > :not(.level-dot) {
   grid-column: 2;
@@ -37844,6 +38790,7 @@ a.favorite-nav.selected {
 .setting-group-title > .level-dot {
   grid-row: 1;
   grid-column: 1;
+  justify-self: center;
 }
 .settings-detail-head > div:has(> h1 + .level-dot) {
   display: grid;
@@ -37921,12 +38868,20 @@ a.favorite-nav.selected {
    does not shrink, so the line being typed could stay behind the keyboard
    with no way to scroll it into view. */
 @media (pointer: coarse) {
-  .page-content:has(.ProseMirror[contenteditable="true"]) {
+  /* Not a board: it fills its page, and the field there is a comment's. */
+  .page-content:not(.whiteboard-page):has(.ProseMirror[contenteditable="true"]) {
     padding-bottom: max(70px, 45vh);
   }
 }
 
 /* ---------- Password fields with an eye button (modules/ui/ui/password-input.tsx, #372) ---------- */
+/* PasswordField: the label stands above the field, not around it. */
+.password-group > label {
+  display: block;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
 .password-field {
   position: relative;
   display: block;
@@ -38114,6 +39069,9 @@ td > span > .required-missing:only-child {
 }
 .file-field-missing p {
   margin: 0 0 8px;
+}
+.file-field-missing .checkbox-label {
+  margin-bottom: 0;
 }
 .nav-section.space-file-drop {
   outline: 2px dashed var(--blue);
@@ -40335,4 +41293,79 @@ input[inputmode="decimal"][aria-invalid="true"] {
 }
 .number-input-error {
   display: block;
+}
+@media (max-width: 600px) {
+  .saved-template-row .saved-template-actions {
+    width: 100%;
+    padding-left: 28px;
+  }
+}
+@media (max-width: 600px) {
+  .data-table .group-summary {
+    align-content: flex-start;
+    height: 1lh;
+    overflow: hidden;
+  }
+  .data-table .group-summary::before {
+    content: "";
+    width: 1px;
+    height: 1lh;
+  }
+  .data-table .group-summary > span {
+    flex: none;
+  }
+}
+@container main (max-width: 600px) {
+  .data-table .group-summary {
+    align-content: flex-start;
+    height: 1lh;
+    overflow: hidden;
+  }
+  .data-table .group-summary::before {
+    content: "";
+    width: 1px;
+    height: 1lh;
+  }
+  .data-table .group-summary > span {
+    flex: none;
+  }
+}
+@media (max-width: 600px) {
+  .since-visit {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .since-visit > .text-button {
+    order: 1;
+    flex-basis: calc(100% - 18px);
+    min-height: var(--control-touch);
+    margin: 0 0 -8px 18px;
+  }
+}
+@media (min-width: 601px) {
+  .ink-toolbar > [data-below] {
+    order: 2;
+  }
+  .ink-toolbar > [data-below] ~ .ink-end {
+    order: 1;
+  }
+}
+@media (max-width: 600px) {
+  .pdf-viewer-actions :is(.icon-button, .pdf-viewer-annotate) {
+    justify-content: center;
+    width: var(--control-touch);
+    height: var(--control-touch);
+  }
+}
+@media (pointer: coarse) {
+  .record-repeat-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, var(--control-touch)));
+    gap: 1px;
+  }
+  .record-repeat-days .chip {
+    justify-content: center;
+    min-height: var(--control-touch);
+    padding-inline: 0;
+  }
 }

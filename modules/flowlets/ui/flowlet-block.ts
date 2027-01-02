@@ -37,6 +37,8 @@ import { openFlowletEditor } from "@/modules/ui/ui/flowlet-editor-open";
 import { openRecordOver } from "@/modules/ui/ui/record-over";
 import type { PluginInfo } from "@/modules/shared/plugin-info";
 
+const RECORD_HEIGHT = 80;
+
 // What the caption under the frame offers, for a host that shows it in its
 // own heading instead (modules/flowlets/ui/flowlet-menu.tsx).
 export type FlowletMenuState = { name: string; actions: { id: "sources" | "edit"; label: string; run: () => void }[] };
@@ -67,8 +69,8 @@ export type FlowletMount = {
   // other's live messages. May come later (a document not saved so far).
   block?: () => string | null | undefined;
   // A database view (surface "database"): this data source is always the
-  // view itself; `state` is what the reader searches and filters by.
-  viewSource?: { source: string; state: () => FlowletViewState };
+  // view itself, with the reader’s filters or just the current record.
+  viewSource?: { source: string; state: () => FlowletViewState; recordId?: string };
   // A card of its own around the block (start page, dashboard, #1730): no
   // border and no caption; its actions go to the host instead. Null while
   // the frame does not run (an approval, the data sources).
@@ -105,13 +107,13 @@ export function grantLabel(grant: string, t: (de: string, en: string) => string 
   if (isNetworkGrant(grant)) return t(`Anfragen an ${networkOrigin(grant)}`, `Requests to ${networkOrigin(grant)}`);
   switch (grant) {
     case "records.read":
-      return t("Datensätze der verknüpften Datenbanken lesen", "Read records of the bound databases");
+      return t("Einträge der verknüpften Datenbanken lesen", "Read records of the bound databases");
     case "records.subscribe":
-      return t("Änderungen dieser Datensätze verfolgen", "Follow changes of these records");
+      return t("Änderungen dieser Einträge verfolgen", "Follow changes of these records");
     case "records.update":
-      return t("Datensätze ändern", "Change records");
+      return t("Einträge ändern", "Change records");
     case "records.create":
-      return t("Datensätze erstellen", "Create records");
+      return t("Einträge erstellen", "Create records");
     case "page.read":
       return t("Den Titel der Seite lesen", "Read the page's title");
     case "user.self":
@@ -457,7 +459,7 @@ export function mountFlowlet(element: HTMLElement, options: FlowletMount) {
             const viewLabel = el("label", "flowlet-binding-row");
             viewLabel.append(el("span", undefined, tr("Ansicht", "View")));
             const viewSelect = el("select");
-            viewSelect.append(new Option(tr("Alle Datensätze", "All records"), ""));
+            viewSelect.append(new Option(tr("Alle Einträge", "All records"), ""));
             for (const v of views) viewSelect.append(new Option(v.name, v.id));
             viewSelect.value = draft[key]?.view || "";
             viewSelect.addEventListener("change", () => {
@@ -519,7 +521,7 @@ export function mountFlowlet(element: HTMLElement, options: FlowletMount) {
     const response = await fetch("/api/flowlets/records", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pluginId: plugin.id, ...host, version: options.pinned, source, binding: bindings[source], op, ...(op === "query" && options.viewSource?.source === source && { view: options.viewSource.state() }), ...extra }),
+      body: JSON.stringify({ pluginId: plugin.id, ...host, version: options.pinned, source, binding: bindings[source], op, ...(op === "query" && options.viewSource?.source === source && (options.viewSource.recordId ? { recordId: options.viewSource.recordId } : { view: options.viewSource.state() })), ...extra }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(serverMessage(body.error) || `http-${response.status}`);
@@ -545,7 +547,7 @@ export function mountFlowlet(element: HTMLElement, options: FlowletMount) {
     frame.setAttribute("loading", "lazy");
     frame.title = `${plugin.name}: ${block.label}`;
     frame.className = cn("plugin-block-frame block w-full [border:0] [background:transparent]");
-    if (!options.fill) frame.style.height = `${clampFrameHeight(plugin.size.height, plugin.size.maxHeight)}px`;
+    if (!options.fill) frame.style.height = `${clampFrameHeight(surface === "record" ? Math.min(plugin.size.height, RECORD_HEIGHT) : plugin.size.height, plugin.size.maxHeight)}px`;
     frame.src = block.entry;
     frame.addEventListener("load", () =>
       post({
@@ -631,6 +633,7 @@ export function mountFlowlet(element: HTMLElement, options: FlowletMount) {
           return reply(message.id, { ok: true, result: decodeBlockData(data) });
         case "state.set":
         case "state.patch": {
+          if (surface === "record") return reply(message.id, { ok: false, error: "read-only" });
           let text: string;
           try {
             const next = message.type === "state.set" ? message.data : applyStatePatch(decodeBlockData(data), message.ops);

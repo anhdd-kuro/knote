@@ -77,11 +77,11 @@ export function PageSettings({ data, workspaceId, team, onSaved }: { data: PageD
         </SettingRow>
         {draft && (
           <div className={`${SETTING_BLOCK} ${ACTIONS}`}>
-            <button type="submit" className="button primary" disabled={status.state === "saving"}>
-              {t("Speichern", "Save")}
-            </button>
             <button type="button" className="button" onClick={() => setDraft(null)}>
               {t("Verwerfen", "Discard")}
+            </button>
+            <button type="submit" className="button primary" disabled={status.state === "saving"}>
+              {t("Speichern", "Save")}
             </button>
           </div>
         )}

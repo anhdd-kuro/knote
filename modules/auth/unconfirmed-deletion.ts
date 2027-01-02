@@ -70,7 +70,6 @@ import type { Identity } from "@/modules/shared/types";
 const DAY = 86_400_000;
 export const UNCONFIRMED_NOTICE_DAYS = 14;
 export const UNCONFIRMED_REMINDER_DAYS = 3;
-export const UNCONFIRMED_AUTO_MIN_DAYS = 7;
 const MAX_ACCOUNTS = 5000;
 
 // Password sign-in (modules/auth/local-auth.ts localLoginEnabled, not imported: that

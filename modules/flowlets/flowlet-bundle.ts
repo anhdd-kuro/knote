@@ -9,22 +9,13 @@
 import { readZip } from "@/modules/instance/read-zip";
 import { HttpError } from "@/modules/platform/http-error";
 import { MANIFEST_FILE } from "@/modules/shared/plugin-protocol";
-import { flowletManifestSchema, type FlowletManifest } from "@/modules/shared/flowlet-manifest";
+import type { FlowletManifest } from "@/modules/shared/flowlet-manifest";
 import { BUNDLE_LIMITS, bundleHash, checkBundle } from "./flowlet-rules";
 
 // The rules themselves, shared with the CLI.
 export * from "./flowlet-rules";
 
 export type Bundle = { manifest: FlowletManifest; files: Map<string, Buffer>; hash: string; size: number };
-
-export function parseFlowletManifest(json: Parameters<typeof flowletManifestSchema.safeParse>[0]): FlowletManifest {
-  const parsed = flowletManifestSchema.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new HttpError(400, `Das Manifest ist ungültig: ${[...(issue?.path || [])].join(".") || "manifest"}`);
-  }
-  return parsed.data;
-}
 
 export async function readBundle(zip: Buffer): Promise<Bundle> {
   if (zip.length > BUNDLE_LIMITS.zipBytes) throw new HttpError(413, "Das Flowlet-Paket darf höchstens 5 MB groß sein.");

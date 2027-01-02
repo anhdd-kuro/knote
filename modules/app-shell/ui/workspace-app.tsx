@@ -1,4 +1,5 @@
 "use client";
+import { restoreEarlyAddress } from "@/modules/shared/early-address";
 import { RecordOverHost } from "@/modules/screens/ui/record-over-host";
 declare global {
   interface Window { __flowplanWorkspaceRenders?: number }
@@ -47,7 +48,7 @@ import {
   TabSetsMenu,
 } from "./lazy-views";
 import { FlowletEditorHost } from "@/modules/flowlets/ui/flowlet-editor-host";
-import { showOnDisplay } from "@/modules/ui/ui/show-on-display";
+import { showOnDisplay, usePresenting } from "@/modules/ui/ui/show-on-display";
 import type { WorkspaceAppProps } from "./workspace-app-props";
 import { useDocListPlace } from "./use-doc-list-place";
 import { usePageSelection } from "./page-selection/use-page-selection";
@@ -108,6 +109,8 @@ import { ShellScreens } from "./page-view/shell-screens";
 
 export default function WorkspaceApp(props: WorkspaceAppProps) {
   "use no memo";
+  useLayoutSync(() => { restoreEarlyAddress(window); }, []);
+  const presentingOnDisplay = usePresenting();
   const { maintenance = null } = props;
   const shortcutState = useShortcutState();
   const { toggleReadingRef, shortcutRef, printOpenPageRef, favoriteOpenersRef, mayCreateRef } = shortcutState;
@@ -264,6 +267,9 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
   const { addPage, subPageImpl, subPageCreator } = addPageFlow;
   subPageImpl.current = subPageCreator;
   const pageSelection = usePageSelection({
+    core,
+    leaveDeleted: addressNav.leaveDeleted,
+    openPage,
     screen,
     pageId,
     treeRoot: treeUi.treeRoot,
@@ -548,18 +554,17 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
         onClose={() => setOpenAsMenu(null)}
       />
     )}
-    {presentDisplays && <PresentHost available />}
+    {(presentDisplays || presentingOnDisplay) && <PresentHost available={presentDisplays} />}
     {presenting && (
       <Presentation
         html={presenting.html}
         title={presenting.title}
         // The full screen ends: the display shows the page instead.
         onShow={
-          presentDisplays && !data?.encrypted
+          presentDisplays && !presenting.encrypted
             ? (index) => {
-                const shown = dataRef.current?.page.id;
                 setPresenting(null);
-                if (shown) showOnDisplay({ pageId: shown, index });
+                showOnDisplay({ pageId: presenting.pageId, index });
               }
             : undefined
         }

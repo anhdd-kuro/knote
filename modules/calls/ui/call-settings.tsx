@@ -9,6 +9,7 @@ import { GearSix, SpeakerHigh, VideoCamera, VideoCameraSlash } from "@phosphor-i
 import { videoAllowed } from "@/modules/shared/limits";
 import { showError } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { Select } from "@/modules/ui/ui/select";
 import { SettingsBlock, SettingsDialog, SettingsGroup, SettingsRow, SettingsSection } from "@/modules/settings-kit/ui/settings-dialog";
 import { noticeText } from "./call-extras";
 import { CallBackgroundSettings, CallSoundSettings } from "./call-media-settings";
@@ -105,14 +106,14 @@ function DeviceRow({ view, session, kind, label }: { view: SessionView; session:
   if (!list.length) return null;
   return (
     <SettingsRow label={label} htmlFor={id} wide>
-      <select id={id} className="input w-full min-w-0" value={view.choice[kind] ?? ""} onChange={(e) => session.choose(kind, e.target.value).catch(() => showError("unknown"))}>
+      <Select id={id} className="input w-full min-w-0" value={list.find((d) => d.id === view.choice[kind])?.id ?? ""} onChange={(e) => session.choose(kind, e.target.value).catch(() => showError("unknown"))}>
         <option value="">{t("Standard", "Default")}</option>
         {list.map((d) => (
           <option key={d.id} value={d.id}>
             {d.label}
           </option>
         ))}
-      </select>
+      </Select>
     </SettingsRow>
   );
 }

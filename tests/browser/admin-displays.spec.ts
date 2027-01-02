@@ -135,7 +135,7 @@ test("a display is paired from its QR code, gets content and a message, and is r
   await screen.dispose();
 });
 
-test("times: windows and playlists by time of day are saved", async ({ page, playwright }) => {
+test("times: windows and playlists by time of day are saved", async ({ page, playwright }, info) => {
   setDisplays(true);
   const screen = await playwright.request.newContext({ baseURL: origin() });
   await signInAdmin(page);
@@ -147,6 +147,8 @@ test("times: windows and playlists by time of day are saved", async ({ page, pla
   await pair.getByLabel("Name").fill("Küche");
   await pair.getByRole("button", { name: "Koppeln" }).click();
   const dialog = page.getByRole("dialog", { name: "Küche" });
+  // On a phone the row of tabs goes on at the right, and says so.
+  if (info.project.name === "mobile") await expect(dialog.getByRole("tablist")).toHaveAttribute("data-more-end", "");
   await dialog.getByRole("tab", { name: "Zeiten" }).click();
   await dialog.getByLabel("Immer an").uncheck();
   const window = dialog.getByRole("group", { name: "Zeitfenster 1" });
@@ -180,6 +182,8 @@ test("a member pairs the TV at home from its QR code, fills it and removes it", 
   await expect(group.getByLabel("Code auf dem Display")).toHaveValue(`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`);
   await group.getByRole("button", { name: "Weiter" }).click();
   await expect(group).toContainText("Apple TV · Apple TV 4K");
+  // The hint asks to compare the code: it is still there to compare (#2060).
+  await expect(group).toContainText(`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`);
   await expect(group.getByLabel("Art", { exact: true })).toHaveCount(0);
   await expect(group.getByLabel("Raum", { exact: true })).toHaveCount(0);
   await group.getByLabel("Name").fill("Wohnzimmer");
@@ -231,11 +235,11 @@ test("a member pairs the TV at home from its QR code, fills it and removes it", 
   await expect(row).toHaveCount(0);
   expect((await screen.get("/api/display/state", { headers })).status()).toBe(401);
 
-  // With nothing left the group is gone; a code from a screen says why.
+  // With nothing left the group is gone; a code from a screen says why, also
+  // with these settings open already.
   await page.reload();
   await expect(page.locator("#offline")).toBeVisible({ timeout: 30_000 });
   await expect(group).toHaveCount(0);
-  await page.goto("/#home");
   await page.goto(`/#settings/displays/pair/${pairing.code}`);
   await expect(group).toContainText("Du kannst hier kein Display koppeln");
   await screen.dispose();

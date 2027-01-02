@@ -13,8 +13,7 @@ import { useClockVersion } from "@/modules/ui/use-clock";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
-import {
-  Alarm,
+import { Alarm,
   ArrowRight,
   At,
   Bell,
@@ -40,8 +39,7 @@ import {
   Trash,
   UserPlus,
   Wrench,
-  type Icon,
-} from "@phosphor-icons/react";
+  type Icon } from "@phosphor-icons/react";
 import { reportError, api, Avatar, friendlyError } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
@@ -56,6 +54,7 @@ import type { Locale } from "@/modules/i18n/i18n";
 import type { Bootstrap } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 import { PullToRefresh } from "@/modules/ui/ui/pull-to-refresh-lazy";
+import { useNextRow } from "@/modules/ui/ui/focus-after";
 
 type Note = Bootstrap["notifications"][number];
 type Item = { n: Note; line: NotificationLine; unread: boolean; date: Date };
@@ -245,11 +244,17 @@ export function Inbox(props: InboxProps) {
     ids.forEach((id) => active.delete(id));
     if (allRows) setMarkingAll(false);
   };
+  // The button that removed a row goes with it: on to the next one.
+  const root = useRef<HTMLDivElement>(null);
+  const leave = useNextRow(() => root.current?.querySelectorAll("button.notification-row, .notification-open"));
   // One or several at once: one command (notification.bulk).
   const change = (list: Item[], op: "read" | "unread" | "delete") => {
     const target = op === "read" ? list.filter((i) => i.unread) : op === "unread" ? list.filter((i) => !i.unread) : list;
     if (!target.length) return;
     const ids = target.map((i) => i.n.id);
+    if (op === "delete" || status === "unread")
+      leave(root.current?.querySelector(list.length > 1 ? `[data-cluster="${list[0].n.id}"]` : `[data-notification="${ids[0]}"]`));
+    patchOlder(new Set(ids), op);
     return command(ids,
       ids.length === 1 && op !== "delete"
         ? { action: "notification.mark", notificationId: ids[0], read: op === "read" }
@@ -363,7 +368,8 @@ export function Inbox(props: InboxProps) {
           ) : (
             <strong>{i.line.title}</strong>
           )}
-          {i.line.place && <span className={PLACE}> · {i.line.place}</span>}
+          {/* The dot stays with the title: a wrapped line never starts with it. */}
+          {i.line.place && <span className={PLACE}>{"\u00a0"}· {i.line.place}</span>}
         </span>
         {(i.line.detail || severity) && (
           <span className={cn(DETAIL, TWO_LINES.detail)}>
@@ -480,19 +486,19 @@ export function Inbox(props: InboxProps) {
     );
   };
 
-  // Similar ones of a day as one row that opens.
-  const cluster = (list: Item[]) => {
+  // Similar ones of a day as one row that opens. `key` is what they
+  // have in common, so it stays open when one arrives or goes.
+  const cluster = (key: string, list: Item[]) => {
     const first = list[0];
-    const key = `${first.n.id}:${list.length}`;
-    const isOpen = expanded.has(first.n.id);
+    const isOpen = expanded.has(key);
     const unread = list.filter((i) => i.unread).length;
     const Glyph = iconOf(first.line);
     const severity = list.some((i) => i.line.severity === "critical") ? "critical" : first.line.severity;
     const toggle = () =>
       setExpanded((s) => {
         const next = new Set(s);
-        if (next.has(first.n.id)) next.delete(first.n.id);
-        else next.add(first.n.id);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
         return next;
       });
     const title =
@@ -503,7 +509,7 @@ export function Inbox(props: InboxProps) {
           : `${list.length}× ${first.line.title}`;
     return (
       <Fragment key={key}>
-        <li className={cn("notification-item inbox-cluster", ITEM, unread && "unread")}>
+        <li className={cn("notification-item inbox-cluster", ITEM, unread && "unread")} data-cluster={first.n.id}>
           <button type="button" className={cn("notification-row", ROW, TWO_LINES.row, ASIDE)} aria-expanded={isOpen} onClick={toggle}>
             {unread > 0 && <span className="sr-only">{t(`${unread} ungelesen`, `${unread} unread`)}</span>}
             <span className={cn(FACE, TWO_LINES.face, toneOf(first.line.category, severity))} data-category={first.line.category} data-severity={severity}>
@@ -515,7 +521,7 @@ export function Inbox(props: InboxProps) {
             <span className={cn(TEXT, TWO_LINES.text)}>
               <span className={cn(LINE, TWO_LINES.line, unread ? "[&_strong]:font-semibold" : "[&_strong]:font-medium")}>
                 <strong>{title}</strong>
-                {first.line.place && <span className={PLACE}> · {first.line.place}</span>}
+                {first.line.place && <span className={PLACE}>{"\u00a0"}· {first.line.place}</span>}
               </span>
               <span className={cn(DETAIL, TWO_LINES.detail)}>
                 {first.line.severity && (
@@ -544,7 +550,7 @@ export function Inbox(props: InboxProps) {
             </button>
           </span>
           {/* By touch the same ⋯ menu as a single one (#1594). */}
-          {moreMenu(`cluster:${first.n.id}`, title, (
+          {moreMenu(`cluster:${key}`, title, (
             <>
               <Dropdown.Item className="dropdown-item" onSelect={toggle}>
                 {isOpen ? <CaretDown aria-hidden /> : <CaretRight aria-hidden />} {isOpen ? t("Einklappen", "Collapse") : t("Aufklappen", "Expand")}
@@ -578,7 +584,7 @@ export function Inbox(props: InboxProps) {
   const panel = !!props.onClose;
 
   return (
-    <div className={cn("inbox inbox-tints @container/inbox", panel ? "flex h-full min-h-0 flex-col" : "max-w-215")}>
+    <div ref={root} className={cn("inbox inbox-tints @container/inbox", panel ? "flex h-full min-h-0 flex-col" : "max-w-215")}>
       <header className="flex flex-none items-center gap-0.5 px-3 pt-2.5 pb-1.5">
         <h1 className="m-0 mr-auto text-md-plus font-bold leading-[1.2]">{t("Posteingang", "Inbox")}</h1>
         {props.onClose && (
@@ -654,7 +660,7 @@ export function Inbox(props: InboxProps) {
             <section key={day} className="[&+&]:mt-2" aria-labelledby={`inbox-day-${day}`}>
               <h2 id={`inbox-day-${day}`} className="mx-0 mt-0 mb-0 px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{dayLabel(day)}</h2>
               <ul className="m-0 p-0 list-none" aria-labelledby={`inbox-day-${day}`}>
-                {clusters.map((c) => (c.length > 1 ? cluster(c) : row(c[0])))}
+                {clusters.map((c) => (c.length > 1 ? cluster(`${day}:${similarKey(c[0].n, c[0].line)}`, c) : row(c[0])))}
               </ul>
             </section>
           );

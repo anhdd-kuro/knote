@@ -12,6 +12,7 @@ import { Window } from "happy-dom";
 const win = new Window({ url: "https://flowplan.test/" });
 // Node's own navigator has no onLine: the page is online.
 const browser = {
+  EventTarget: win.EventTarget,
   window: win, document: win.document, navigator: win.navigator,
   HTMLElement: win.HTMLElement, Element: win.Element, Node: win.Node, Event: win.Event,
   IS_REACT_ACT_ENVIRONMENT: true,

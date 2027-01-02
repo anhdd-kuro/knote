@@ -17,14 +17,16 @@
 // microphone level, speaker, with or without microphone and camera; kept
 // in memory only) and one button; then a calm waiting state with the
 // place in the line; a clear message when refused or over.
-import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { CalendarBlank, Clock, PhoneCall, UserCircle, XCircle } from "@phosphor-icons/react";
+import { focusSoon } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { JOIN_DEFAULT } from "@/modules/calls/prejoin";
 import { activeCall, joinCall, serverActiveCall, subscribeActiveCall } from "@/modules/calls/ui/call-store";
@@ -59,19 +61,24 @@ const FACT = cn("flex flex-wrap items-center gap-x-2 gap-y-1");
 const FACT_ICON = cn("flex-none text-muted-foreground");
 const ERROR = cn("m-0 rounded-[0.5rem] bg-danger-soft px-3 py-2 text-md text-danger meet-error");
 
-export function GuestMeeting({ token }: { token: string }) {
-  return <GuestRoom key={token} token={token} />;
+// `footer`: the legal links under the card, away while the call runs.
+export function GuestMeeting({ token, footer }: { token: string; footer?: ReactNode }) {
+  return <GuestRoom key={token} token={token} footer={footer} />;
 }
 
-function GuestRoom({ token }: { token: string }) {
+function GuestRoom({ token, footer }: { token: string; footer?: ReactNode }) {
   const t = useT();
   const [landing, setLanding] = useState<Landing | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [me, setMe] = useState<Me | null>(null);
   const [state, setState] = useState<State | null>(null);
   const [position, setPosition] = useState<number | null>(null);
   const [callRuns, setCallRuns] = useState(false);
+  // The waiting room got no answer: what it said last still counts.
+  const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
   // How the guest joins (the device check): in this tab's memory only.
   const [media, setMedia] = useState<JoinStart>({ ...JOIN_DEFAULT, choice: {} });
@@ -87,29 +94,39 @@ function GuestRoom({ token }: { token: string }) {
 
   const load = useCallback((signal: AbortSignal) => ask<Landing>(`/api/meet/guest?t=${encodeURIComponent(token)}`, undefined, signal), [token]);
   useAbortableTask(load, {
+    reload,
+    onStart: () => setFailed(null),
     onSuccess: (l) => {
       setLanding(l);
       setCallRuns(l.call);
     },
-    onError: (e) => setError(e.message),
+    onError: setFailed,
   });
 
+  // An answer that comes in after that of a newer request is dropped.
+  const polls = useRef({ sent: 0, answered: 0 });
   const poll = useEffectEvent((signal: AbortSignal) => {
     if (!me) return;
+    const n = ++polls.current.sent;
+    const late = () => {
+      if (signal.aborted || n < polls.current.answered) return true;
+      polls.current.answered = n;
+      return false;
+    };
     const q = new URLSearchParams({ t: token, guest: me.guest, key: me.key });
     ask<Awaited<ReturnType<typeof guestState>>>(`/api/meet/guest/wait?${q}`, undefined, signal)
       .then((s) => {
-        if (signal.aborted) return;
+        if (late()) return;
+        setLost(false);
         setState(s.state);
         setPosition(s.position ?? null);
         setCallRuns(s.call);
       })
       .catch((e) => {
-        if (signal.aborted) return;
+        if (late()) return;
         const away = sentAway(e);
-        if (!away) return;
-        setState(away);
-        setError(e?.message);
+        setLost(!away);
+        if (away) setState(away);
       });
   });
   useSubscription(() => {
@@ -148,6 +165,7 @@ function GuestRoom({ token }: { token: string }) {
     if (me) navigator.sendBeacon("/api/meet/guest/leave", new Blob([JSON.stringify({ t: token, guest: me.guest, key: me.key })], { type: "application/json" }));
   });
 
+  const waiting = useRef<HTMLHeadingElement>(null);
   async function knock() {
     setBusy(true);
     setError(null);
@@ -155,6 +173,7 @@ function GuestRoom({ token }: { token: string }) {
       const answer = await ask<Me>("/api/meet/guest/knock", { t: token, name });
       setMe(answer);
       setState("waiting");
+      focusSoon(() => waiting.current);
     } catch (e) {
       setError(e instanceof Error ? e.message : null);
     }
@@ -165,18 +184,21 @@ function GuestRoom({ token }: { token: string }) {
     return (
       <main className={MEET_PUBLIC}>
         <div className={MEET_CARD}>
-          {error ? (
+          {failed && sentAway(failed) === "ended" ? (
             <div className={cn(STATE_BASE, "pt-2")} data-tone="stop" role="alert">
               <XCircle size={36} className="text-danger" aria-hidden />
               <h1 className={cn(MEET_TITLE, "text-[1.1875rem] leading-[1.2] at-sheet:text-[1.375rem]")}>{t("Dieser Link gilt nicht mehr", "This link no longer works")}</h1>
-              <p className={STATE_TEXT}>{error}</p>
+              <p className={STATE_TEXT}>{failed.message}</p>
             </div>
+          ) : failed ? (
+            <LoadFailed error={failed} onRetry={() => setReload((n) => n + 1)} size="sm" />
           ) : (
             <p className="m-0 text-muted-foreground" role="status">
-              {t("Lädt …", "Loading …")}
+              {t("Wird geladen …", "Loading …")}
             </p>
           )}
         </div>
+        {footer}
       </main>
     );
   const shared = callShare ?? landing.share;
@@ -187,7 +209,7 @@ function GuestRoom({ token }: { token: string }) {
     <main className={MEET_PUBLIC}>
       <div
         className={cn(
-          "display-grid w-full max-w-350 grid-cols-[minmax(0,1fr)] justify-items-center gap-4",
+          "display-grid w-full max-w-350 at-sheet:grow grid-cols-[minmax(0,1fr)] justify-items-center gap-4",
           sharing && "grid-cols-[minmax(0,1fr)_minmax(20rem,26.25rem)] [align-items:start] meet-narrow:grid-cols-[minmax(0,1fr)]",
         )}
         data-share={sharing ? "true" : "false"}
@@ -243,17 +265,17 @@ function GuestRoom({ token }: { token: string }) {
             </form>
           )}
           {me && state === "waiting" && (
-            <div className={STATE} data-tone="wait" role="status">
+            <div className={STATE} data-tone="wait">
               <span className="meet-pulse mb-2 inline-flex gap-2" aria-hidden>
                 <span className="size-3 rounded-[50%] bg-primary animate-meet-breathe" />
                 <span className="size-3 rounded-[50%] bg-primary animate-meet-breathe-2" />
                 <span className="size-3 rounded-[50%] bg-primary animate-meet-breathe-3" />
               </span>
-              <h2 className={STATE_HEADING}>{t("Du bist im Warteraum.", "You are in the waiting room.")}</h2>
+              <h2 ref={waiting} tabIndex={-1} className={STATE_HEADING}>{t("Du bist im Warteraum.", "You are in the waiting room.")}</h2>
               <p className={STATE_TEXT}>{t("Gleich lässt dich jemand herein. Lass diese Seite offen.", "Someone will let you in shortly. Keep this page open.")}</p>
-              {position !== null && (
-                <p className={cn(STATE_TEXT, "rounded-control bg-hover px-3 py-1 text-md leading-[1.5] font-medium")}>{position <= 1 ? t("Du bist als Nächstes dran.", "You are next.") : t(`Vor dir warten ${position - 1}.`, `${position - 1} waiting before you.`)}</p>
-              )}
+              <p role="status" className={position === null ? "sr-only" : cn(STATE_TEXT, "rounded-control bg-hover px-3 py-1 text-md leading-[1.5] font-medium")}>
+                {position === null ? "" : position <= 1 ? t("Du bist als Nächstes dran.", "You are next.") : t(`Vor dir warten ${position - 1}.`, `${position - 1} waiting before you.`)}
+              </p>
             </div>
           )}
           {me && (state === "admitted" || state === "incall") && !callRuns && (
@@ -285,6 +307,11 @@ function GuestRoom({ token }: { token: string }) {
               <p className={STATE_TEXT}>{t("Der Anruf wurde beendet oder der Link gilt nicht mehr.", "The call ended or the link no longer works.")}</p>
             </div>
           )}
+          {me && lost && state !== "refused" && state !== "ended" && (
+            <p className="m-0 text-md leading-[1.5] text-muted-foreground" role="status">
+              {t("Keine Verbindung. Es wird weiter versucht …", "No connection. Still trying …")}
+            </p>
+          )}
           {me && error && state !== "refused" && state !== "ended" && <p className={ERROR} role="alert">{error}</p>}
           <div
             id={SIDE_DOCK_ROOT}
@@ -294,6 +321,7 @@ function GuestRoom({ token }: { token: string }) {
         </section>
         {sharing && <iframe key={shared!} className="meet-share-frame min-h-[70vh] w-full rounded-[0.75rem] border border-border bg-white" src={`/share/${encodeURIComponent(shared!)}`} title={t("Geteilte Seite", "Shared page")} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />}
       </div>
+      {!inCall && footer}
     </main>
   );
 }

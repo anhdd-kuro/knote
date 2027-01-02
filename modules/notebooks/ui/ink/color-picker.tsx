@@ -91,6 +91,7 @@ export function ColorPicker({
       <div
         ref={area}
         className="color-picker-area relative rounded-[theme(--spacing-fixed-10)] [background:linear-gradient(to_top,_#000,_#0000),_linear-gradient(to_right,_#fff,_var(--hue))] [box-shadow:theme(--ink-swatch-inset-shadow)] cursor-crosshair touch-none [user-select:none]"
+        data-sheet-no-drag=""
         role="slider"
         tabIndex={0}
         aria-label={t("Sättigung und Helligkeit", "Saturation and brightness")}

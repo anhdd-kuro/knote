@@ -66,7 +66,7 @@ export default function SendDisplay({ view, session, anchor, onClose }: { view: 
         </p>
       )}
       {!list ? (
-        <p className="muted" role="status">{t("Lädt …", "Loading …")}</p>
+        <p className="muted" role="status">{t("Wird geladen …", "Loading …")}</p>
       ) : (
         <>
           {list.sent.length > 0 && (

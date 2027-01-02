@@ -6,7 +6,7 @@ import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
-import { htmlText } from "@/modules/document-model/html-text";
+import { excerptText } from "@/modules/document-model/html-text";
 import { documentPreview } from "@/modules/document-model/document-preview";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { labelsFor } from "@/modules/document-model/link-labels-server";
@@ -41,7 +41,7 @@ export async function pagePreview(
           ) - (await hiddenRowIds(user, page)).size,
         )
       : 0;
-  const text = htmlText(await withRecordValues(user, html));
+  const text = excerptText(await withRecordValues(user, html));
   return {
     id: page.id,
     title: page.title,

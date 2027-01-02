@@ -17,7 +17,7 @@ import type { Bootstrap, Page, PageKind } from "@/modules/shared/types";
 import type { PageLocation } from "@/modules/ui/page-location";
 import type { HomeState } from "@/modules/home/home-layout";
 import { ownSettingSave } from "@/modules/ui/own-setting-saves";
-import { isServerKind, type HomeLayout } from "@/modules/shared/home-layout-schema";
+import { asksForData, type HomeLayout } from "@/modules/shared/home-layout-schema";
 import { HomeEnvContext, WidgetBody, WidgetFrame, widgetHidden, type HomeEnv, type WidgetResult } from "./widgets";
 import { localDay, localZone } from "@/modules/ui/ui/format";
 import { headerStyle } from "./look";
@@ -73,7 +73,9 @@ function WorkspaceHome(props: HomeProps) {
 
   // ---- Data of the server widgets ----
   const [data, setData] = useState<Record<string, WidgetResult | undefined>>({});
-  const serverWidgets = useMemo(() => (layout?.widgets || []).filter((w) => isServerKind(w.kind) && (w.kind !== "instance" || boot.user.isAdmin)), [layout, boot.user.isAdmin]);
+  // Why the last request failed: shown where a widget has nothing yet.
+  const [dataError, setDataError] = useState<unknown>(null);
+  const serverWidgets = useMemo(() => (layout?.widgets || []).filter((w) => asksForData(w) && (w.kind !== "instance" || boot.user.isAdmin)), [layout, boot.user.isAdmin]);
   const request = JSON.stringify(serverWidgets.map((w) => ({ id: w.id, kind: w.kind, config: w.config })));
   const load = useCallback(async (signal: AbortSignal) => {
     if (request === "[]") return [];
@@ -86,6 +88,7 @@ function WorkspaceHome(props: HomeProps) {
     load,
     delay: editing ? 350 : 0,
     onSuccess: (widgets) => {
+      setDataError(null);
       if (!widgets.length) return;
       setData((prior) => {
         const next = { ...prior };
@@ -93,7 +96,7 @@ function WorkspaceHome(props: HomeProps) {
         return next;
       });
     },
-    onError: (error) => reportError(error, { background: true }),
+    onError: (error) => { setDataError(error); reportError(error, { background: true }); },
   });
 
   const action: HomeEnv["action"] = async (body) => {
@@ -161,6 +164,7 @@ function WorkspaceHome(props: HomeProps) {
     canCreate: props.canCreate,
     editing,
     data,
+    dataError,
     // A record shows over the start page where its database opens records in
     // the middle (#2075); a place inside it (a task's line) goes there.
     openPage: (id, target) => {
@@ -197,6 +201,7 @@ function WorkspaceHome(props: HomeProps) {
               isAdmin={boot.user.isAdmin}
               pages={props.pages}
               spaces={boot.spaces}
+              properties={boot.taxonomy?.properties ?? []}
               navigation={boot.navigation}
               onDone={finish}
               onError={notifyError}

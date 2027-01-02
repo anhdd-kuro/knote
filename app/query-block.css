@@ -134,6 +134,10 @@
   margin: 8px -14px 10px;
   padding: 12px 14px;
 }
+/* One column of labels, so the fields beside them start in one line. */
+.query-settings-row > .query-settings-label {
+  min-width: 6em;
+}
 .query-input {
   min-width: 0;
   flex: 1 1 200px;
@@ -145,25 +149,10 @@
   color: var(--text);
   font: inherit;
 }
-.query-segments {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-}
-.query-segments button {
-  padding: 4px 10px;
-  border: 0;
-  background: var(--bg);
-  color: var(--secondary);
-  font: inherit;
-  cursor: pointer;
-}
-.query-segments button + button {
-  border-left: 1px solid var(--border);
-}
-.query-segments button[aria-pressed="true"] {
-  background: var(--blue-light);
-  color: var(--text);
-  font-weight: 600;
+/* In a narrow column or split the switch takes two lines. */
+.query-settings-row > .segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .query-filter > fieldset {
   width: 100%;
@@ -180,6 +169,13 @@
     margin-left: -10px;
     margin-right: -10px;
     padding: 10px;
+  }
+  /* No room for a column beside "Seiten und Einträge | Aufgaben". */
+  .query-settings-row:has(> .query-settings-label) {
+    row-gap: 3px;
+  }
+  .query-settings-row > .query-settings-label {
+    flex-basis: 100%;
   }
   .query-settings-field {
     flex: 1 1 140px;

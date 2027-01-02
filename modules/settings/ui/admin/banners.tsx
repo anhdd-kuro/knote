@@ -4,20 +4,21 @@
 // closed it or followed its link, a form with a live preview and two
 // ready-made starts (the apps, the community), and pause, show again and
 // delete for banners that already went out.
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { BANNER_AUDIENCES, BANNER_SURFACES, BANNER_TONES } from "@/modules/shared/banner-types";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { adminRequestError } from "../admin-directory";
 import { displayDateTime } from "@/modules/shared/display-date";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Megaphone } from "@phosphor-icons/react";
 import type { AdminBanner, Banner } from "@/modules/admin/instance-banners";
 import { DatePart } from "@/modules/ui/ui/date-part";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk, confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { SettingGroup, SettingRow, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { InstanceBanners } from "@/modules/admin/ui/instance-banners";
 import { useChanged } from "@/modules/ui/ui/use-changed";
@@ -48,11 +49,13 @@ const when = (ms: number) => displayDateTime(ms);
 
 export function BannersSection() {
   const t = useT();
-  const [banners, setBanners] = useState<AdminBanner[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const inline = useInlineForm<HTMLFormElement>(draft && (draft.id ?? "new"));
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const ask = async (body: Record<string, unknown>) => (await api<{ banners: AdminBanner[] }>("/api/admin/operations", body)).banners;
+  const { data: banners, error: failed, reload, set: setBanners } = useLoad(() => ask({ action: "banners.list" }), { onError: setError });
   const act = async (body: BannerAction, confirm?: () => Promise<boolean>) => {
     if (pending.current) return;
     pending.current = true;
@@ -74,24 +77,6 @@ export function BannersSection() {
       setBusy(false);
     });
   };
-  const list = useCallback(async (signal: AbortSignal) => {
-    try {
-      const answer = await api<{ banners: AdminBanner[] }>("/api/admin/operations", { action: "banners.list" }, {}, signal);
-      return answer.banners;
-    } catch (cause) {
-      throw new Error(adminRequestError(cause, t));
-    }
-  }, [t]);
-  useAbortableTask(list, {
-    onSuccess: (items) => {
-      setBanners(items);
-      setBusy(false);
-    },
-    onError: (error) => {
-      setError(error.message);
-      setBusy(false);
-    },
-  });
   const presets: { label: string; draft: Draft }[] = [
     {
       label: t("Vorlage: Apps", "Template: apps"),
@@ -100,7 +85,7 @@ export function BannersSection() {
         tone: "promo",
         surface: "browser",
         title: t("K-Note als App", "K-Note as an app"),
-        message: t("Für iPhone, iPad, Android und den Computer – mit Widgets, Mitteilungen und Schnellerfassung.", "For iPhone, iPad, Android and your computer – with widgets, notifications and quick capture."),
+        message: t("Für iPhone, iPad, Android und den Computer – mit Widgets, Benachrichtigungen und Schnellerfassung.", "For iPhone, iPad, Android and your computer – with widgets, notifications and quick capture."),
         linkUrl: "https://flowplan.org/download",
         linkLabel: t("Apps ansehen", "See the apps"),
       },
@@ -178,6 +163,7 @@ export function BannersSection() {
       )}
       {draft ? (
         <form
+          ref={inline.form}
           className="admin-banner-form"
           inert={busy}
           aria-label={t("Banner bearbeiten", "Edit banner")}
@@ -275,7 +261,9 @@ export function BannersSection() {
             </button>
           </div>
         </form>
-      ) : banners === null ? null : banners.length === 0 ? (
+      ) : banners === null ? (
+        <GroupLoading error={failed} onRetry={reload} />
+      ) : banners.length === 0 ? (
         <div className="setting-row wide">
           <EmptyState icon={<Megaphone size={18} />} title={t("Noch keine Banner", "No banners yet")}>
             {t("Etwa für die Apps oder euren Discord-Server – mit „Neuer Banner“ oder einer Vorlage.", "For instance for the apps or your Discord server – with “New banner” or a template.")}
@@ -283,7 +271,9 @@ export function BannersSection() {
         </div>
       ) : (
         <ul className="admin-banner-list display-grid m-[0] p-[0] [list-style:none]">
-          {banners.map((b) => (
+          {banners.map((b) => {
+            const name = b.title || b.message;
+            return (
             <li key={b.id}>
               <div className="admin-banner-head flex items-start justify-between gap-fixed-12">
                 <span className="admin-banner-text min-w-[0] wrap-anywhere">
@@ -303,7 +293,7 @@ export function BannersSection() {
                 <button
                   type="button"
                   className="text-button"
-                  disabled={busy}
+                  aria-label={`${t("Bearbeiten", "Edit")}: ${name}`}
                   onClick={() =>
                     setDraft({
                       id: b.id,
@@ -326,7 +316,7 @@ export function BannersSection() {
                   <button
                     type="button"
                     className="text-button"
-                    disabled={busy}
+                    aria-label={`${b.paused ? t("Fortsetzen", "Resume") : t("Pausieren", "Pause")}: ${name}`}
                     onClick={() =>
                       act({
                         action: "banners.save",
@@ -341,6 +331,7 @@ export function BannersSection() {
                   <button
                     type="button"
                     className="text-button"
+                    aria-label={`${t("Wieder anzeigen", "Show again")}: ${name}`}
                     title={t("Auch wer ihn schon geschlossen hat, sieht ihn wieder.", "Also those who closed it see it again.")}
                     disabled={busy}
                     onClick={() => act({ action: "banners.reset", id: b.id }, () =>
@@ -353,16 +344,18 @@ export function BannersSection() {
                 <button
                   type="button"
                   className="text-button admin-banner-delete"
-                  disabled={busy}
-                  onClick={() => act({ action: "banners.delete", id: b.id }, () =>
-                    confirmDanger(t("Banner löschen? Er verschwindet sofort für alle; die Zahlen dazu gehen mit.", "Delete the banner? It disappears for everyone right away; its numbers go with it."), t("Löschen", "Delete"))
-                  )}
+                  aria-label={`${t("Löschen", "Delete")}: ${name}`}
+                  onClick={async () => {
+                    if (await confirmDanger(t("Banner löschen? Er verschwindet sofort für alle; die Zahlen dazu gehen mit.", "Delete the banner? It disappears for everyone right away; its numbers go with it."), t("Löschen", "Delete")))
+                      act({ action: "banners.delete", id: b.id }).catch(console.error);
+                  }}
                 >
                   {t("Löschen", "Delete")}
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </SettingGroup>

@@ -10,6 +10,7 @@ import { formatFieldDate, formatFieldNumber, formatTimestamp, formulaDateText, f
 import { cellLabel } from "@/modules/database-model/cell-label";
 import { fileLabel, fileUrls } from "@/modules/database-model/file-cells";
 import { formatDuration } from "@/modules/shared/durations";
+import { withoutButtons } from "@/modules/shared/record-button";
 import type { Field, Row } from "@/modules/shared/types";
 import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 
@@ -102,7 +103,9 @@ export type ClipboardTable = { header: string[]; rows: string[][]; numeric: bool
 
 // The fields in view order and the rows in view order; `rows` carry their
 // computed cells (formulas, rollups, timestamps), as the table shows them.
-export function clipboardTable(fields: Field[], rows: Pick<Row, "cells">[], ctx: ClipboardContext): ClipboardTable {
+export function clipboardTable(all: Field[], rows: Pick<Row, "cells">[], ctx: ClipboardContext): ClipboardTable {
+  // A button has nothing to copy (#2087).
+  const fields = withoutButtons(all);
   return {
     header: fields.map((f) => f.name),
     rows: rows.map((r) => fields.map((f) => clipboardCell(f, r.cells[f.id], ctx, isFormattedText(f, fields)))),

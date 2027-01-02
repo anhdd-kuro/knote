@@ -8,20 +8,21 @@
 // The editor and its live preview load only when opened (./theme-editor.tsx).
 import "@/modules/settings/ui/themes.css";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { CopySimple, DownloadSimple, PencilSimple, Trash, UploadSimple } from "@phosphor-icons/react";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { GroupLoading, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL } from "@/modules/ui/ui/form-primitives";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { showToast } from "@/modules/ui/ui/toast";
 import { api } from "@/modules/ui/ui/ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { ThemeSwatch, useThemeName } from "@/modules/appearance/ui/theme-swatch";
 import { PublishButton } from "@/modules/editor-kit/ui/marketplace";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { settingsError, useUserSettings } from "../user-context";
 import { DEFAULT_THEME_ID, FLOWPLAN_THEME, ThemeError, editableCopy, readThemeFile, serializeTheme, themeFileName, type ThemeEntry, type ThemeFile, withoutUploadedFonts } from "@/modules/appearance/ui-theme";
 import type { ThemeFont } from "@/modules/appearance/workspace-theme";
@@ -49,17 +50,16 @@ export default function ThemesSection() {
   const locale = useLocale();
   const { boot, mutate, onError } = useUserSettings();
   const workspaceId = boot.workspace.id;
-  const [view, setView] = useState<View | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  // The editor loads first and focuses its field itself (theme-editor.tsx).
+  useInlineForm(!!editing);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const fetchView = useCallback((signal?: AbortSignal) => api<View>("/api/command", { action: "theme.list", workspaceId }, {}, signal), [workspaceId]);
   const failed = (e: Parameters<typeof settingsError>[0]) => onError(settingsError(e));
-  useAbortableTask(fetchView, { onSuccess: setView, onError: failed });
-  const load = async () => setView(await fetchView());
+  const { data: view, error, reload: load } = useLoad(() => api<View>("/api/command", { action: "theme.list", workspaceId }), { key: workspaceId, onError });
 
   const scopeLabel = (scope: ThemeEntry["scope"]) =>
-    scope === "builtin" ? t("Eingebaut", "Built in") : scope === "instance" ? t("Instanz", "Instance") : scope === "workspace" ? t("Arbeitsbereich", "Workspace") : t("Eigenes", "Own");
+    scope === "builtin" ? t("Eingebaut", "Built in") : scope === "instance" ? t("Instanz", "Instance") : scope === "workspace" ? t("Arbeitsbereich", "Workspace") : t("Eigenes", "Yours");
   const nameOf = useThemeName();
   const newScopes = (v: View): EditorScope[] => ["user", ...(v.canSetDefault ? (["workspace"] as const) : []), ...(v.canInstall ? (["instance"] as const) : [])];
 
@@ -148,11 +148,11 @@ export default function ThemesSection() {
       )}
     >
       {!view ? (
-        <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+        <GroupLoading error={error} onRetry={load} />
       ) : (
         <>
           <SettingRow anchor="theme-choice" id="theme-choice-select" label={t("Dein Theme", "Your theme")} description={t("In allen Arbeitsbereichen und auf allen Geräten.", "In every workspace and on every device.")}>
-            <Select id="theme-choice-select" className={CONTROL.md} value={view.choice ?? ""} disabled={busy} onChange={(e) => { choose(e.target.value || null).catch(failed); }}>
+            <Select id="theme-choice-select" className={CONTROL.lg} value={view.choice ?? ""} disabled={busy} onChange={(e) => { choose(e.target.value || null).catch(failed); }}>
               <option value="">{t(`Wie der Arbeitsbereich (${activeName})`, `As the workspace (${activeName})`)}</option>
               {view.themes.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -163,7 +163,7 @@ export default function ThemesSection() {
           </SettingRow>
           {view.canSetDefault && (
             <SettingRow anchor="workspace-theme-default" id="workspace-theme-select" label={t("Standard des Arbeitsbereichs", "The workspace's default")} description={t("Für alle, die kein eigenes Theme gewählt haben.", "For everyone who hasn't chosen a theme of their own.")}>
-              <Select id="workspace-theme-select" className={CONTROL.md} value={view.workspaceDefault ?? DEFAULT_THEME_ID} disabled={busy} onChange={(e) => { setDefault(e.target.value).catch(failed); }}>
+              <Select id="workspace-theme-select" className={CONTROL.lg} value={view.workspaceDefault ?? DEFAULT_THEME_ID} disabled={busy} onChange={(e) => { setDefault(e.target.value).catch(failed); }}>
                 {workspaceChoices.map((e) => (
                   <option key={e.id} value={e.id}>
                     {nameOf(e)} · {scopeLabel(e.scope)}

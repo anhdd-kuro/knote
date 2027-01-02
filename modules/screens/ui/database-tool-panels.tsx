@@ -30,6 +30,7 @@ export default function DatabaseToolPanels<Result>({
   act,
   templates,
   databases,
+  startButton,
 }: {
   panel: ToolPanel | null;
   setPanel: (panel: ToolPanel | null) => void;
@@ -40,6 +41,8 @@ export default function DatabaseToolPanels<Result>({
   act: (b: ToolAction) => Promise<Result>;
   templates?: { id: string; name: string; is_default?: number }[];
   databases?: { id: string; title: string }[];
+  // Automations open with a new rule for this button (#2087).
+  startButton?: string;
 }) {
   const t = useT();
   const settings = database.settings || {};
@@ -49,7 +52,7 @@ export default function DatabaseToolPanels<Result>({
   return (
     <>
       <Modal open={panel === "automations"} onClose={() => setPanel(null)} title={t(`Automationen · ${page.title}`, `Automations · ${page.title}`)} wide sheet dirty={dirty}>
-        <DatabaseAutomations onDirty={setDirty} fields={database.fields} settings={settings} members={members} editable={editable} save={save} templates={templates} pageId={page.id} databases={databases} />
+        <DatabaseAutomations onDirty={setDirty} fields={database.fields} settings={settings} members={members} editable={editable} save={save} templates={templates} pageId={page.id} databases={databases} startButton={startButton} />
       </Modal>
       <Modal open={panel === "git"} onClose={() => setPanel(null)} title={t("Git-Anbindung", "Git connection")} wide sheet>
         {panel === "git" && <GitSettings pageId={page.id} hasIds={database.fields.some((f) => f.type === "id" && !!f.prefix)} editable={editable} act={act} />}

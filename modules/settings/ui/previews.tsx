@@ -24,6 +24,7 @@ import { aiSummary, storageSummary } from "@/modules/admin/limits-summary";
 import { useModuleShown } from "@/modules/feature-modules/feature-modules-client";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import type { QuotaStatus } from "@/modules/shared/quota-shared";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { cn } from "@/modules/ui/cn";
@@ -66,7 +67,7 @@ export function Ring({ share, center, label, size = 92, tone = 1 }: { share: num
   );
 }
 
-// The text in a ring: the share in percent, "∞" without a limit, "–" off.
+// The text in a ring: the share in percent, "∞" without a limit, "–" off or not there.
 export const ringText = (share: number | null, off = false) => (share === null ? (off ? "–" : "∞") : `${Math.round(share * 100)} %`);
 
 // ------------------------------------------------ Darstellung & Sprache
@@ -177,7 +178,7 @@ export function AppearancePreview() {
         <li>{strike ? t("Erledigtes durchgestrichen", "Done struck through") : t("Erledigtes nicht durchgestrichen", "Done not struck through")}</li>
         <li>
           {boot.lookChoice === "own"
-            ? t("Eigener Akzent", "Own accent")
+            ? t("Eigener Akzent", "Custom accent")
             : boot.plainLook
               ? t("K-Notes Akzent", "K-Note's accent")
               : t("Akzent des Arbeitsbereichs", "Workspace accent")}
@@ -219,7 +220,7 @@ export function UsageOverview({ quota }: { quota: QuotaStatus | null }) {
         )}
         {aiShown && (
         <div className={USAGE_ITEM}>
-          <Ring share={ai.share} tone={2} center={ringText(ai.share, ai.state === "off")} label={t("KI-Kontingent", "AI quota")} />
+          <Ring share={ai.share} tone={2} center={ringText(ai.share, ai.state === "off" || ai.state === "none")} label={t("KI-Kontingent", "AI quota")} />
           <div className={USAGE_TEXT}>
             <strong>{t("KI-Kontingent", "AI quota")}</strong>
             <span className="text-secondary-text">{ai.text || t("keine KI auf dieser Instanz", "no AI on this instance")}</span>
@@ -267,14 +268,16 @@ export function NotificationPreview() {
       <div
         className="mx-0 mt-0 mb-3 inline-flex max-w-full flex-wrap gap-0.5 rounded-control text-sm border border-border bg-surface p-0.75 [justify-self:start] main-narrow:flex main-narrow:justify-self-stretch"
         role="tablist"
+        onKeyDown={choiceKeys}
         aria-label={t("Kanal", "Channel")}
       >
-        {channels.map((c) => (
+        {channels.map((c, i) => (
           <button
             key={c.id}
             type="button"
             role="tab"
             aria-selected={channel === c.id}
+            tabIndex={tabStop(i, channels.findIndex((item) => item.id === channel))}
             className="inline-flex min-h-7.5 cursor-pointer items-center gap-1.5 rounded-control px-2.5 py-1 font-scope text-secondary-text [background:none] [border:0] hover-any:not-aria-selected:text-foreground aria-selected:text-primary aria-selected:shadow-scope-on aria-selected:[background:var(--bg)] main-narrow:grow main-narrow:shrink-0 main-narrow:justify-center"
             onClick={() => setChannel(c.id)}
           >
@@ -342,7 +345,7 @@ export function NotificationPreview() {
 
 export const sizeText = (bytes: number) => {
   const mb = bytes / 1024 / 1024;
-  return mb >= 1024 ? `${(mb / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })} GB` : `${mb.toLocaleString(LOCALE_TAG, { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
+  return mb >= 1024 ? `${(mb / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })}\u00a0GB` : `${mb.toLocaleString(LOCALE_TAG, { maximumFractionDigits: mb < 10 ? 1 : 0 })}\u00a0MB`;
 };
 
 // What the instance stores: database and files as one stacked bar, and the

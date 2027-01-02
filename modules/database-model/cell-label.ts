@@ -185,6 +185,9 @@ function typeLabel(field: Field, value: Row["cells"][string], ctx: CellLabelCont
     case "time":
       return isCellNumber(value) && value > 0 ? formatDuration(value) : "";
     // SLA tracking (#1264): the state's name.
+    // A button has no value (#2087).
+    case "button":
+      return "";
     case "sla": {
       const state = slaStateOf(value);
       return state ? t(...SLA_STATE_TEXT[state]) : "";

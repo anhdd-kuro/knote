@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 const win = new Window({ url: "https://flowplan.test/" });
-const NAMES = ["localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMRect", "DOMParser"] as const;
+const NAMES = ["localStorage", "sessionStorage", "EventTarget", "HTMLElement", "HTMLInputElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMRect", "DOMParser"] as const;
 const provide = <Value>(key: string, value: Value) => {
   Object.defineProperty(globalThis, key, { configurable: true, enumerable: true, writable: true, value });
 };

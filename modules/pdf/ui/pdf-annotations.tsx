@@ -6,6 +6,7 @@
 // may edit the page the file belongs to (not in encrypted spaces or on
 // locked pages: the server says `canEdit`). Both show the same annotations;
 // there is no second store.
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { jumpedTo } from "@/modules/pdf/pdf-current-page";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { formatDateTime } from "@/modules/ui/clock";
@@ -18,6 +19,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useNearOnce } from "@/modules/ui/ui/observer-effects";
 import { reportError, api, ApiError, downloadBlob } from "@/modules/ui/ui/ui";
+import type { ContextMenuAction } from "@/modules/ui/ui/context-menu-item";
 import { InkLayer } from "@/modules/notebooks/ui/ink/ink-layer";
 import { InkToolbar } from "@/modules/notebooks/ui/ink/ink-toolbar";
 import { InkMenu } from "@/modules/notebooks/ui/ink/ink-menu";
@@ -28,7 +30,9 @@ import { fileIdOf } from "@/modules/shared/file-cells";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { fileContentChanged, useFileContent } from "@/modules/ui/ui/file-content";
 import { PDF_INK_EVENT, renderPage, type PdfDocument } from "@/modules/ui/ui/pdf-loader";
+import { PdfPageText } from "@/modules/ui/ui/pdf-page-text";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { keepEndInFirstRow } from "@/modules/notebooks/ink/bar-rows";
 import type { PageSize } from "@/modules/shared/ink/coords";
 import type { PdfPlace } from "@/modules/shared/pdf-links";
 import { emptyInk, hasInk, parseInk, type InkDoc } from "@/modules/shared/ink/model";
@@ -70,6 +74,7 @@ export function ViewerPage({
   // The proportions until the page's own are known (useFirstPageSize).
   placeholder?: PageSize | null;
 }) {
+  const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const visible = useNearOnce(canvas, { rootMargin: "800px 0px", initiallyNear: number <= 2, fallback: "skip", entries: "first" });
   const [size, setSize] = useState<PageSize | null>(null);
@@ -109,13 +114,9 @@ export function ViewerPage({
     onError: () => console.warn("PDF page dimensions unavailable"),
   });
   return (
-    <div className="pdf-page-wrap relative max-w-none shrink-0 leading-[0]" data-page={number} style={{ width }}>
-      <canvas
-        ref={canvas}
-        className="pdf-page block h-auto w-full max-w-none shrink-0 bg-white shadow-pdf-page [.pdf-panel_&]:shadow-pdf-sheet"
-        data-page={number}
-        style={{ width, aspectRatio: aspectOf(size ?? placeholder) }}
-      />
+    <div className="pdf-page-wrap relative max-w-none shrink-0 leading-[0]" data-page={number} role="group" aria-label={t(`Seite ${number} von ${doc.numPages}`, `Page ${number} of ${doc.numPages}`)} style={{ width }}>
+      {visible && <PdfPageText source={doc} page={number} sayEmpty />}
+      <canvas ref={canvas} aria-hidden="true" className="pdf-page block h-auto w-full max-w-none shrink-0 bg-white" data-page={number} style={{ width, aspectRatio: aspectOf(size ?? placeholder) }} />
       {size && ink.show && (
         <InkLayer
           page={String(number)}
@@ -357,15 +358,25 @@ export function usePdfAnnotations(src: string, title: string, annotating: boolea
 export type PdfAnnotations = ReturnType<typeof usePdfAnnotations>;
 
 // The annotating bar: the ink tools, the save state, versions, save and –
-// in the viewer – "Fertig".
+// in the viewer – "Fertig". In more than one row those stand in the first
+// (modules/notebooks/ink/bar-rows.ts).
 export function AnnotateBar({ ann, onDone }: { ann: PdfAnnotations; onDone?: () => void }) {
   const t = useT();
   const keyHints = useKeyboardHints();
   const { editor, versions } = ann;
+  const status = useRef<HTMLSpanElement>(null);
+  useLayoutSync(() => {
+    const bar = status.current?.closest<HTMLElement>(".ink-toolbar");
+    if (bar) return keepEndInFirstRow(bar);
+  }, []);
+  const saving = t("Wird gespeichert …", "Saving …"),
+    unsaved = t("Nicht gespeichert", "Not saved"),
+    saved = t("Gespeichert", "Saved");
   return (
     <InkToolbar editor={editor}>
-      <span className="ink-status text-sm whitespace-nowrap" role="status">
-        {ann.saving ? t("Wird gespeichert …", "Saving …") : editor.dirty ? t("Nicht gespeichert", "Not saved") : t("Gespeichert", "Saved")}
+      {/* As wide as its widest text: no stroke moves the tools beside it. */}
+      <span ref={status} className="ink-status text-sm whitespace-nowrap" role="status" data-texts={[saving, unsaved, saved].join("\n")}>
+        {ann.saving ? saving : editor.dirty ? unsaved : saved}
       </span>
       <div className="ink-menu-anchor relative">
         <button type="button" aria-label={t("Versionen", "Versions")} title={t("Versionen", "Versions")} aria-haspopup="menu" aria-expanded={!!versions} onClick={() => { ann.showVersions().catch(() => console.warn("PDF annotation action failed")); }}>
@@ -397,14 +408,18 @@ export function AnnotateBar({ ann, onDone }: { ann: PdfAnnotations; onDone?: () 
 }
 
 // "Mit Anmerkungen herunterladen" beside the plain download, once there are
-// annotations: in the viewer's bar and in the side panel's (#1993).
-export function AnnotatedDownload({ ann, doc, size = 18, className = "icon-button" }: { ann: PdfAnnotations; doc: PdfDocument | null; size?: number; className?: string }) {
+// annotations: in the viewer's bar and in the side panel's (#1993); on phones
+// an entry of their "…" (modules/pdf/ui/pdf-more-menu.tsx).
+export function useAnnotatedDownload(ann: PdfAnnotations, doc: PdfDocument | null, size = 18): ContextMenuAction | null {
   const t = useT();
   if (!ann.annotated || !doc) return null;
-  const label = t("Mit Anmerkungen herunterladen", "Download with annotations");
+  return { icon: <FileArrowDown size={size} />, label: t("Mit Anmerkungen herunterladen", "Download with annotations"), disabled: ann.exporting, run: () => ann.downloadAnnotated(doc).catch(reportError) };
+}
+export function AnnotatedDownload({ action, className }: { action: ContextMenuAction | null; className?: string }) {
+  if (!action) return null;
   return (
-    <button type="button" className={className} aria-label={label} title={label} disabled={ann.exporting} onClick={() => { ann.downloadAnnotated(doc).catch(reportError); }}>
-      <FileArrowDown size={size} />
+    <button type="button" className={cn("icon-button", className)} aria-label={action.label} title={action.label} disabled={action.disabled} onClick={action.run}>
+      {action.icon}
     </button>
   );
 }

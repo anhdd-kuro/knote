@@ -1,7 +1,8 @@
 "use client";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 // The date sheet on phones (#992): what a date property of the full-screen
-// record and of quick add opens. Quick choices as chips (Heute, Jetzt with
+// record and of quick add opens, a table's date cell and a date in the text
+// (modules/documents/ui/date-chip-dialog.tsx, #2063). Quick choices as chips (Heute, Jetzt with
 // a time of day (#904), Morgen, Nächste Woche, Kein Datum), a month to tap a
 // day in, a switch for the time of day with a 24-hour clock, the
 // reminder and the further date choices (recurrence, repeating task) as
@@ -36,6 +37,8 @@ export function PhoneDatePanel<ChangeResult>({
   onChange,
   reminder,
   extras,
+  timeZone,
+  action,
   onDone,
 }: {
   name: string;
@@ -47,11 +50,16 @@ export function PhoneDatePanel<ChangeResult>({
   reminder?: PhoneReminder | null;
   // Further rows below the reminder (recurrence, repeating task).
   extras?: ReactNode;
+  // The zone a time is written in, where it is not this device's (a date in
+  // the text keeps the zone of who wrote it).
+  timeZone?: string;
+  // A button beside "Fertig".
+  action?: ReactNode;
   onDone: () => void;
 }) {
   const t = useT();
   const timeLabel = useId();
-  const zone = browserZone();
+  const zone = timeZone || browserZone();
   const today = dateInZone(zone);
   const [draft, setDraft] = useState(() => fieldValue(value, zone));
   const [choice, setChoice] = useState<TimeChoice>("reject");
@@ -124,7 +132,7 @@ export function PhoneDatePanel<ChangeResult>({
               <button
                 key={id}
                 type="button"
-                className="phone-date-chip flex-[1_1_auto] min-h-fixed-40 p-[0_theme(--spacing-fixed-12)] whitespace-nowrap"
+                className="phone-date-chip flex-[1_1_auto] min-h-fixed-44 p-[0_theme(--spacing-fixed-12)] whitespace-nowrap"
                 data-choice={id}
                 aria-label={t(`Jetzt: ${name}`, `Now: ${name}`)}
                 onClick={() => {
@@ -140,7 +148,7 @@ export function PhoneDatePanel<ChangeResult>({
             <button
               key={id}
               type="button"
-              className="phone-date-chip flex-[1_1_auto] min-h-fixed-40 p-[0_theme(--spacing-fixed-12)] whitespace-nowrap"
+              className="phone-date-chip flex-[1_1_auto] min-h-fixed-44 p-[0_theme(--spacing-fixed-12)] whitespace-nowrap"
               data-choice={id}
               aria-pressed={id === "none" ? !draft : day === target}
               onClick={() => save(id === "none" ? "" : withDay(draft, target))}
@@ -235,6 +243,7 @@ export function PhoneDatePanel<ChangeResult>({
         </p>
       )}
       <div className="phone-sheet-footer position-sticky z-4 flex items-center justify-end gap-fixed-8 [border-top:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--modal-bg,_var(--bg))]">
+        {action}
         <button type="button" className="button primary" onClick={onDone}>
           {t("Fertig", "Done")}
         </button>

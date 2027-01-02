@@ -491,7 +491,6 @@ export function AiDatabaseCreator({
                   }}
                 />
                 <span className="chip">{typeName(f.type) ? t(...TYPE_NAMES[f.type]) : t(f.type, f.type)}</span>
-                {f.options && <small className="muted basis-full">{f.options.join(", ")}</small>}
                 {i > 0 && (
                   <button
                     type="button"
@@ -508,6 +507,7 @@ export function AiDatabaseCreator({
                     <Trash size={14} />
                   </button>
                 )}
+                {f.options && <small className="muted">{f.options.join(", ")}</small>}
               </li>
             ))}
           </ul>

@@ -105,7 +105,7 @@ test("the keyboard button keeps a strip free in every sheet that reaches it, wit
   // Shown: a sheet just above the button keeps the strip (no flip-flop).
   assert.equal(sheetReachesFab([510], 500, true, 56), false);
   assert.equal(sheetReachesFab([530], 500, true, 56), true);
-  for (const sheet of [".modal", ".comment-popover-sheet", ".menu-sheet", ".cell-popover-sheet", "[data-sheet-drag]"]) assert.ok(KEYBOARD_SHEETS.includes(sheet));
+  for (const sheet of [".modal", ".comment-popover-sheet", ".menu-sheet", "[data-sheet-drag]"]) assert.ok(KEYBOARD_SHEETS.includes(sheet));
   // Tailwind: the strip is a variant on the sheet (comment-popover.tsx), the utility in tailwind.css.
   assert.match(readFileSync("modules/comments/ui/comment-popover.tsx", "utf8"), /\[html\.hide-keyboard-fab-shown_&\]:pb-hide-keyboard-fab/);
   assert.match(readFileSync("modules/ui/ui/tailwind.css", "utf8"), /@utility pb-hide-keyboard-fab \{\s*padding-bottom: calc\(var\(--control-touch\) \+ var\(--space-3\)\);/);

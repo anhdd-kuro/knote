@@ -38,7 +38,7 @@ export async function selectedRowTemplate(
       ));
   if (templateId && !template && optional) return selectedRowTemplate(pageId, undefined);
   if (templateId && !template)
-    throw new HttpError(404, "Datensatzvorlage nicht gefunden.");
+    throw new HttpError(404, "Eintragsvorlage nicht gefunden.");
   return template;
 }
 export async function saveRowTemplate(
@@ -71,6 +71,7 @@ export async function saveRowTemplate(
         "sla",
         "last_contact",
         "next_step",
+        "button",
       ].includes(f.type)
     )
       delete cells[f.id];
@@ -91,7 +92,7 @@ export async function saveRowTemplate(
   // template and automations keep pointing at it).
   if (replaceId) {
     const old = await selectedRowTemplate(pageId, replaceId);
-    if (!old) throw new HttpError(404, "Datensatzvorlage nicht gefunden.");
+    if (!old) throw new HttpError(404, "Eintragsvorlage nicht gefunden.");
     // Values of the old template this person may not change stay as they were.
     const previous: Row["cells"] = JSON.parse(old.cells);
     for (const key of unwritable) if (key in previous) stored[key] = previous[key];

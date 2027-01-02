@@ -18,7 +18,7 @@ export type ContextMenuAction = {
   checkbox?: boolean;
   keepOpen?: boolean;
   hint?: string;
-  shortcut?: { label: string; keys: string };
+  shortcut?: string | { label: string; keys: string };
   submenu?: ContextMenuItem[];
   items?: undefined;
 };

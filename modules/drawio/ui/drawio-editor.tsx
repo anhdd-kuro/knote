@@ -11,10 +11,10 @@ import type { Editor } from "@tiptap/core";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Modal } from "@/modules/ui/ui/ui";
-import { diagramToolButton } from "@/modules/editor-kit/diagram-tools";
 import { beginUndoStep, nodeTargetPosition, openedNode } from "@/modules/editor-kit/node-target";
 import { onEditableChange } from "@/modules/editor-kit/ui/editor-editable";
 import { DrawioBlock } from "@/modules/document-model/drawio-node";
+import { diagramTool } from "@/modules/editor-kit/diagram-tools";
 import { mountDrawioPreview, drawioLabel } from "@/modules/drawio/drawio-preview";
 import { ArrowsIn, ArrowsOut } from "@phosphor-icons/react";
 import { drawioEditor } from "../editor-session";
@@ -67,27 +67,29 @@ export function drawioNodeView(onEdit: (target: DrawioTarget) => void) {
           const svg = String(current.attrs.svg || "");
           mountDrawioPreview(dom, svg, !!current.attrs.xml);
           const editable = editor.isEditable;
-          dom.setAttribute("role", editable ? "button" : "figure");
-          dom.setAttribute("aria-label", editable ? tr("draw.io-Diagramm bearbeiten", "Edit draw.io diagram") : drawioLabel());
-          dom.tabIndex = editable ? 0 : -1;
+          // A group with its tools, "Bearbeiten" among them: screen readers
+          // reach no button inside a button.
+          dom.setAttribute("role", editable ? "group" : "figure");
+          dom.setAttribute("aria-label", drawioLabel());
+          dom.tabIndex = -1;
           const tools = document.createElement("div");
           tools.className = "diagram-tools";
           tools.setAttribute("role", "toolbar");
           tools.setAttribute("aria-label", drawioLabel());
           // Enlarged in the viewer of images and diagrams (#1046), alone.
           if (svg) {
-            const expand = diagramToolButton(tr("Diagramm vergrößern", "Expand diagram"), "⤢", () =>
+            const expand = diagramTool(tr("Diagramm vergrößern", "Expand diagram"), "⤢", () =>
               requestExpand({ from: expand, items: [{ kind: "diagram", url: drawioImageUrl(svg), title: drawioLabel() }] }),
             );
             tools.append(expand);
           }
           if (editable) {
-            const button = diagramToolButton(tr("In draw.io bearbeiten", "Edit in draw.io"), tr("Bearbeiten", "Edit"), edit);
+            const button = diagramTool(tr("In draw.io bearbeiten", "Edit in draw.io"), tr("Bearbeiten", "Edit"), edit);
             if (!drawioEditor()) {
               button.disabled = true;
               button.title = tr("draw.io ist auf diesem Server nicht eingerichtet.", "draw.io is not set up on this server.");
             }
-            tools.append(button, diagramToolButton(tr("Diagramm löschen", "Delete diagram"), "×", remove));
+            tools.append(button, diagramTool(tr("Diagramm löschen", "Delete diagram"), "×", remove));
           }
           if (tools.childElementCount) dom.append(tools);
         };
@@ -95,12 +97,6 @@ export function drawioNodeView(onEdit: (target: DrawioTarget) => void) {
           if (((event.target instanceof Element ? event.target : null))?.closest?.(".diagram-tools")) return;
           event.preventDefault();
           edit();
-        });
-        dom.addEventListener("keydown", (event) => {
-          if (event.target === dom && event.key === "Enter") {
-            event.preventDefault();
-            edit();
-          }
         });
         render();
         const unsubscribe = onEditableChange(editor, () => {
@@ -119,7 +115,7 @@ export function drawioNodeView(onEdit: (target: DrawioTarget) => void) {
           destroy: unsubscribe,
           ignoreMutation: () => true,
           // Clicks select the block (for the block menu and Backspace);
-          // double-click, Enter and the tools belong to the view.
+          // double-click and the tools belong to the view.
           stopEvent: (event) =>
             event.type === "dblclick" ||
             (event.type === "keydown" && event instanceof KeyboardEvent && event.key === "Enter") ||
@@ -301,7 +297,6 @@ export function DrawioEditorDialog({
         <button
           type="button"
           className="icon-button drawio-size"
-          aria-pressed={maximized}
           aria-label={sizeLabel}
           title={sizeLabel}
           onClick={toggleSize}

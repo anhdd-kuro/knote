@@ -104,7 +104,7 @@ export const BODIES = {
         { type: "callout", color: "yellow", icon: "💡", blocks: [p("The last one turns off the light.")] },
         { type: "list", ordered: true, start: 3, items: [{ spans: [{ text: "Third rule" }], depth: 0 }, { spans: [{ text: "a detail" }], depth: 1, ordered: false }, { spans: [{ text: "Fourth rule" }], depth: 0 }] },
         { type: "table", header: true, rows: [[[{ text: "Day" }], [{ text: "On duty" }]], [[{ text: "Monday" }], [{ text: "Anna" }]]] },
-        { type: "unsupported", label: "Video" },
+        { type: "unsupported", label: "Video (only in K-Note)" },
       ],
     },
   },

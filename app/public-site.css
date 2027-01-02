@@ -111,6 +111,11 @@
   color: var(--secondary);
   text-decoration: none;
 }
+@media (pointer: coarse) {
+  .public-site-row a {
+    min-height: 44px;
+  }
+}
 .public-site-row a span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -195,7 +200,13 @@
     width: auto;
     margin-inline: 0;
   }
+  /* Below the page's own column. */
   body:has(.public-page.with-site-nav) .legal-footer {
+    max-width: 850px;
+    margin-left: max(288px, calc((100vw - 850px) / 2));
+  }
+  body:has(.public-page.with-site-nav.public-wide) .legal-footer {
+    max-width: none;
     margin-left: 264px;
   }
   /* A record open beside the view (app/side-panel.css): still beside the bar. */

@@ -72,6 +72,7 @@ export function readableFieldIds(
   const visit = (field: Field, trail: Set<string>): boolean => {
     if (result.has(field.id)) return result.get(field.id)!;
     let ok = field.id === fields[0]?.id || ruleAllows(field.access?.read, viewer);
+    if (viewer.public && field.type === "button") ok = false;
     if (ok && trail.has(field.id)) return true;
     if (ok) {
       const deps = dependencies(field, fields);
@@ -92,7 +93,7 @@ export function hiddenFieldIds(
   fields: Field[],
   remote?: (field: Field) => boolean,
 ) {
-  if (!fields.some((f) => readRestricted(f) || f.type === "rollup"))
+  if (!fields.some((f) => readRestricted(f) || f.type === "rollup" || (viewer.public && f.type === "button")))
     return new Set<string>();
   const readable = readableFieldIds(viewer, fields, remote);
   return new Set(fields.filter((f) => !readable.has(f.id)).map((f) => f.id));

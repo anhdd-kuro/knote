@@ -26,6 +26,7 @@ import { relativeTime } from "@/modules/ui/ui/format";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { PAGE_LOCALE } from "@/modules/i18n/locale-tag";
 import { shownText } from "@/modules/document-model/shown-text";
+import { prefersReducedMotion } from "@/modules/ui/motion";
 import { RECENT_LIMITS, libraryNavAttribute, recentAttribute, recentConfig, subPagesAttribute, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
 import type { DiscoveryBlock } from "@/modules/document-model/page-blocks";
 import { discoveryBlockOf } from "@/modules/document-model/page-blocks-node";
@@ -61,7 +62,7 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
           text,
           go: () => {
             const element = editor.view.nodeDOM(pos);
-            if (element instanceof Element) element.scrollIntoView?.({ block: "start", behavior: "smooth" });
+            if (element instanceof Element) element.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
           },
         });
       return false;
@@ -71,7 +72,7 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>("h1,h2,h3,h4"))
     .filter((h) => !self?.contains(h) && Number(h.tagName[1]) <= max && h.textContent?.trim())
-    .map((h) => ({ level: Number(h.tagName[1]), text: h.textContent!.trim(), go: () => h.scrollIntoView({ block: "start", behavior: "smooth" }) }));
+    .map((h) => ({ level: Number(h.tagName[1]), text: h.textContent!.trim(), go: () => h.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }) }));
 }
 
 function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | null, self?: HTMLElement | null): Heading[] {

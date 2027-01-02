@@ -53,8 +53,6 @@
   min-width: 0;
 }
 .usage-bar-text strong {
-  color: var(--text);
-  font-size: var(--text-base);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

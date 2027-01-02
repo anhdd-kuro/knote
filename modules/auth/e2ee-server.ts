@@ -105,6 +105,7 @@ const ALLOWED = new Set([
   "page.create",
   "page.update",
   "page.delete",
+  "page.trashCheck",
   "page.restore",
   "page.archive",
   "page.unarchive",

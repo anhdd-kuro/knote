@@ -566,7 +566,7 @@ export type RecordsOptions = { hash?: string; dry?: boolean; command?: (body: z.
 // One request of a frame (modules/flowlets/ui/flowlet-block.ts) or an action
 // (modules/flowlets/flowlet-actions.ts): "query", "update" or "create" – never anything else.
 export async function flowletRecords(user: Identity, input: RecordsInput, options: RecordsOptions = {}) {
-  if (!["query", "update", "create"].includes(String(input?.op))) throw new HttpError(400, "Flowlets lesen, ändern und erstellen Datensätze – löschen können sie nicht.");
+  if (!["query", "update", "create"].includes(String(input?.op))) throw new HttpError(400, "Flowlets lesen, ändern und erstellen Einträge – löschen können sie nicht.");
   const b = z
     .object({
       pluginId: uuid,
@@ -597,7 +597,7 @@ export async function flowletRecords(user: Identity, input: RecordsInput, option
   if (!consent.approved) throw new HttpError(403, "Dieses Flowlet wartet auf die Freigabe seiner Berechtigungen.");
   if (!consent.approved.includes(grant)) throw new HttpError(403, `Dieses Flowlet hat die Berechtigung ${grant} nicht.`);
   const bound = await boundSource(user, row, manifest, b.source, b.binding);
-  if (b.op === "query") return await queryRecords(user, bound, b.query ?? {}, { state: b.view });
+  if (b.op === "query") return await queryRecords(user, bound, b.query ?? {}, b.recordId ? { only: b.recordId } : { state: b.view });
   const values = b.values ?? {};
   const cells: Record<string, ReturnType<typeof inValue>> = {};
   for (const [key, value] of Object.entries(values)) {
@@ -610,12 +610,12 @@ export async function flowletRecords(user: Identity, input: RecordsInput, option
   const write = options.command ?? ((body: z.core.$loose["in"]) => registeredCommandRunner()(user, body));
   let recordId: string;
   if (b.op === "update") {
-    if (!b.recordId) throw new HttpError(400, "Datensatz fehlt.");
+    if (!b.recordId) throw new HttpError(400, "Eintrag fehlt.");
     const current = await one<{ version: number; cells: string }>("SELECT version,cells FROM rows WHERE id=? AND page_id=?", b.recordId, bound.database.id);
-    if (!current) throw new HttpError(404, "Datensatz fehlt.");
+    if (!current) throw new HttpError(404, "Eintrag fehlt.");
     // Not a record the reader cannot see (its existence included).
     if (!(await visibleRows(user, bound.database, [{ id: b.recordId, ...(await one<{ access: string; created_by: string | null }>("SELECT access,created_by FROM rows WHERE id=?", b.recordId))! }])).length)
-      throw new HttpError(404, "Datensatz fehlt.");
+      throw new HttpError(404, "Eintrag fehlt.");
     if (options.dry) return { record: null, recordId: b.recordId, cells };
     await write({ action: "row.update", pageId: bound.database.id, rowId: b.recordId, version: current.version, base: patchBase(JSON.parse(current.cells), cells), cells });
     recordId = b.recordId;

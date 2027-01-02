@@ -8,6 +8,8 @@ import { useState, type CSSProperties, useMemo } from "react";
 import { Check, Info, Palette } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ColorPicker } from "@/modules/notebooks/ui/ink/color-picker";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
+import { colorName } from "@/modules/shared/color-names";
 import { BACKGROUND_PRESETS, derivePalette, type BackgroundId } from "@/modules/appearance/workspace-theme";
 
 // A few accents to start from; any other colour through the picker.
@@ -40,14 +42,17 @@ export function AccentPicker({
   const [customOpen, setCustomOpen] = useState(false);
   const palettes = useMemo(() => value ? { light: derivePalette(value, "light", background), dark: derivePalette(value, "dark", background) } : null, [value, background]);
   const own = !!value && !SWATCHES.includes(value);
+  const first = withDefault ? 1 : 0;
+  const chosen = value ? (own ? -1 : SWATCHES.indexOf(value) + first) : withDefault ? 0 : -1;
   return (
     <div className="look-accent display-grid gap-fixed-12">
-      <div className="look-swatches flex flex-wrap items-center gap-fixed-8" role="radiogroup" aria-label={t("Akzentfarbe", "Accent colour")}>
+      <div className="look-swatches flex flex-wrap items-center gap-fixed-8" role="radiogroup" aria-label={t("Akzentfarbe", "Accent colour")} onKeyDown={focusKeys}>
         {withDefault && (
           <button
             type="button"
             role="radio"
             aria-checked={!value}
+            tabIndex={tabStop(0, chosen)}
             className={`look-swatch look-swatch-default${!value ? " active" : ""}`}
             disabled={disabled}
             title={t("Standard", "Default")}
@@ -56,14 +61,15 @@ export function AccentPicker({
             <span className="sr-only">{t("Standard", "Default")}</span>
           </button>
         )}
-        {SWATCHES.map((c) => (
+        {SWATCHES.map((c, i) => (
           <button
             key={c}
             type="button"
             role="radio"
             aria-checked={value === c}
-            aria-label={c}
-            title={c}
+            tabIndex={tabStop(i + first, chosen)}
+            aria-label={colorName(c, t)}
+            title={`${colorName(c, t)} (${c})`}
             className={`look-swatch${value === c ? " active" : ""}`}
             style={swatchStyle(c)}
             disabled={disabled}
@@ -74,7 +80,7 @@ export function AccentPicker({
         ))}
         <button type="button" className={`button compact look-custom${own ? " active" : ""}`} aria-expanded={customOpen} disabled={disabled} onClick={() => setCustomOpen((v) => !v)}>
           <Palette aria-hidden />
-          {own ? <code>{value}</code> : t("Eigene Farbe", "Own colour")}
+          {own ? <code>{value}</code> : t("Eigene Farbe", "Custom colour")}
         </button>
       </div>
       {customOpen && !disabled && (
@@ -109,11 +115,11 @@ export function AccentPicker({
 export function BackgroundPicker({ value, disabled = false, onChange }: { value: BackgroundId | undefined; disabled?: boolean; onChange: (background: BackgroundId) => void }) {
   const t = useT();
   return (
-    <div className="look-backgrounds flex flex-wrap gap-fixed-8" role="radiogroup" aria-label={t("Hintergrund", "Background")}>
-      {BACKGROUND_PRESETS.map((p) => {
+    <div className="look-backgrounds flex flex-wrap gap-fixed-8" role="radiogroup" aria-label={t("Hintergrund", "Background")} onKeyDown={focusKeys}>
+      {BACKGROUND_PRESETS.map((p, i, all) => {
         const active = (value ?? "standard") === p.id;
         return (
-          <button key={p.id} type="button" role="radio" aria-checked={active} className={`look-background gap-fixed-6${active ? " active" : ""}`} disabled={disabled} onClick={() => onChange(p.id)}>
+          <button key={p.id} type="button" role="radio" aria-checked={active} tabIndex={tabStop(i, all.findIndex((x) => x.id === (value ?? "standard")))} className={`look-background gap-fixed-6${active ? " active" : ""}`} disabled={disabled} onClick={() => onChange(p.id)}>
             <span className="look-background-sample display-grid grid-cols-[theme(--spacing-fixed-14)_theme(--spacing-fixed-34)_theme(--spacing-fixed-14)_theme(--spacing-fixed-34)] h-fixed-30 overflow-hidden rounded-[theme(--spacing-fixed-6)] [box-shadow:theme(--look-background-shadow)]" aria-hidden>
               <span style={{ background: p.light.sidebar }} />
               <span style={{ background: p.light.bg, borderColor: p.light.border }} />

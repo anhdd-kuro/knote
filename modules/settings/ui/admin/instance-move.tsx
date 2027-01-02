@@ -5,16 +5,17 @@
 // copy with progress, pre-flight check, last state with the source
 // read-only, and the hand-over to the restore on the next start.
 import { displayDateTime } from "@/modules/shared/display-date";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { ArrowsClockwise, Truck } from "@phosphor-icons/react";
 import type { PreflightItem } from "@/modules/admin/instance-move";
 import type { MoveProgress } from "@/modules/admin/instance-move-pull";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { adminRequestError } from "../admin-directory";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, ApiError } from "@/modules/ui/ui/ui";
-import { DangerZone, SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
+import { DangerZone, SettingGroup, SettingRow, SwitchRow, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { FreshSecret } from "@/modules/settings-kit/ui/fresh-secret";
 import { bytes } from "@/modules/admin/ui/admin-storage";
@@ -41,37 +42,26 @@ const when = (ms: number) => displayDateTime(ms);
 export function InstanceMove({ onChange, onError }: { onChange: () => Promise<void>; onError: (message: string) => void }) {
   const t = useT();
   const guide = useDocs()("move-instance");
-  const [status, setStatus] = useState<Status | null>(null);
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const next = await api<Status>("/api/admin/instance-move", undefined, {}, signal);
-    if (!signal?.aborted) setStatus(next);
-  }, []);
-  const refresh = useCallback((signal?: AbortSignal) => {
-    load(signal).catch((e) => {
-      if (!signal?.aborted) onError(adminRequestError(e, t));
-    });
-  }, [load, onError, t]);
-  useSubscription(() => {
-    const controller = new AbortController();
-    refresh(controller.signal);
-    return () => controller.abort();
-  }, [refresh]);
+  const { data: status, error, reload: load, set: setStatus } = useLoad(() => api<Status>("/api/admin/instance-move"), { onError });
   // While a transfer runs: its progress every second.
   const running = !!status?.target.job;
   useSubscription(() => {
-    const controller = new AbortController();
-    const timer = running ? setInterval(() => refresh(controller.signal), 1000) : undefined;
+    const timer = running ? setInterval(() => { load().catch(console.error); }, 1000) : undefined;
     return () => {
       clearInterval(timer);
-      controller.abort();
     };
-  }, [running, refresh]);
+  }, [running, load]);
   const act = async (body: MoveCommand) => {
     const result = await api<MoveResult>("/api/admin/instance-move", body);
-    setStatus((s) => (s ? { ...s, ...(!!result.source && { source: result.source }), ...(!!result.target && { target: result.target }) } : s));
+    setStatus((s) => ({ ...s, ...(!!result.source && { source: result.source }), ...(!!result.target && { target: result.target }) }));
     return result;
   };
-  if (!status) return null;
+  if (!status)
+    return (
+      <SettingGroup id="instance-move" title={t("Instanz umziehen", "Move instance")}>
+        <GroupLoading error={error} onRetry={load} />
+      </SettingGroup>
+    );
   return (
     <>
       <SettingGroup
@@ -294,10 +284,10 @@ function ProgressView({ progress, kind }: { progress: MoveProgress | null; kind:
   const eta = progress?.etaSeconds ?? null;
   const left = eta === null || eta <= 0 ? "" : eta >= 3600 ? `${Math.floor(eta / 3600)} h ${Math.round((eta % 3600) / 60)} min` : eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta} s`;
   return (
-    <div className="move-progress display-grid gap-fixed-6 [font-size:var(--text-md)]" role="status" aria-live="polite">
+    <div className="move-progress display-grid gap-fixed-6 [font-size:var(--text-md)]">
       <div className="move-progress-head flex flex-wrap justify-between gap-fixed-8">
         <strong>{kind === "copy" ? t("Erste Kopie", "First copy") : t("Letzter Stand", "Last state")}</strong>
-        <span>{phase}</span>
+        <span role="status">{phase}</span>
       </div>
       <span className="admin-usage-bar block rounded-[theme(--spacing-fixed-999)] [background:var(--hover)] overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label={t("Fortschritt", "Progress")}>
         <span style={{ width: `${Math.max(2, share * 100)}%` }} />

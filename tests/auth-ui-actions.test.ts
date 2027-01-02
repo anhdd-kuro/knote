@@ -192,20 +192,28 @@ test("link cancellation still leaves after a rejected POST and never submits the
   assert.deepEqual(destinations, ["/login"]);
 });
 
-test("reactivation is explicit, stays retryable and never echoes a server diagnostic", async (t) => {
+test("a refused reactivation link sends the person to sign-in and cannot be retried", async (t) => {
   const host = await mount(t, h(AccountLink, { token: "synthetic", keep: false }));
   assert.deepEqual(calls, []);
   answer({ error: "Cannot accept synthetic" }, 400);
   await act(async () => button("Reactivate account").click());
   assert.equal(host.querySelector('[role="alert"]')?.textContent, "Request failed");
-  answer({ error: "private diagnostic" }, 500);
+  assert.doesNotMatch(host.textContent, /synthetic/);
+  assert.doesNotMatch(host.textContent, /Reactivate account/);
+  assert.equal(host.querySelector('a[href="/"].primary')?.textContent, "Go to sign-in");
+  assert.deepEqual(calls, ["/api/auth/reactivate"]);
+});
+
+test("a temporary reactivation failure stays retryable without exposing diagnostics", async (t) => {
+  const host = await mount(t, h(AccountLink, { token: "synthetic", keep: false }));
+  answer({ error: "private diagnostic synthetic" }, 409);
   await act(async () => button("Reactivate account").click());
   assert.doesNotMatch(host.textContent, /private/);
   assert.equal(button("Reactivate account").disabled, false);
   answer({ ok: true });
   await act(async () => button("Reactivate account").click());
   assert.match(host.textContent, /active again/);
-  assert.deepEqual(calls, ["/api/auth/reactivate", "/api/auth/reactivate", "/api/auth/reactivate"]);
+  assert.deepEqual(calls, ["/api/auth/reactivate", "/api/auth/reactivate"]);
 });
 
 test("demo failure enables a single retry and only success redirects", async (t) => {

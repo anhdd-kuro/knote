@@ -187,7 +187,7 @@ export default function FolderTreeUpload({ source, place, onFolders, onDone }: {
               {phase.text}
             </p>
             <Button size="sm" className="justify-self-start" onClick={() => setAttempt((n) => n + 1)}>
-              {t("Erneut versuchen", "Retry")}
+              {t("Erneut versuchen", "Try again")}
             </Button>
           </>
         ) : (
@@ -212,8 +212,8 @@ export default function FolderTreeUpload({ source, place, onFolders, onDone }: {
                 ? t(`Abgebrochen – ${filesText(progress.done, t)} hochgeladen`, `Cancelled – ${filesText(progress.done, t)} uploaded`)
                 : !progress.done && progress.folders
                   ? progress.folders === 1
-                    ? t("1 Ordner angelegt", "1 folder created")
-                    : t(`${number(progress.folders)} Ordner angelegt`, `${number(progress.folders)} folders created`)
+                    ? t("1 Ordner erstellt", "1 folder created")
+                    : t(`${number(progress.folders)} Ordner erstellt`, `${number(progress.folders)} folders created`)
                   : t(`${filesText(progress.done, t)} hochgeladen`, `${filesText(progress.done, t)} uploaded`)}
         </strong>
         {busy ? cancel : close}
@@ -246,7 +246,7 @@ export default function FolderTreeUpload({ source, place, onFolders, onDone }: {
           />
           {progress.state === "done" && (
             <Button size="sm" className="justify-self-start" onClick={() => uploader.current?.retry()}>
-              {t("Erneut versuchen", "Retry")}
+              {t("Erneut versuchen", "Try again")}
             </Button>
           )}
         </>
@@ -261,7 +261,7 @@ function Names({ title, names, open }: { title: ReactNode; names: string[]; open
   const t = useT();
   return (
     <details className="folder-tree-names text-md" open={open}>
-      <summary className="cursor-pointer">{title}</summary>
+      <summary className="fold-summary cursor-pointer">{title}</summary>
       <ul className={NAME_LIST}>
         {names.slice(0, NAMES).map((name, i) => (
           <li key={i} className="wrap-anywhere">{name}</li>
@@ -300,7 +300,7 @@ function Summary({ plan, place, onCancel, onStart }: { plan: TreePlan; place: Tr
       onClose={onCancel}
       className="[&_.modal-heading_h2]:min-w-0 [&_.modal-heading_h2]:wrap-anywhere [&_.modal-heading-actions]:shrink-0"
       title={roots.length === 1 ? t(`„${roots[0]}“ hochladen`, `Upload “${roots[0]}”`) : t("Ordner hochladen", "Upload folders")}
-      actions={
+      footer={
         nothing ? (
           <Button variant="primary" onClick={onCancel}>
             {t("Schließen", "Close")}
@@ -309,7 +309,7 @@ function Summary({ plan, place, onCancel, onStart }: { plan: TreePlan; place: Tr
           <>
             <Button onClick={onCancel}>{t("Abbrechen", "Cancel")}</Button>
             <Button variant="primary" disabled={full} onClick={() => onStart(choices)}>
-              {files ? t("Hochladen", "Upload") : t("Ordner anlegen", "Create folders")}
+              {files ? t("Hochladen", "Upload") : t("Ordner erstellen", "Create folders")}
             </Button>
           </>
         )

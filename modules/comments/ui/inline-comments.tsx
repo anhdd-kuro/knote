@@ -14,6 +14,8 @@ import { ChatCircle, X, Plus } from "@phosphor-icons/react";
 import { parsePageLocation, pageLocationHash } from "@/modules/ui/page-location";
 import { leaveTo } from "@/modules/settings-kit/history-nav";
 import { reportError, api, Modal } from "@/modules/ui/ui/ui";
+import { SlowLoad } from "@/modules/ui/ui/load-state";
+import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import EmojiPicker from "@/modules/ui/ui/emoji-picker";
 import { commentDraftKey, readCommentDrafts, saveCommentDrafts } from "@/modules/comments/comment-drafts";
 import { flushOpenDocuments } from "@/modules/document-model/document-flush";
@@ -111,7 +113,7 @@ function watchActiveThread(
   active: string | null,
   loadError: string,
   receive: (threads: InlineThread[]) => void,
-  fail: (message: string) => void,
+  fail: (message: string, refused?: boolean) => void,
 ) {
   let inflight: AbortController | undefined;
   async function refresh(force = true) {
@@ -119,16 +121,18 @@ function watchActiveThread(
     inflight?.abort();
     const controller = new AbortController();
     inflight = controller;
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    let refused = false;
+    const timeout = setTimeout(() => { controller.abort(); fail(loadError); }, 8000);
     try {
       const response = await fetch(threadsUrl(pageId, rowId, active), {
         cache: "no-store", signal: controller.signal,
       });
+      refused = response.status === 403 || response.status === 404;
       const data = await response.json();
       if (!response.ok) throw new Error(serverMessage(data.error) || loadError);
       if (!controller.signal.aborted) receive(data);
     } catch (error) {
-      if (!controller.signal.aborted) fail(error instanceof Error ? error.message : loadError);
+      if (!controller.signal.aborted) fail(error instanceof Error ? error.message : loadError, refused);
     } finally {
       clearTimeout(timeout);
       if (inflight === controller) inflight = undefined;
@@ -213,6 +217,8 @@ function DocumentComments({
     [reaction, setReaction] = useState<string | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    // Why the threads did not come; the next load that works clears it.
+    [loadError, setLoadError] = useState(""),
     [hint, setHint] = useState(false),
     [revision, setRevision] = useState(0);
   // Text comments in the margin (#387): the person's setting and the room.
@@ -226,17 +232,18 @@ function DocumentComments({
   const [floating, setFloating] = useState(false);
   // The hover preview (#450): the thread and the hovered highlight's box.
   const [preview, setPreview] = useState<{ id: string; box: Box } | null>(null);
-  const loadError = t("Kommentare konnten nicht geladen werden. Lade die Seite neu.", "Comments could not be loaded. Reload the page.");
+  const fallback = t("Kommentare konnten nicht geladen werden. Lade die Seite neu.", "Comments could not be loaded. Reload the page.");
   useSubscription(() => {
     const subscription = watchActiveThread(
-      pageId, rowId, active, loadError,
+      pageId, rowId, active, fallback,
       (data) => {
+        setLoadError("");
         setThreads(data);
         setLoadedActive(active);
       },
-      (message) => {
-        setThreads([]);
-        setError(message);
+      (message, refused) => {
+        if (refused) setThreads([]);
+        setLoadError(message);
       },
     );
     feed.current = subscription;
@@ -244,7 +251,7 @@ function DocumentComments({
       feed.current = null;
       subscription.stop();
     };
-  }, [pageId, rowId, active, loadError]);
+  }, [pageId, rowId, active, fallback]);
   // The passages: in the margin the active one (or the new comment's
   // passage) is highlighted more strongly while its card is open; in the
   // panel while the panel shows its thread.
@@ -647,11 +654,20 @@ function DocumentComments({
     });
   }
   const loadingThread = <p role="status">{t("Thread wird geladen …", "Loading thread …")}</p>;
-  const errorLine = error && (
+  const errorLine = (error || loadError) && (
     <p className="inline-comment-error text-comment-error" role="alert">
-      {error}
+      {error || loadError}
+      {!error && (
+        <>
+          {" "}
+          <button type="button" className="text-button" onClick={() => feed.current?.request(true)}>
+            {t("Erneut versuchen", "Try again")}
+          </button>
+        </>
+      )}
     </p>
   );
+  const inFilter = threads.filter((thread) => filter === "all" || (filter === "resolved" ? thread.resolved : !thread.resolved));
   const renderDraft = (compact: boolean) =>
     draft && (
       <InlineCommentDraft
@@ -811,13 +827,7 @@ function DocumentComments({
                   <option value="all">{t("Alle Threads", "All threads")}</option>
                 </Select>
               </label>
-              {threads
-                .filter(
-                  (thread) =>
-                    filter === "all" ||
-                    (filter === "resolved" ? thread.resolved : !thread.resolved),
-                )
-                .map((thread) => (
+              {inFilter.map((thread) => (
                   <button
                     className="inline-thread-link block w-full border-t border-t-border p-3 text-start"
                     key={thread.id}
@@ -837,7 +847,27 @@ function DocumentComments({
                     </small>
                   </button>
                 ))}
-              {!threads.length && !draft && !hint && (
+              {loadedActive === undefined && !loadError && (
+                <>
+                  <SlowLoad onRetry={() => feed.current?.request(true)} />
+                  <p className="muted" role="status">
+                    {t("Wird geladen …", "Loading …")}
+                  </p>
+                </>
+              )}
+              {threads.length > 0 && !inFilter.length && (
+                <EmptyState
+                  size="sm"
+                  icon={<ChatCircle />}
+                  title={filter === "resolved" ? t("Keine erledigten Kommentare.", "No resolved comments.") : t("Keine offenen Kommentare.", "No open comments.")}
+                  action={
+                    <Button size="sm" onClick={() => setFilter("all")}>
+                      {t("Alle anzeigen", "Show all")}
+                    </Button>
+                  }
+                />
+              )}
+              {!threads.length && loadedActive !== undefined && !loadError && !draft && !hint && (
                 <p className="muted">
                   {t("Noch keine Textkommentare. Markiere Text oder einen Block und klicke auf „Neu“.", "No text comments yet. Select text or a block and click “New”.")}
                 </p>

@@ -1,6 +1,9 @@
 "use client";
 // The meeting block's pickers (#229 C, modules/meetings/ui/meeting-block.tsx):
 // members and guests as attendees, the day's appointments as its event.
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
+import { getJson } from "@/modules/meetings/meeting-fetch";
 import { clockOptions } from "@/modules/ui/clock";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -133,15 +136,17 @@ const EVENT_OPTION = cn("box-border flex min-h-8.5 w-full cursor-pointer items-c
 // #229 C: the day's appointments – of calendars only, grouped by calendar,
 // the time on the left; dated records of other databases under a closed
 // "Weitere Einträge dieses Tages".
-export function EventPicker({ events, dateLabel, onPick }: { events: DayEvent[] | null; dateLabel: string; onPick: (event: DayEvent) => void }) {
+export function EventPicker({ workspaceId, date, dateLabel, onPick }: { workspaceId: string; date: string; dateLabel: string; onPick: (event: DayEvent) => void }) {
   const t = useT();
   const locale = useLocale();
   const [others, setOthers] = useState(false);
+  const url = `/api/meetings/events?workspaceId=${workspaceId}&date=${date}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+  const { data: events, error, reload } = useLoad(async () => (await getJson<{ events: DayEvent[] }>(url)).events, { key: url });
   const list = useRef<HTMLDivElement>(null);
   useLayoutSync(() => {
     if (events) list.current?.querySelector<HTMLElement>("[role=option], .meeting-more")?.focus({ preventScroll: true });
   }, [events]);
-  if (!events) return <p className="muted mx-2 my-1.5 text-sm-plus [.modal_&]:text-md">{t("Wird geladen …", "Loading …")}</p>;
+  if (!events) return <LoadState size="sm" error={error} onRetry={reload}><p className="muted mx-2 my-1.5 text-sm-plus [.modal_&]:text-md">{t("Wird geladen …", "Loading …")}</p></LoadState>;
   const { calendars, others: rest } = groupEvents(events);
   const time = (e: DayEvent) => (e.timed ? new Date(e.start).toLocaleTimeString(localeTag(locale), clockOptions({ hour: "2-digit", minute: "2-digit" })) : t("Ganztägig", "All day"));
   const row = (e: DayEvent, i: number) => (

@@ -56,8 +56,8 @@ export function AiStatisticsSection() {
       id="ai-statistics"
       title={t("Statistik", "Statistics")}
       description={t(
-        "KI-Anfragen je Modell, Funktion, Arbeitsbereich und Person – nur Zahlen, nie Texte. Kosten sind geschätzt aus den Preisen oben; Tokens schätzt K-Note, wo der Anbieter keine Zahl meldet.",
-        "AI requests per model, feature, workspace and person – numbers only, never text. Costs are estimated from the prices above; K-Note estimates tokens where the provider reports none.",
+        "KI-Anfragen je Modell, Funktion, Arbeitsbereich und Person – nur Zahlen, nie Texte. Kosten sind geschätzt aus den Preisen unter „Kontingente & Preise“; Tokens schätzt K-Note, wo der Anbieter keine Zahl meldet.",
+        "AI requests per model, feature, workspace and person – numbers only, never text. Costs are estimated from the prices under “Quotas & prices”; K-Note estimates tokens where the provider reports none.",
       )}
       actions={
         <label className={monitoringRange}>
@@ -122,7 +122,7 @@ export function AiStatisticsSection() {
                 return (
                   <span>
                     {m.model || t("Unbekannt (vor dieser Version gezählt)", "Unknown (counted before this version)")}
-                    {m.source === "user" && <small className="muted"> · {t("eigener Anbieter", "own provider")}</small>}
+                    {m.source === "user" && <small className="muted"> · {t("eigener Anbieter", "personal provider")}</small>}
                     {m.model && !m.priced && <small className="muted"> · {t("kein Preis", "no price")}</small>}
                   </span>
                 );

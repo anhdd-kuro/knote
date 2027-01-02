@@ -12,7 +12,9 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowCounterClockwise, ArrowSquareOut, CalendarPlus, CaretDown, Database, FileText, Gavel, ListChecks, Sparkle, Table, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { useNextRow } from "@/modules/ui/ui/focus-after";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { useChanged } from "@/modules/ui/ui/use-changed";
 import { Select } from "@/modules/ui/ui/select";
@@ -109,6 +111,8 @@ export function AiResultsPanel({
       }
       return next;
     });
+  const from = useRef<HTMLParagraphElement>(null);
+  const nextItem = useNextRow(() => from.current?.closest(".ai-results")?.querySelectorAll(".ai-results-row > .icon-button"));
   const discard = (id: string) => {
     setItems((list) => list.filter((i) => i.id !== id));
     toggle([id], false);
@@ -300,17 +304,7 @@ export function AiResultsPanel({
                 disabled={off && !item.problem}
                 onChange={(e) => edit(item.id, { start: e.target.value || null, problem: undefined })}
               />
-              <input
-                className="ai-results-minutes"
-                type="number"
-                min={5}
-                max={1440}
-                step={5}
-                aria-label={t("Dauer in Minuten", "Duration in minutes")}
-                value={item.duration || 30}
-                disabled={off}
-                onChange={(e) => edit(item.id, { duration: Math.max(5, Math.min(1440, Math.round(Number(e.target.value) || 30))) })}
-              />
+              <NumberInput className="ai-results-minutes" min={5} max={1440} step={5} aria-label={t("Dauer in Minuten", "Duration in minutes")} value={item.duration || 30} disabled={off} onValue={(duration) => edit(item.id, { duration })} />
               <span className="ai-results-unit" aria-hidden>
                 {t("Min.", "min")}
               </span>
@@ -376,7 +370,7 @@ export function AiResultsPanel({
       )}
       {(phase === "review" || phase === "running") && proposal && (
         <>
-          <p className="ai-results-from muted">
+          <p className="ai-results-from muted" ref={from}>
             <span>{t(`Aus „${proposal.source.title}“ vom ${proposal.source.date}`, `From “${proposal.source.title}” of ${proposal.source.date}`)}</span>
             {proposal.prepared && (
               <button type="button" className="button compact" onClick={async () => (!changed || (await confirmDiscard())) && load(true)} disabled={phase === "running"}>
@@ -423,15 +417,17 @@ export function AiResultsPanel({
                   {list.map((item) => (
                     <li key={item.id} className={`${usable(item) ? "" : "blocked"} ai-results-${item.type}`}>
                       <div className="ai-results-row flex min-w-0 items-center gap-2 at-sheet:display-grid at-sheet:gap-y-0">
-                        <input
-                          type="checkbox"
-                          aria-label={t("Annehmen", "Accept")}
-                          checked={usable(item) && accepted.has(item.id)}
-                          disabled={!usable(item) || phase === "running"}
-                          onChange={(e) => toggle([item.id], e.target.checked)}
-                        />
+                        <label className="inline-flex items-center justify-center pointer-coarse:size-11">
+                          <input
+                            type="checkbox"
+                            aria-label={t(`Annehmen: ${item.text}`, `Accept: ${item.text}`)}
+                            checked={usable(item) && accepted.has(item.id)}
+                            disabled={!usable(item) || phase === "running"}
+                            onChange={(e) => toggle([item.id], e.target.checked)}
+                          />
+                        </label>
                         {itemEditor(item)}
-                        <button type="button" className="icon-button" aria-label={t("Verwerfen", "Discard")} title={t("Verwerfen", "Discard")} disabled={phase === "running"} onClick={() => discard(item.id)}>
+                        <button type="button" className="icon-button" aria-label={t(`Verwerfen: ${item.text}`, `Discard: ${item.text}`)} title={t("Verwerfen", "Discard")} disabled={phase === "running"} onClick={(e) => (nextItem(e.currentTarget.closest("li")), discard(item.id))}>
                           <X size={14} />
                         </button>
                       </div>
@@ -495,6 +491,7 @@ export function AiResultsPanel({
           )}
         </div>
       )}
+      <AiProviderFooter />
       <div className="modal-actions">
         {phase === "done" ? (
           <button type="button" className="button primary" onClick={onClose}>
@@ -507,7 +504,7 @@ export function AiResultsPanel({
             </button>
             {phase === "error" && (
               <button type="button" className="button" onClick={() => load(true)}>
-                {t("Erneut", "Retry")}
+                {t("Erneut versuchen", "Try again")}
               </button>
             )}
             {(phase === "review" || phase === "running") && items.some(usable) && (
@@ -518,7 +515,6 @@ export function AiResultsPanel({
           </>
         )}
       </div>
-      <AiProviderFooter />
     </Modal>
   );
 }

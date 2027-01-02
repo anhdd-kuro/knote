@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MarketplaceKind } from "../modules/shared/marketplace-format";
-import type { PackageMeta } from "../modules/marketplace/marketplace-package";
+import type { packageMetaSchema } from "../modules/marketplace/marketplace-package";
 import type { z } from "zod";
 import { hasStatus } from "./helpers/rejection";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -31,7 +31,7 @@ const { saveWorkspaceLinkRules, workspaceLinkRules } = await import("../modules/
 const { saveBoardTemplate, listBoardTemplates } = await import("../modules/whiteboards/whiteboard-user-templates");
 
 const status = (code: number) => (cause: unknown) => hasStatus(cause, code);
-const meta = (title: string, extra: Partial<PackageMeta> = {}) => ({ titles: { en: title }, summary: { de: `${title} auf Deutsch.`, en: `${title} in English.` }, category: "projects", tags: ["test"], language: "multi", ...extra });
+const meta = (title: string, extra: Partial<z.input<typeof packageMetaSchema>> = {}) => ({ titles: { en: title }, summary: { de: `${title} auf Deutsch.`, en: `${title} in English.` }, category: "projects", tags: ["test"], language: "multi", ...extra });
 // The other instance: its own owner and workspace.
 const other = await user("other-owner");
 const target = await createWorkspace(other.id, "Ziel");

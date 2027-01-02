@@ -96,6 +96,24 @@ test("sort the capture inbox without AI: rule, accept, change destination, skip,
     const destination = dialog.locator(".inbox-sort-destination");
     await expect(destination).toContainText(`Finanzen ${tag}`);
     await expect(destination.locator(".inbox-sort-tier")).toHaveText("Regel");
+    // A rule is one line; on phones its words have a line of their own, and
+    // the tools are as large as a finger needs.
+    await dialog.getByRole("button", { name: "Regeln" }).click();
+    const box = async (part: string) => (await dialog.locator(`.inbox-sort-rule ${part}`).first().boundingBox())!;
+    const words = await box("> input"),
+      tools = await box(".inbox-sort-rule-tools"),
+      rule = (await dialog.locator(".inbox-sort-rule").boundingBox())!;
+    if (mobile) {
+      expect(words.width).toBeGreaterThan(rule.width - 30);
+      expect((await box(".icon-button")).width).toBeGreaterThanOrEqual(44);
+    } else expect(Math.abs(words.y + words.height / 2 - (tools.y + tools.height / 2))).toBeLessThan(2);
+    // A long destination is cut short: the rules and their buttons stay in
+    // the dialog.
+    const frame = (await dialog.boundingBox())!;
+    const save = (await dialog.getByRole("region", { name: "Regeln" }).getByRole("button", { name: "Speichern" }).boundingBox())!;
+    for (const part of [rule, tools, save]) expect(part.x + part.width).toBeLessThanOrEqual(frame.x + frame.width);
+    await dialog.getByRole("region", { name: "Regeln" }).getByRole("button", { name: "Abbrechen" }).click();
+    await dialog.locator(".inbox-sort").focus();
     // ✓ – Enter on the computer.
     if (mobile) await dialog.getByRole("button", { name: "Einsortieren" }).click();
     else await page.keyboard.press("Enter");
@@ -130,7 +148,7 @@ test("sort the capture inbox without AI: rule, accept, change destination, skip,
     await expect(dialog.getByRole("heading", { name: "Alter Zettel" })).toBeVisible();
 
     // Delete – into the trash, and back with "Rückgängig".
-    if (mobile) await dialog.getByRole("button", { name: "Löschen" }).click();
+    if (mobile) await dialog.getByRole("button", { name: "In den Papierkorb" }).click();
     else {
       await dialog.locator(".inbox-sort").focus();
       await page.keyboard.press("Delete");
@@ -140,7 +158,7 @@ test("sort the capture inbox without AI: rule, accept, change destination, skip,
     await dialog.getByRole("button", { name: "Rückgängig" }).click();
     await expect.poll(() => where(old)).toBe(inbox);
     await expect(dialog.getByRole("heading", { name: "Alter Zettel" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Löschen" }).click();
+    await dialog.getByRole("button", { name: "In den Papierkorb" }).click();
     await expect.poll(() => where(old)).toBeNull();
     await expect(dialog.getByText("Alles einsortiert – der Eingang ist leer.")).toBeVisible();
 

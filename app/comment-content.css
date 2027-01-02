@@ -206,13 +206,14 @@
 }
 .comment.comment-system strong {
   display: inline;
+  margin-right: 6px;
   font-weight: 400;
   font-size: var(--text-xs);
   color: var(--muted);
 }
+/* The time goes to the next line as a whole. */
 .comment.comment-system small {
-  display: inline;
-  margin-left: 6px;
+  display: inline-block;
   color: var(--muted);
 }
 
@@ -435,6 +436,9 @@ form.inline-comment-reply.compact > .text-button {
   justify-self: start;
 }
 @media (max-width: 700px) {
+  .comment-composer.compact .comment-input {
+    padding-block: 10px;
+  }
   .comment-inline-tools button {
     width: 36px;
     height: 40px;

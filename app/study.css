@@ -114,6 +114,12 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+/* How many more there are: a row below the last, at the decks' names
+   (6 px, an icon of 15 px, 9 px). */
+.home-study-decks + .home-foot {
+  margin: 6px 0 var(--space-1);
+  padding-inline-start: 30px;
+}
 .home-study-start {
   margin-top: 8px;
   align-self: flex-start;

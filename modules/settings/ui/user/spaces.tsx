@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, FolderSimple } from "@phosphor-icons/react";
 import { moveSpaceBy } from "@/modules/workspaces/space-moves";
 import { spaceAncestors } from "@/modules/workspaces/subspace-tree";
 import type { Space } from "@/modules/shared/types";
+import { useAfterMove } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { SpaceManager } from "@/modules/settings/ui/space-manager";
@@ -46,7 +47,7 @@ function NewPagesSpace() {
         anchor="default-space"
         label={t("Bereich für neue Seiten", "Space for new pages")}
         description={t(
-          "Vorausgewählt, wenn du eine Seite, Datenbank oder Datei anlegst. „Automatisch“ nimmt den Bereich der offenen Seite, sonst einen des Teams. Mit dem + eines Bereichs und bei Unterseiten bleibt es bei deren Ort. Gilt nur für dich, in diesem Arbeitsbereich und auf allen Geräten.",
+          "Vorausgewählt, wenn du eine Seite, Datenbank oder Datei erstellst. „Automatisch“ nimmt den Bereich der offenen Seite, sonst einen des Teams. Mit dem + eines Bereichs und bei Unterseiten bleibt es bei deren Ort. Gilt nur für dich, in diesem Arbeitsbereich und auf allen Geräten.",
           "Preselected when you create a page, database or file. “Automatic” takes the space of the open page, else one of the team’s. The + of a space and sub-pages keep their own place. Applies only to you, in this workspace and on all devices.",
         )}
       >
@@ -68,8 +69,8 @@ export default function SpacesSection() {
   const t = useT();
   const { boot, onRefresh, reload, mutate, onError, owner } = useUserSettings();
   const [editingSpace, setEditingSpace] = useState<Space | null>(null),
-    [busy, setBusy] = useState(false),
-    [note, setNote] = useState("");
+    [busy, setBusy] = useState(false);
+  const moved = useAfterMove();
   const spaces = boot.managedSpaces || [];
   // A sub-space marked "team" has the access of the space it sits in.
   const isPrivate = (space: (typeof spaces)[number]) => [space, ...spaceAncestors(boot.spaces, space)].some((s) => s.visibility === "private");
@@ -77,14 +78,13 @@ export default function SpacesSection() {
   // their place and are never sent.
   const order = boot.spaces.filter((s) => !s.deleted_at).map((s) => s.id),
     reorderable = owner && !boot.workspace.guest && order.length > 1;
-  const move = settingsHandler(async (space: Space, delta: -1 | 1) => {
+  const move = settingsHandler(async (space: Space, delta: -1 | 1, pressed: Element) => {
     const next = moveSpaceBy(order, space.id, delta);
     if (!next || busy) return;
     setBusy(true);
     try {
       await mutate({ action: "space.reorder", workspaceId: boot.workspace.id, order: next });
-      const at = next.indexOf(space.id) + 1;
-      setNote(t(`„${space.name}“ steht jetzt an Position ${at} von ${next.length}.`, `“${space.name}” is now at position ${at} of ${next.length}.`));
+      moved(pressed, space.name, next.indexOf(space.id), next.length);
     } finally {
       setBusy(false);
     }
@@ -124,7 +124,7 @@ export default function SpacesSection() {
                           aria-label={t(`${space.name} nach oben`, `Move ${space.name} up`)}
                           title={t("Nach oben", "Move up")}
                           disabled={busy || order.indexOf(space.id) === 0}
-                          onClick={() => move(space, -1)}
+                          onClick={(e) => move(space, -1, e.currentTarget)}
                         >
                           <ArrowUp size={16} />
                         </button>
@@ -134,7 +134,7 @@ export default function SpacesSection() {
                           aria-label={t(`${space.name} nach unten`, `Move ${space.name} down`)}
                           title={t("Nach unten", "Move down")}
                           disabled={busy || order.indexOf(space.id) === order.length - 1}
-                          onClick={() => move(space, 1)}
+                          onClick={(e) => move(space, 1, e.currentTarget)}
                         >
                           <ArrowDown size={16} />
                         </button>
@@ -155,9 +155,6 @@ export default function SpacesSection() {
             </EmptyState>
           </div>
         )}
-        <p className="sr-only" role="status" aria-live="polite">
-          {note}
-        </p>
       </SettingGroup>
       {editingSpace && (
         <SpaceManager

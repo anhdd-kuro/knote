@@ -4,6 +4,7 @@
 // person's own filters as badges they edit and remove, and the view's
 // ordering to look at. The badges are stored in the person's account
 // (modules/databases/personal-filters-server.ts); nobody else sees them.
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useRef, useState } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
@@ -52,6 +53,14 @@ export function PersonalFilterBar({
   // A property was picked: the focus goes to its new badge's panel, not
   // back to "Filter hinzufügen".
   const picked = useRef(false);
+  // A filter was removed: its button is gone, the focus goes on to "Filter
+  // hinzufügen" (as in modules/databases/ui/relation-filter-bar.tsx).
+  const addButton = useRef<HTMLButtonElement>(null),
+    removed = useRef(false);
+  useLayoutSync(() => {
+    if (personal && removed.current) addButton.current?.focus({ preventScroll: true });
+    removed.current = false;
+  }, [personal]);
   const rules = personal?.rules || [];
   const filterNow = useFilterClock(!!personal && hasRelativeFilters(personal));
   const saved = filterChipLabel(view, t);
@@ -77,30 +86,30 @@ export function PersonalFilterBar({
         </span>
       )}
       {rules.map((rule, index) => {
-        const remove = (
+        const remove = (text: string) => (
           <button
             type="button"
             className="icon-button personal-filter-remove"
-            aria-label={t(`Filter ${index + 1} entfernen`, `Remove filter ${index + 1}`)}
+            aria-label={t(`Filter „${text}“ entfernen`, `Remove filter “${text}”`)}
             title={t("Filter entfernen", "Remove filter")}
-            onClick={() => onChange?.(replacePersonalRule(personal!, index, null))}
+            onClick={() => {
+              removed.current = true;
+              onChange?.(replacePersonalRule(personal!, index, null));
+            }}
           >
             <X size={12} aria-hidden />
           </button>
         );
         if (rule.kind === "group") {
           const count = filterCount(rule);
+          const text = count === 1 ? t("Erweiterter Filter · 1 Bedingung", "Advanced filter · 1 condition") : t(`Erweiterter Filter · ${count} Bedingungen`, `Advanced filter · ${count} conditions`);
           return (
             <span key={index} className="personal-filter-badge">
               <button type="button" className="toolbar-chip active" onClick={() => onAdvanced?.(index)}>
                 <FunnelSimple size={14} aria-hidden />
-                <span className="toolbar-chip-text">
-                  {count === 1
-                    ? t("Erweiterter Filter · 1 Bedingung", "Advanced filter · 1 condition")
-                    : t(`Erweiterter Filter · ${count} Bedingungen`, `Advanced filter · ${count} conditions`)}
-                </span>
+                <span className="toolbar-chip-text">{text}</span>
               </button>
-              {remove}
+              {remove(text)}
             </span>
           );
         }
@@ -118,8 +127,12 @@ export function PersonalFilterBar({
               open={openIndex === index}
               onOpenChange={(open) => {
                 setOpenIndex(open ? index : null);
-                // Closed without a value: no filter, so no badge either.
-                if (!open && !conditionReady(condition)) onChange?.(replacePersonalRule(personal!, index, null));
+                // Closed without a value: no filter, so no badge either. The focus
+                // goes on to "Filter hinzufügen" when it was in the badge (Tab
+                // leads from the panel to its remove button).
+                if (open || conditionReady(condition)) return;
+                if (document.activeElement?.closest(".personal-filter-badge")) removed.current = true;
+                onChange?.(replacePersonalRule(personal!, index, null));
               }}
             >
               <div className="chip-panel">
@@ -140,14 +153,14 @@ export function PersonalFilterBar({
                 </div>
               </div>
             </ChipPopover>
-            {remove}
+            {remove(label)}
           </span>
         );
       })}
       {personal && onChange && rules.length < MAX_PERSONAL_FILTERS && (
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger asChild>
-            <button type="button" className="text-button personal-filter-add">
+            <button ref={addButton} type="button" className="text-button personal-filter-add">
               <Plus size={13} aria-hidden />
               {t("Filter hinzufügen", "Add filter")}
             </button>

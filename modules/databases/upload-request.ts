@@ -21,7 +21,7 @@ import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { createFilePage, filePagePlace } from "./file-pages";
 import { fileContainers } from "@/modules/files/file-containers";
 import { createFileRecord, fileFieldChoiceOf, resolveFileField } from "./file-records";
-import { placeholderForUpload, storePlaceholder } from "@/modules/files/image-placeholders";
+import { placeholderForUpload, placeholdersFor, storePlaceholder } from "@/modules/files/image-placeholders";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { imageMimes } from "@/modules/ui/page-appearance";
@@ -161,6 +161,14 @@ async function stripped(file: UploadedFile, mime: string, options: UploadOptions
   }
   return true;
 }
+
+// The size and blurred picture of a file that is there already, so that a
+// picture uploaded again holds its place like the first time.
+async function knownPlaceholder(user: Identity, fileId: string) {
+  const placeholder = (await placeholdersFor(user, [fileId]))[fileId];
+  return placeholder ? { placeholder } : {};
+}
+
 // The file into its place: the answer of POST /api/upload.
 export async function acceptUpload(user: Identity, fields: UploadFields, file: UploadedFile | null, options: UploadOptions = {}) {
   const maxUpload = await maxUploadMbFor(user);
@@ -229,7 +237,7 @@ export async function acceptUpload(user: Identity, fields: UploadFields, file: U
         if (existing.page_id !== p.id) await linkFile(existing.id, p.id, user.id);
         return await createFileRecord(user, p, { id: existing.id, name: existing.name }, choice);
       }, user);
-      return { ...fileAnswer(existing), reused: true, record: { pageId: p.id, rowId: made.rowId, fileField: made.fileField } };
+      return { ...fileAnswer(existing), ...(await knownPlaceholder(user, existing.id)), reused: true, record: { pageId: p.id, rowId: made.rowId, fileField: made.fileField } };
     }
     await enforceQuota(p.workspace_id, file.size);
     await enforceUserStorage(user, file.size);
@@ -288,7 +296,7 @@ export async function acceptUpload(user: Identity, fields: UploadFields, file: U
     const existing = await reusableFile(user, p, { sha256, name, size: file.size });
     if (existing && (existing.page_id === p.id || fields.get("ownFile") !== "1")) {
       if (existing.page_id !== p.id) await linkFile(existing.id, p.id, user.id);
-      return { ...fileAnswer(existing), reused: true };
+      return { ...fileAnswer(existing), ...(await knownPlaceholder(user, existing.id)), reused: true };
     }
   }
   // Checked again with the insert (parallel uploads, modules/files/page-upload.ts).

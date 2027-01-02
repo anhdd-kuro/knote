@@ -15,17 +15,17 @@ import { pageChangedWait, pageChanges } from "./page-changed-wait";
 import { registerWorkflowPageHook } from "@/modules/platform/workflow-page-hooks";
 
 type Cells = Row["cells"];
-export type RecordEventKind = "created" | "form" | "updated" | "overdue" | "sla";
+export type RecordEventKind = "created" | "form" | "updated" | "overdue" | "sla" | "button";
 // The event kinds of a record write (the immediate part asks for the same,
 // so both share one lookup).
 export function recordEventKinds(event: RecordEventKind, done = false): string[] {
-  const base = event === "created" ? ["record.created"] : event === "form" ? ["record.created", "form.submitted"] : event === "updated" ? ["record.changed"] : [];
+  const base = event === "created" ? ["record.created"] : event === "form" ? ["record.created", "form.submitted"] : event === "updated" ? ["record.changed"] : event === "button" ? ["record.button"] : [];
   return done ? [...base, "record.done"] : base;
 }
 
 // A record was created or changed: events for the workflows whose trigger
 // has no immediate part (those run in modules/workflows/inline.ts).
-export async function recordWorkflowEvents(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; after?: Cells; done?: boolean }) {
+export async function recordWorkflowEvents(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; after?: Cells; done?: boolean; field?: string }) {
   const kinds = recordEventKinds(input.event, input.done);
   if (!kinds.length) return;
   const { queued } = await workflowListeners(input.page.workspace_id, kinds, input.page.id);
@@ -36,7 +36,7 @@ export async function recordWorkflowEvents(input: { page: Page; rowId: string; a
   for (const kind of kinds) {
     if (!queued.has(kind)) continue;
     const payload =
-      kind === "record.changed" ? { before, after, changed } : kind === "record.created" ? { via: input.event === "form" ? "form" : "app" } : {};
+      kind === "record.changed" ? { before, after, changed } : kind === "record.created" ? { via: input.event === "form" ? "form" : "app" } : kind === "record.button" ? { field: input.field } : {};
     await emitWorkflowEvent(kind, { workspaceId: input.page.workspace_id, scopeId: input.page.id, pageId: input.page.id, rowId: input.rowId, payload, actorId: input.actor?.id ?? null, checked: true });
   }
 }

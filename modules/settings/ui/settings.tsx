@@ -112,10 +112,10 @@ function preloadLink(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>)
 }
 
 // "Aktualisieren" in the header of an instance section: the section's data
-// (/api/admin) and the summary.
+// (/api/admin and what it loads on its own) and the summary.
 function AdminRefresh({ onSummary }: { onSummary: () => void }) {
   const t = useT();
-  const { data, load, onError } = useAdmin();
+  const { refresh } = useAdmin();
   return (
     // A compact icon button in the page's header (design review): on
     // phones it stood alone, large, above the content.
@@ -125,7 +125,7 @@ function AdminRefresh({ onSummary }: { onSummary: () => void }) {
       aria-label={t("Aktualisieren", "Refresh")}
       title={t("Aktualisieren", "Refresh")}
       onClick={() => {
-        if (data) load().catch((e) => onError(errorMessage(e) ?? ""));
+        refresh();
         onSummary();
       }}
     >
@@ -208,7 +208,7 @@ function SettingsScreen(props: UserSettingsProps) {
     } else if (!route.anchor) root.current?.scrollIntoView({ block: "start" });
   }, [route, dialog, overview]);
   const group = found ? groups.find((g) => g.id === found.group && g.area === found.area) : undefined;
-  const crumb = group ? (found?.area === "admin" ? t(`Instanz › ${tx(group.title)}`, `Instance › ${tx(group.title)}`) : groupName(group)) : "";
+  const crumb = group ? groupName(group) : "";
   const content = (
     <>
       {found ? (

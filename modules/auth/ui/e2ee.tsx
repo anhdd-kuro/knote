@@ -6,7 +6,7 @@
 import { AuthNotice } from "./auth-action";
 import { accountMessage } from "./account-message";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { LockKey, LockKeyOpen, Printer, DownloadSimple, Warning } from "@phosphor-icons/react";
 import { Modal, download, reportError } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
@@ -38,6 +38,7 @@ import {
   type SpaceInfo,
 } from "./e2ee-store";
 import { PasswordInput } from "@/modules/ui/ui/password-input";
+import { invalid } from "@/modules/shared/field-error";
 import { post, StepUpDialog, type Pending } from "./sign-in-methods";
 import type { StepUpMethods } from "@/modules/auth/step-up";
 
@@ -97,7 +98,7 @@ function RecoveryKeyStep({ recoveryKey, warning, text, button, busy, error, onSt
         <input type="checkbox" checked={kept} onChange={(e) => setKept(e.target.checked)} />
         {t("Ich habe den Wiederherstellungsschlüssel sicher aufbewahrt.", "I have stored the recovery key safely.")}
       </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && <p className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
       <button className="button primary" disabled={!kept || busy} onClick={onStored}>
         {button}
       </button>
@@ -110,6 +111,7 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
     [repeat, setRepeat] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [wrong, setWrong] = useState<"passphrase" | "repeat" | null>(null),
     [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareIdentity>> | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -118,6 +120,7 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
       setPassphrase("");
       setRepeat("");
       setPrepared(null);
+      setWrong(null);
       setError("");
     }
   }
@@ -130,8 +133,13 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
           className="e2ee-form flex flex-col gap-fixed-12"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (passphrase.length < MIN_PASSPHRASE) return setError(t(`Die Passphrase braucht mindestens ${MIN_PASSPHRASE} Zeichen.`, `The passphrase needs at least ${MIN_PASSPHRASE} characters.`));
-            if (passphrase !== repeat) return setError(t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
+            const field = passphrase.length < MIN_PASSPHRASE ? "passphrase" : passphrase !== repeat ? "repeat" : null;
+            setWrong(field);
+            if (field) {
+              setError(field === "passphrase" ? t(`Die Passphrase braucht mindestens ${MIN_PASSPHRASE} Zeichen.`, `The passphrase needs at least ${MIN_PASSPHRASE} characters.`) : t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
+              e.currentTarget.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.focus();
+              return;
+            }
             setBusy(true);
             setError("");
             try {
@@ -150,11 +158,11 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
           </p>
           <label>
             {t("Passphrase", "Passphrase")}
-            <PasswordInput autoComplete="new-password" autoFocus value={passphrase} onChange={(e) => setPassphrase(e.target.value)} minLength={MIN_PASSPHRASE} required />
+            <PasswordInput data-field="passphrase" {...invalid("e2ee-setup-error", wrong === "passphrase")} autoComplete="new-password" autoFocus value={passphrase} onChange={(e) => setPassphrase(e.target.value)} minLength={MIN_PASSPHRASE} required />
           </label>
           <label>
             {t("Passphrase wiederholen", "Repeat passphrase")}
-            <PasswordInput autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
+            <PasswordInput data-field="repeat" {...invalid("e2ee-setup-error", wrong === "repeat")} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
           </label>
           <p className="muted">
             {t(
@@ -162,7 +170,7 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
               "The passphrase never leaves your browser. It is not your sign-in password – choose a separate, long one.",
             )}
           </p>
-          {error && <p className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
+          {error && <p id="e2ee-setup-error" className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
           <button className="button primary" disabled={busy}>
             {busy ? t("Schlüssel werden erzeugt …", "Generating keys …") : t("Weiter", "Continue")}
           </button>
@@ -249,10 +257,14 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
     [recovery, setRecovery] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  // The passphrase was wrong or, a new one, too short.
+  const [wrong, setWrong] = useState(false);
   const [change, changeDialog] = useIdentityChange();
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
+    setWrong(false);
     if (!open) {
       setPassphrase("");
       setRepeat("");
@@ -270,14 +282,16 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
           className="e2ee-form flex flex-col gap-fixed-12"
           onSubmit={async (e) => {
             e.preventDefault();
+            const short = mode === "recovery" && passphrase.length < MIN_PASSPHRASE;
+            setWrong(false);
             setBusy(true);
             setError("");
             const attempt = async () => {
               if (mode === "passphrase") await unlock(passphrase);
               else {
-                if (passphrase.length < MIN_PASSPHRASE)
+                if (short)
                   throw new AuthNotice(t(`Die Passphrase braucht mindestens ${MIN_PASSPHRASE} Zeichen.`, `The passphrase needs at least ${MIN_PASSPHRASE} characters.`));
-                if (passphrase !== repeat) throw new Error(t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
+                if (passphrase !== repeat) throw new AuthNotice(t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
                 await recover(recovery, passphrase, change);
               }
             };
@@ -287,6 +301,10 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
               onDone?.();
             } catch (err) {
               setError(err instanceof Error && !err.message ? "" : accountMessage(err));
+              if (mode === "passphrase" || short) {
+                setWrong(true);
+                field.current?.focus();
+              }
             }
             setBusy(false);
           }}
@@ -300,6 +318,8 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
           <label>
             {mode === "passphrase" ? t("Passphrase", "Passphrase") : t("Neue Passphrase", "New passphrase")}
             <PasswordInput
+              ref={field}
+              {...invalid("e2ee-unlock-error", wrong)}
               autoFocus={mode === "passphrase"}
               autoComplete={mode === "passphrase" ? "current-password" : "new-password"}
               value={passphrase}
@@ -319,11 +339,11 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
               `It stays unlocked only in this tab and locks itself after ${autoLockMinutes()} minutes without activity.`,
             )}
           </p>
-          {error && <p className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
+          {error && <p id="e2ee-unlock-error" className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
           <button className="button primary" disabled={busy}>
             {busy ? t("Wird entschlüsselt …", "Decrypting …") : mode === "passphrase" ? t("Entsperren", "Unlock") : t("Wiederherstellen", "Recover")}
           </button>
-          <button type="button" className="text-button" onClick={() => setMode(mode === "passphrase" ? "recovery" : "passphrase")}>
+          <button type="button" className="text-button" onClick={() => { setWrong(false); setError(""); setMode(mode === "passphrase" ? "recovery" : "passphrase"); }}>
             {mode === "passphrase" ? t("Passphrase vergessen? Mit Wiederherstellungsschlüssel öffnen", "Forgot the passphrase? Open with the recovery key") : t("Mit Passphrase entsperren", "Unlock with passphrase")}
           </button>
         </form>

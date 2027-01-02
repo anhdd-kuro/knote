@@ -55,10 +55,10 @@ A record can hold pages of its own – notes and a specification, for example:
 - **Every page type** {since=0.17.1}, such as a whiteboard, folder or dashboard. What you create in its document lands there too.
 - **Adjust layout → Position of sub-pages** {since=0.11.4}: **Above the content** shows them right below the properties, before the document – everywhere, shared records too.
 - **Linked records too** {since=0.18.0}: switch on **Show with the sub-pages** in a [relation's](/properties-and-formulas#relations) settings. Its records then follow the sub-pages, foldable under the property's name. They stay in their database with their own permissions; the relation decides what is listed. **Only unlinked** in the [sub-page list](/pages-and-spaces) counts too.
-- Move existing pages there with **Page actions → Move** (database as parent, then **Below record**) or drag them onto the record's sub-pages or the record in the sidebar, several at once too.
+- Move existing pages there with **Page actions → Move …** (database as parent, then **Below record**) or drag them onto the record's sub-pages or the record in the sidebar, several at once too.
 - In the **sidebar**, an expanded database lists the records with sub-pages and their sub-pages. The top bar shows database → record → sub-page.
-- Sub-pages follow the **record's permissions**: a private record hides them too, a read-only one makes them read-only for editors. Adding or moving pages there needs edit rights on the record.
-- **Deleting** the record trashes its sub-pages too; **restoring** brings them back, deleting for good removes them. **Move to …** another database takes them along; **Convert to page** makes them sub-pages of the new page. **Duplicate** and **Copy to …** copy only the record; copying the database includes the sub-pages.
+- Sub-pages follow the **record's permissions**: a private record hides them too, a read-only one makes them read-only for editors. Adding or moving pages there needs edit rights.
+- **Move to trash** takes the record's sub-pages along; **restoring** brings them back, deleting for good removes them. **Move to …** another database takes them along; **Convert to page** makes them sub-pages of the new page. **Duplicate** and **Copy to …** copy only the record; a copy of the database has the sub-pages.
 - Stand-in pages from an earlier Notion migration: move their sub-pages below the record, then delete them.
 
 ### Move a page into a database
@@ -78,7 +78,7 @@ A record can hold pages of its own – notes and a specification, for example:
 
 ### Drop files onto a database {since=0.13.2}
 
-Drag files onto empty space in a database or choose **… → Import → Files (one record each)**. On phones, tap **Import** directly. {since=0.13.3} Each file creates a record with its name and the default template. Flowplan asks where to store files unless there’s exactly one Files property. {since=0.13.4} Pictures, PDFs and videos also appear in the document. **Undo** removes imported records. Import requires permission to create records.
+Drag files onto empty space in a database or choose **… → Import → Files (one record each)**. On phones, tap **Import** directly. {since=0.13.3} Each file creates a record with its name and the default template. K-Note asks where to store files unless there’s exactly one Files property. {since=0.13.4} Pictures, PDFs and videos also appear in the document. **Undo** removes imported records. Import requires permission to create records.
 
 ### Turn a record into a page
 
@@ -96,7 +96,7 @@ To show a record elsewhere, such as on a whiteboard ([Link page](/whiteboards#im
 
 ### Copy and move records
 
-A **right-click** on a record opens its menu in every view: **Open**, **Duplicate**, **Move to …**, **Copy to …**, **More** and **Move to trash**; the record's **⋯** has the same {since=0.18.0}. It applies to all selected; the selection's bar stays while you scroll.
+A **right-click** on a record opens its menu in every view: **Open**, **Duplicate**, **Move to …**, **Copy to …**, **More** and **Move to trash**; the record's **⋯** has the same {since=0.18.0}. It applies to all selected; their bar stays while you scroll.
 
 **Copying records:** select them, then **Copy** in the selection bar (or ++⌘/Ctrl C++ with no text selected). The clipboard gets the visible columns as header row and the values as shown.
 

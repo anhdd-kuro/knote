@@ -18,9 +18,10 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { goToRecent, goToStep, historySteps, NO_STEPS, recentList, recentPlaces, rememberTitle, subscribeHistory, type RecentPlace, type Step } from "@/modules/settings-kit/history-nav";
 
 export type StepLook = { title: string; detail?: string; icon: ReactNode; remember?: { title: string; icon?: string } };
-// Back to a place of the screen's own choosing, named beside the arrow (the
-// settings on phones, modules/settings-kit/ui/settings-back.tsx).
-export type HistoryBack = { title: string; go: () => void };
+// Back to a place of the screen's own choosing: named beside the arrow by its
+// `title` (the settings on phones, modules/settings-kit/ui/settings-back.tsx), or the arrow
+// alone with a `label` that says where it goes (modules/app-shell/ui/list-back.ts).
+export type HistoryBack = { go: () => void } & ({ title: string; label?: undefined } | { label: string; title?: undefined });
 const LONG_PRESS_MS = 450;
 // Phones: the named back arrow (the settings' one way back) shows its
 // place's name beside the arrow, cut short with an ellipsis; the 44 px
@@ -69,7 +70,7 @@ function HistoryButton({
   const noStep = !named && steps.length === 0;
   const listed = places ? places.some((p) => !p.current) : !noStep;
   const disabled = noStep && !listed;
-  const label = named ? t(`Zurück zu „${named.title}“`, `Back to “${named.title}”`) : direction === "back" ? t("Zurück", "Back") : t("Vorwärts", "Forward");
+  const label = named ? (named.label ?? t(`Zurück zu „${named.title}“`, `Back to “${named.title}”`)) : direction === "back" ? t("Zurück", "Back") : t("Vorwärts", "Forward");
   const [disabledSeen, setDisabledSeen] = useState(disabled);
   if (disabledSeen !== disabled) {
     setDisabledSeen(disabled);
@@ -100,7 +101,7 @@ function HistoryButton({
         <button
           ref={button}
           type="button"
-          className={`icon-button history-button [user-select:none] touch-manipulation${named ? ` named ${NAMED_ON_PHONES}` : ""}`}
+          className={`icon-button history-button [user-select:none] touch-manipulation${named?.title ? ` named ${NAMED_ON_PHONES}` : ""}`}
           data-direction={direction}
           aria-label={label}
           title={`${label}${hint ? ` (${hint})` : ""}`}
@@ -152,7 +153,7 @@ function HistoryButton({
           }}
         >
           {direction === "back" ? <ArrowLeft size={17} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
-          {named && <span className="max-phone:truncate">{named.title}</span>}
+          {named?.title && <span className="max-phone:truncate">{named.title}</span>}
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>

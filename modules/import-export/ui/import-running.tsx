@@ -35,9 +35,13 @@ export function ProgressLine({ progress }: { progress: Progress }) {
             ? t(`Wird verarbeitet … ${percent} %`, `Processing … ${percent} %`)
             : t("Wird verarbeitet …", "Processing …");
   return (
-    <div className="import-wizard-progress flex-[1_1_auto] display-grid gap-fixed-6 [font-size:var(--text-sm-plus)] text-secondary-text" role="status">
-      <progress max={1} value={progress.share ?? undefined} />
+    <div className="import-wizard-progress flex-[1_1_auto] display-grid gap-fixed-6 [font-size:var(--text-sm-plus)] text-secondary-text">
+      <progress max={1} value={progress.share ?? undefined} aria-label={t("Fortschritt", "Progress")} />
       <span>{text}</span>
+      {/* Only the phase is read out, not every page and percent. */}
+      <span className="sr-only" role="status">
+        {progress.phase === "upload" ? t("Wird hochgeladen …", "Uploading …") : t("Wird verarbeitet …", "Processing …")}
+      </span>
     </div>
   );
 }
@@ -92,7 +96,7 @@ export function ImportRunning({ running, onEnded }: { running: RunningJob; onEnd
           {end === "done"
             ? t(`Der andere Import („${running.label}“) ist fertig. Du kannst jetzt weitermachen.`, `The other import (“${running.label}”) has finished. You can go on now.`)
             : end === "cancelled"
-              ? t(`Der andere Import („${running.label}“) wurde abgebrochen, es wurde nichts angelegt. Du kannst jetzt weitermachen.`, `The other import (“${running.label}”) was cancelled, nothing was created. You can go on now.`)
+              ? t(`Der andere Import („${running.label}“) wurde abgebrochen, es wurde nichts erstellt. Du kannst jetzt weitermachen.`, `The other import (“${running.label}”) was cancelled, nothing was created. You can go on now.`)
               : t(`Der andere Import („${running.label}“) ist fehlgeschlagen. Du kannst jetzt weitermachen.`, `The other import (“${running.label}”) failed. You can go on now.`)}
         </p>
         {problem && <p className="muted m-[0]">{problem}</p>}

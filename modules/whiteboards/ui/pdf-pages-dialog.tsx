@@ -97,7 +97,7 @@ export function PdfPagesDialog({
       subtitle={file.name}
       wide
       sheet
-      actions={
+      footer={
         <>
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}

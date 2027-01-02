@@ -76,4 +76,5 @@ export const usersTable = pgTable("users", {
   page_comments: text(),
   ui_theme: text(),
   device_zone: text(),
+  week_numbers: bigint({ mode: "number" }),
 });

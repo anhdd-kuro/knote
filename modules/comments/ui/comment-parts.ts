@@ -17,7 +17,7 @@ export const COMMENT_MAIN = "min-w-0 flex-1";
 // "-actions" turns on the chrome rule of app/globals.css ([class*="-actions"]:
 // no text selection, default cursor) for the whole card.
 export const COMPACT_FIRST_ACTIONS =
-  "[&>div:first-of-type]:min-h-6.5 [&>div:first-of-type]:gap-1.5 [&>div:first-of-type]:pr-7";
+  "[&>div:first-of-type]:min-h-6.5 [&>div:first-of-type]:gap-1.5 [&>div:first-of-type]:pr-7 [&>div:first-of-type]:pb-2";
 
 // Whether a pointer down on `target` leaves the open margin card or popover
 // `card`: not inside it, a highlight (which opens its own thread), a dialog

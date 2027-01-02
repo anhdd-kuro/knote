@@ -6,9 +6,9 @@
 //
 // Settings → a section (modules/settings/ui/shell.tsx) provides the view:
 // the level that applies there and the section. SettingGroup and SettingRow
-// (modules/settings-kit/ui/settings-ui.tsx) ask useLevelGate() with their anchor; a
-// block that is neither wraps itself in <SettingLevel anchor=…>. Outside
-// the levelled view (the administration, dialogs) nothing is gated or marked.
+// (modules/settings-kit/ui/settings-ui.tsx) ask useLevelGate() with their anchor.
+// Outside the levelled view (the administration, dialogs) nothing is gated
+// or marked.
 import { createContext, useContext, type ReactNode } from "react";
 import { anchorLevel, sectionLevel, SETTINGS_LEVELS, withinLevel, type SettingsLevel } from "@/modules/settings-kit/settings-level";
 import type { SectionMeta } from "@/modules/settings-kit/settings-sections";
@@ -49,13 +49,6 @@ export function LevelScope({ level, children }: { level: SettingsLevel | null; c
 // A setting above the level leaves this behind, so a card whose rows are
 // all left out disappears too (app/globals.css, .setting-rows).
 export const LevelHidden = () => <span hidden data-level-hidden="" />;
-
-// A block of a section that is not a SettingGroup or SettingRow.
-export function SettingLevel({ anchor, level, children }: { anchor?: string; level?: SettingsLevel; children: ReactNode }) {
-  const gate = useLevelGate(anchor, level);
-  if (gate.hidden) return <LevelHidden />;
-  return <LevelScope level={gate.level}>{children}</LevelScope>;
-}
 
 export function useLevelName() {
   const t = useT();

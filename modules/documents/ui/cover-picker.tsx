@@ -4,9 +4,11 @@ import { documentError, useDocumentScope } from "./document-action";
 import { UnreadableFile } from "@/modules/ui/unreadable-file";
 import { postUpload } from "@/modules/ui/upload-progress";
 import { serverMessage } from "@/modules/i18n/server-message";
+import { focusKeys } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useId, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { colorName } from "@/modules/shared/color-names";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowClockwise, ArrowCounterClockwise, Crop, PencilSimple, Trash, UploadSimple } from "@phosphor-icons/react";
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -340,10 +342,10 @@ function CoverForm({
           }}
         />
       )}
-      <div className="cover-tabs inline-flex gap-fixed-2 w-max max-w-full m-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-4)] p-fixed-3 rounded-[theme(--spacing-fixed-9)] [background:var(--hover)]" role="tablist" aria-label={t("Quelle des Covers", "Cover source")}>
+      <div className="cover-tabs inline-flex gap-fixed-2 w-max max-w-full m-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-4)] p-fixed-3 rounded-[theme(--spacing-fixed-9)] [background:var(--hover)]" role="tablist" aria-label={t("Quelle des Covers", "Cover source")} onKeyDown={focusKeys}>
         {(
           [
-            ["own", t("Farben & eigene Bilder", "Colours & own images")],
+            ["own", t("Farben & eigene Bilder", "Colours & your images")],
             ["media", t("Mediathek", "Media library")],
             ...(library ? ([["library", t("Bildbibliothek", "Image library")]] as const) : []),
           ] as const
@@ -354,6 +356,7 @@ function CoverForm({
             role="tab"
             id={`${uploadId}-tab-${value}`}
             aria-selected={tab === value}
+            tabIndex={tab === value ? 0 : -1}
             aria-controls={`${uploadId}-panel`}
             className={tab === value ? "cover-tab active" : "cover-tab"}
             disabled={busy}
@@ -410,7 +413,7 @@ function CoverForm({
           ].map((color) => (
             <button
               type="button"
-              aria-label={t(`Cover ${color}`, `Cover ${color}`)}
+              aria-label={t(`Cover ${colorName(color, t)}`, `Cover ${colorName(color, t)}`)}
               aria-pressed={cover === color}
               key={color}
               style={{ background: color }}
@@ -420,7 +423,7 @@ function CoverForm({
         </div>
         {/* The file field as one of Flowplan's buttons: the input stays
             focusable but hidden, its label is the button. */}
-        <h3 className="cover-group-title">{t("Eigenes Bild", "Own image")}</h3>
+        <h3 className="cover-group-title">{t("Eigenes Bild", "Your own image")}</h3>
         <div className="file-pick flex flex-wrap items-center gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)]">
           <input
             id={uploadId}

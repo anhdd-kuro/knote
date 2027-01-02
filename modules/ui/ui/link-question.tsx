@@ -4,19 +4,57 @@
 // pages (#819, modules/publishing/ui/external-link-guard.tsx). Over everything (also
 // the viewer); Escape and a click beside it cancel, the focus starts on
 // "Abbrechen" and stays inside, and returns where it was. The link opens
-// in a new tab without the opener or referrer.
+// in a new tab without the opener or referrer. On phones it is the one
+// bottom sheet of dialogs, the question its title.
 import { htmlElementOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { ArrowSquareOut } from "@phosphor-icons/react";
 import "@/modules/ui/ui/link-question.css";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { openModal } from "./layer-host";
+import { Modal, SHEET_MEDIA } from "./ui";
+import { useMedia } from "./use-media";
 import { linkLabel } from "@/modules/shared/pdf-links";
 
-export function LinkQuestion({ url, onClose }: { url: string; onClose: () => void }) {
+type Asked = { url: string; onClose: () => void };
+
+export function LinkQuestion(props: Asked) {
   const t = useT();
+  const label = linkLabel(props.url);
+  const text = props.url.startsWith("mailto:") ? t(`E-Mail schreiben an ${label}?`, `Write an e-mail to ${label}?`) : t(`Link öffnen: ${label}?`, `Open link: ${label}?`);
+  return useMedia(SHEET_MEDIA) ? <LinkSheet {...props} text={text} /> : <LinkCard {...props} text={text} />;
+}
+
+function LinkSheet({ url, text, onClose }: Asked & { text: string }) {
+  const id = useId();
+  return (
+    <Modal open title={text} question={id} className="link-question-sheet" onClose={onClose}>
+      <p id={id} className="link-question-url">
+        {url}
+      </p>
+      <LinkActions url={url} onClose={onClose} />
+    </Modal>
+  );
+}
+
+function LinkActions({ url, onClose, cancel }: Asked & { cancel?: Ref<HTMLButtonElement> }) {
+  const t = useT();
+  return (
+    <div className="modal-actions">
+      <button ref={cancel} type="button" className="button" onClick={onClose}>
+        {t("Abbrechen", "Cancel")}
+      </button>
+      <a className="button primary" href={url} target={url.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" data-link-checked="" onClick={() => setTimeout(onClose)}>
+        <ArrowSquareOut size={16} aria-hidden="true" />
+        {t("Öffnen", "Open")}
+      </a>
+    </div>
+  );
+}
+
+function LinkCard({ url, text, onClose }: Asked & { text: string }) {
   const id = useId();
   // In an open dialog (a record): beside it the question took no clicks.
   const [host] = useState(() => openModal() ?? document.body);
@@ -48,26 +86,16 @@ export function LinkQuestion({ url, onClose }: { url: string; onClose: () => voi
       if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
     };
   }, [onClose]);
-  const label = linkLabel(url);
-  const mail = url.startsWith("mailto:");
   return createPortal(
     <div className="link-question-scrim position-fixed inset-[0] z-[calc(var(--z-viewer)+10)] flex items-center justify-center p-fixed-16 [background:theme(--color-link-confirm-backdrop)]" data-layer="" data-sheet-no-drag="" onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={box} className="link-question" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-text`} aria-describedby={`${id}-url`}>
         <p id={`${id}-text`} className="link-question-text m-[0_0_theme(--spacing-fixed-6)] [font-weight:600] wrap-anywhere">
-          {mail ? t(`E-Mail schreiben an ${label}?`, `Write an e-mail to ${label}?`) : t(`Link öffnen: ${label}?`, `Open link: ${label}?`)}
+          {text}
         </p>
         <p id={`${id}-url`} className="link-question-url m-[0_0_theme(--spacing-fixed-16)] text-muted-foreground [font-size:var(--text-md)] wrap-anywhere">
           {url}
         </p>
-        <div className="modal-actions">
-          <button ref={cancel} type="button" className="button" onClick={onClose}>
-            {t("Abbrechen", "Cancel")}
-          </button>
-          <a className="button primary" href={url} target={mail ? undefined : "_blank"} rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" data-link-checked="" onClick={() => setTimeout(onClose)}>
-            <ArrowSquareOut size={16} aria-hidden="true" />
-            {t("Öffnen", "Open")}
-          </a>
-        </div>
+        <LinkActions url={url} onClose={onClose} cancel={cancel} />
       </div>
     </div>,
     host,

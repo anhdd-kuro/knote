@@ -1,3 +1,4 @@
+import { brandHead } from "@/modules/publishing/publication-meta"
 import { readPair } from "@/modules/platform/read-pair"
 import { requestLocale } from "@/modules/auth/i18n-server"
 import { translatorFor } from "@/modules/i18n/i18n-labels"
@@ -31,8 +32,10 @@ export async function loadForm(token: string) {
     if (stored && stored.internal && onPublic) throw redirect({ href: `${appOrigin()}/forms/${encodeURIComponent(token)}`, statusCode: 307 })
     if (stored && !stored.internal && !onPublic) throw redirect({ href: `${publicPages}/forms/${encodeURIComponent(token)}`, statusCode: 307 })
   }
+  const unavailable = async () => ({ title: t("Formular", "Form"), brand: await brandHead(), footer: { links: legalLinks(), locale } })
   if (await moduleOff("forms"))
     return {
+      ...await unavailable(),
       error: t(
         "Dieses Formular ist nicht verfügbar: Formulare sind auf dieser Instanz ausgeschaltet.",
         "This form is not available: forms are switched off on this instance.",
@@ -51,6 +54,7 @@ export async function loadForm(token: string) {
 
     return {
       look,
+      title: form.title || t("Formular", "Form"),
       footer: {
         links: legalLinks(),
         locale,
@@ -58,6 +62,7 @@ export async function loadForm(token: string) {
         userContent: !form.internal,
       },
       props: {
+        brand: await brandHead(form.workspace_id),
         closed:
           state === "full"
             ? t("Diese Umfrage hat genug Antworten – danke für dein Interesse.", "This survey has enough answers – thank you for your interest.")
@@ -79,6 +84,7 @@ export async function loadForm(token: string) {
     // An unknown or closed form: the same 404 page as an unknown share link (#1581).
     if (e instanceof HttpError && e.status === 404) throw notFound()
     return {
+      ...await unavailable(),
       error:
         e instanceof HttpError ? localizedMessage(e.message, locale) : t("Formular konnte nicht geladen werden. Lade die Seite neu.", "The form could not be loaded. Reload the page."),
       login: e instanceof HttpError && e.status === 401,

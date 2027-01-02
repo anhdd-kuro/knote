@@ -11,7 +11,7 @@ import { Fragment, Slice, type Attrs, type Node } from "@tiptap/pm/model";
 import { linkableBlocks, validBlockId, type LinkableBlock, BLOCK_LINK_SEPARATOR } from "./block-find";
 
 // Finding blocks in a document needs no editor (modules/document-model/block-find.ts).
-export { BLOCK_ID, validBlockId, linkableBlocks, findBlock, type LinkableBlock } from "./block-find";
+export { validBlockId, linkableBlocks, findBlock, type LinkableBlock } from "./block-find";
 
 // The blocks that get an id (the first paragraph of a list item is the
 // item's text: the item has the id).

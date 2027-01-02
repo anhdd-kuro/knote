@@ -6,6 +6,7 @@
 // records with their content and files; a move keeps the record itself –
 // content, comments, versions, time and Git links travel with it – and
 // gives it a number in the new database. Its sub-pages go along (#231).
+import { PAGE_FILE } from "@/modules/shared/page-file";
 import { requireTakeOut } from "@/modules/workspaces/private-spaces";
 import { taskRulesChanged } from "@/modules/databases/row-live";
 import { revokeRecordSharesOfRow } from "@/modules/workspaces/record-share-revoke";
@@ -46,7 +47,7 @@ const input = z.object({
   addMissing: z.boolean().default(true),
 });
 
-const NOT_COPIED = new Set<Field["type"]>(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sprint", "last_contact", "next_step"]);
+const NOT_COPIED = new Set<Field["type"]>(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "sprint", "last_contact", "next_step", "button"]);
 const TEXTLIKE = new Set<Field["type"]>(["text", "url", "email", "phone"]);
 const fieldsOf = async (pageId: string): Promise<Field[]> => JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId))!.fields);
 const dataDir = () => resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
@@ -132,7 +133,7 @@ async function nextNumber(pageId: string) {
 }
 
 // Duplicates a file of the source database for the target (a copy must not
-// depend on the source's permissions). Only the source's own files that the
+// depend on the source's permissions). Only the source's files (linked ones included) that the
 // caller may see and that are not in the trash are copied; any other
 // reference (another database or workspace, a private record, the trash)
 // stays as it is and keeps the original file's permissions. Without the local
@@ -140,8 +141,9 @@ async function nextNumber(pageId: string) {
 async function copyFile(fileId: string, source: Page, hidden: Set<string>, target: Page, userId: string) {
   if (hidden.has(fileId)) return fileId;
   const file = await one<{ id: string; name: string; mime: string; size: number }>(
-    "SELECT id,name,mime,size FROM files WHERE id=? AND page_id=? AND deleted_at IS NULL",
+    `SELECT id,name,mime,size FROM files WHERE id=? AND ${PAGE_FILE} AND deleted_at IS NULL`,
     fileId,
+    source.id,
     source.id,
   );
   // Through the storage layer: the source may live only in the bucket.

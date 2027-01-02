@@ -4,18 +4,20 @@
 // an S3 bucket or SFTP server, with the key when it is encrypted. Only
 // offered while the instance has no account; the setup link's token (when
 // FLOWPLAN_SETUP_TOKEN is set) goes along with every request.
-import { AuthNotice, authMessage, authRefusal } from "./auth-action";
+import { AuthNotice, authMessage, authJson } from "./auth-action";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, useId } from "react";
 import { CheckCircle, CloudArrowDown, ShieldCheck, SpinnerGap, UploadSimple } from "@phosphor-icons/react";
 import { serverMessage } from "@/modules/i18n/server-message";
 import type { RestoreProgress, RestoreResult } from "@/modules/shared/restore-types";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { PasswordInput } from "@/modules/ui/ui/password-input";
 import { cn } from "@/modules/ui/cn";
 import { RESTORE_DONE_ICON } from "./restore-parts";
+import { PasswordField } from "@/modules/ui/ui/password-input";
 import { counted } from "@/modules/i18n/counted";
 
 type Source = "file" | "s3" | "sftp";
@@ -43,6 +45,7 @@ const size = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} G
 export function SetupRestore({ onCancel }: { onCancel: () => void }) {
   const t = useT();
   const [source, setSource] = useState<Source>("file");
+  const tabsId = useId();
   const [key, setKey] = useState("");
   const [askKey, setAskKey] = useState(false);
   const [error, setError] = useState("");
@@ -113,10 +116,7 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
   };
 
   const post = async (body: { action: Source | "probe-sftp"; target: ReturnType<typeof target>; key?: string }) => {
-    const r = await fetch(ENDPOINT, { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new AuthNotice(authRefusal(r.status, serverMessage(data?.error), body, setup)), { needsKey: !!data?.needsKey });
-    return data;
+    return authJson<{ fingerprint?: string; progress: RestoreProgress | null }>(t, ENDPOINT, body, { headers: headers({ "Content-Type": "application/json" }) }, setup);
   };
   const target = (form: HTMLFormElement) => {
     const value = (name: string) => String(new FormData(form).get(name) ?? "");
@@ -213,9 +213,9 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
     : progress
       ? {
           connect: t("Verbindet …", "Connecting …"),
-          download: t("Lädt die Sicherung …", "Downloading the backup …"),
+          download: t("Lädt die Sicherung herunter …", "Downloading the backup …"),
           check: t("Wird geprüft …", "Checking …"),
-          files: t(`Dateien ${progress.filesDone} / ${progress.filesTotal}`, `Files ${progress.filesDone} / ${progress.filesTotal}`),
+          files: t("Dateien", "Files"),
           apply: t("Wird übernommen …", "Applying …"),
           done: t("Fertig", "Done||state"),
           error: t("Fehlgeschlagen", "Failed"),
@@ -234,7 +234,7 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
           {error}
         </div>
       )}
-      <div className={TABS} role="tablist" aria-label={t("Woher die Sicherung kommt", "Where the backup comes from")}>
+      <div className={TABS} role="tablist" aria-label={t("Woher die Sicherung kommt", "Where the backup comes from")} onKeyDown={choiceKeys}>
         {(
           [
             ["file", t("Datei", "File")],
@@ -246,7 +246,10 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
             key={value}
             type="button"
             role="tab"
+            id={`${tabsId}-${value}`}
+            aria-controls={`${tabsId}-panel`}
             aria-selected={source === value}
+            tabIndex={source === value ? 0 : -1}
             className={cn(TAB, source === value ? TAB_ON : TAB_OFF)}
             disabled={busy}
             onClick={() => {
@@ -258,36 +261,24 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
           </button>
         ))}
       </div>
-      <label className={KEY}>
-        {askKey ? t("Schlüssel der Sicherung", "Key of the backup") : t("Schlüssel, falls verschlüsselt (optional)", "Key if encrypted (optional)")}
-        <PasswordInput
-          ref={keyInput}
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          onChange={(e) => setKey(e.currentTarget.value)}
-          placeholder="FLOWPLAN_ENCRYPTION_KEY"
-          className={cn(FIELD, "font-setup-field", askKey && "border-signal")}
-          disabled={busy}
-        />
-      </label>
+      <PasswordField
+        groupClass={KEY}
+        className={cn(FIELD, "font-setup-field", askKey && "border-signal")}
+        label={askKey ? t("Schlüssel der Sicherung", "Key of the backup") : t("Schlüssel, falls verschlüsselt (optional)", "Key if encrypted (optional)")}
+        ref={keyInput}
+        autoComplete="off"
+        spellCheck={false}
+        value={key}
+        onChange={(e) => setKey(e.currentTarget.value)}
+        placeholder="FLOWPLAN_ENCRYPTION_KEY"
+        disabled={busy}
+      />
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${source}`}>
       {source === "file" ? (
-        <label className={`button primary wide file-label${busy ? " disabled" : ""}`}>
+        <FileButton className="button primary wide" accept=".sqlite,.dump,.enc,.zip,application/zip,application/octet-stream" inputLabel={t("Sicherung hochladen", "Upload backup")} disabled={busy} onFiles={([file]) => upload(file)}>
           {busy ? <SpinnerGap className="spin" aria-hidden /> : <UploadSimple size={18} aria-hidden />}
           {busy ? t("Läuft …", "Working …") : t("Sicherung auswählen", "Choose backup")}
-          <input
-            type="file"
-            accept=".sqlite,.dump,.enc,.zip,application/zip,application/octet-stream"
-            hidden
-            aria-label={t("Sicherung hochladen", "Upload backup")}
-            disabled={busy}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (file) upload(file);
-            }}
-          />
-        </label>
+        </FileButton>
       ) : (
         <form method="post" action="/api/auth/no-script" className="login-form setup-restore-form mb-0" onSubmit={remote} key={source}>
           {source === "s3" ? (
@@ -314,10 +305,7 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
                 {t("Zugangsschlüssel (Access Key ID)", "Access key ID")}
                 <input name="accessKeyId" required autoComplete="off" spellCheck={false} />
               </label>
-              <label>
-                {t("Geheimer Schlüssel", "Secret access key")}
-                <PasswordInput name="secretAccessKey" required autoComplete="off" />
-              </label>
+              <PasswordField label={t("Geheimer Schlüssel", "Secret access key")} name="secretAccessKey" required autoComplete="off" />
             </>
           ) : (
             <>
@@ -335,20 +323,14 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
                 {t("Benutzer", "User")}
                 <input name="username" required autoComplete="off" spellCheck={false} />
               </label>
-              <label>
-                {t("Passwort", "Password")}
-                <PasswordInput name="password" autoComplete="off" />
-              </label>
-              <details className="display-grid gap-2.5 text-md text-secondary-text [&_label]:mt-2.5">
-                <summary>{t("Stattdessen mit privatem Schlüssel", "With a private key instead")}</summary>
+              <PasswordField label={t("Passwort", "Password")} name="password" autoComplete="off" />
+              <details className="display-grid gap-2.5 text-md text-secondary-text [&>label]:mt-2.5 [&>.password-group]:mt-2.5">
+                <summary className="fold-summary">{t("Stattdessen mit privatem Schlüssel", "With a private key instead")}</summary>
                 <label>
                   {t("Privater Schlüssel", "Private key")}
                   <textarea className={cn(FIELD, "font-setup-code")} name="privateKey" rows={3} spellCheck={false} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
                 </label>
-                <label>
-                  {t("Passphrase (optional)", "Passphrase (optional)")}
-                  <PasswordInput name="passphrase" autoComplete="off" />
-                </label>
+                <PasswordField label={t("Passphrase (optional)", "Passphrase (optional)")} name="passphrase" autoComplete="off" />
               </details>
               <label>
                 {t("Ordner auf dem Server", "Folder on the server")}
@@ -375,10 +357,15 @@ export function SetupRestore({ onCancel }: { onCancel: () => void }) {
           </button>
         </form>
       )}
+      </div>
       {(uploaded || running) && (
-        <div className="move-progress display-grid gap-fixed-6 text-md" role="status" aria-live="polite">
+        <div className="move-progress display-grid gap-fixed-6 text-md">
           <div className="move-progress-head flex flex-wrap justify-between gap-fixed-8">
-            <span>{phase}</span>
+            {/* Only the phase is read out, not the numbers. */}
+            <span>
+              <span role="status">{phase}</span>
+              {!uploaded && progress?.phase === "files" && ` ${progress.filesDone} / ${progress.filesTotal}`}
+            </span>
             {uploaded ? <span>{`${size(uploaded.done)} / ${size(uploaded.total)}`}</span> : progress && progress.bytesTotal ? <span>{`${size(progress.bytesDone)} / ${size(progress.bytesTotal)}`}</span> : null}
           </div>
           <span className="admin-usage-bar block rounded-fixed-999 bg-hover overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label={t("Fortschritt", "Progress")}>

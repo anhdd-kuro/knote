@@ -46,7 +46,6 @@ import { queryDatabaseRows } from "@/modules/databases/database-query";
 import { cellText } from "@/modules/shared/cell-text";
 import { exportMarkdown } from "@/modules/import-export/markdown-export";
 import type { MarkdownContext } from "@/modules/import-export/markdown";
-import { markdownToHtml } from "@/modules/import-export/markdown-import";
 import { htmlState } from "@/modules/document-model/document-server";
 import { appendHtmlToPage, documentRewrite, documentUpdate, htmlNode, pageLink } from "@/modules/documents/append-html";
 import { rewriteSchema } from "@/modules/document-model/document-rewrite";
@@ -458,7 +457,8 @@ const fieldInfo = (f: Field, _: number, fields: Field[]) => ({
   // Addresses shown as icons (#1079).
   ...(showsLinkIcon(f) && { linkDisplay: "icon" }),
   ...(f.type === "id" && !!f.prefix && { prefix: f.prefix }),
-  ...(!!f.ai && { ai: true }),
+  ...(f.type === "button" && !!f.buttonLabel && { buttonLabel: f.buttonLabel }),
+  ...(f.ai && { ai: true }),
 });
 // Properties keyed by name, as an AI reads them; people by name.
 function recordProperties(cells: Row["cells"], fields: Field[], people: Map<string, string>) {
@@ -649,7 +649,6 @@ function ownPageHref(href: string): string | null {
   }
 }
 export const mcpMarkdownHref = (href: string, kind: "link" | "image") => (kind === "image" ? ownImageSrc(href) : (ownPageHref(href) ?? href));
-export const mcpMarkdownToHtml = (markdown: string) => markdownToHtml(markdown, mcpMarkdownHref);
 
 // Markdown appended to a stored document as one change, sent like an edit
 // from the editor ("document.sync"), so versions, mentions, tasks, the

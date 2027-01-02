@@ -1,4 +1,5 @@
-import { shortcutHint, type ShortcutAction, activeKeymap, setKeymapOverrides, subscribeKeymap } from "@/modules/ui/keymap";
+import { setWeekNumbersLocal } from "@/modules/ui/week-numbers-pref-client";
+import { shortcutHint, type ShortcutAction, activeKeymap, setKeymapOverrides, setSingleKeys, subscribeKeymap } from "@/modules/ui/keymap";
 import { pageOfPlace, useFrameTabs, validPlaceIn } from "../frame-tabs";
 import { placeOf, tabOf } from "@/modules/settings-kit/frame-tabs";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
@@ -28,7 +29,7 @@ export function useShellFrames({ core, props }: { core: PageDataState; props: Wo
   } = useWorkspaceLayout(layout);
   const askNarrowWindow = useMedia(ASK_OVERLAY_MEDIA);
   // Presentation mode of the open document (modules/documents/ui/presentation.tsx).
-  const [presenting, setPresenting] = useState<{ html: string; title: string } | null>(null);
+  const [presenting, setPresenting] = useState<{ html: string; title: string; pageId: string; encrypted: boolean } | null>(null);
   // Split view (modules/app-shell/ui/split-pane.tsx): the frames beside the main one
   // (modules/app-shell/ui/frame-tabs.tsx, #279; up to four, split side by side or
   // top and bottom as a tree, #910, #993) – the second frame's active page
@@ -98,8 +99,10 @@ export function useShellFrames({ core, props }: { core: PageDataState; props: Wo
   // The own keyboard shortcuts (modules/ui/keymap.ts) for every global handler.
   const followKeymap = useCallback((notify: () => void) => {
     setKeymapOverrides(boot.shortcuts);
+    setSingleKeys(boot.singleKeys !== false);
+    setWeekNumbersLocal(boot.weekNumbers);
     return subscribeKeymap(notify);
-  }, [boot.shortcuts]);
+  }, [boot.shortcuts, boot.singleKeys, boot.weekNumbers]);
   useSyncExternalStore(followKeymap, activeKeymap, activeKeymap);
   const mainRef = useRef<HTMLElement>(null);
   // Hints in titles follow the own shortcuts ("Lesemodus (⌘ ⌥ E)").

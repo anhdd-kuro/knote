@@ -7,8 +7,11 @@ import { createPortal } from "react-dom";
 import { useEscapeLayer } from "./escape-layers";
 import { safeInsets } from "./safe-area";
 import { escapeForLayer, layerHost } from "./layer-host";
+import { fullscreenElement } from "@/modules/shared/fullscreen";
 import { scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
+import { typedIndex } from "@/modules/ui/menu-keys";
 import { CaretDown, Check } from "@phosphor-icons/react";
+import { useT } from "@/modules/i18n/ui/i18n";
 import { useBackLayer } from "./use-back-layer";
 
 type Choice = {
@@ -82,7 +85,10 @@ export function listPlacement(el: HTMLElement): ListPlacement {
   // was cut off at the dialog's bottom (#219). Where the dialog (or a box
   // around it) would hold fixed children itself – a transform, as in
   // popovers or while a dialog opens – it stays placed inside the host.
-  const host = layerHost(el);
+  // In the browser's full screen (a call) nothing outside of it shows.
+  const layer = layerHost(el);
+  const full = layer === document.body ? fullscreenElement(document) : null;
+  const host = full instanceof HTMLElement && full !== document.documentElement && full.contains(el) ? full : layer;
   const fixed = host !== document.body && !holdsFixed(host);
   const base = fixed
     ? { top: 0, left: 0 }
@@ -145,6 +151,7 @@ export function Select({
   // reminder in a record, #2080).
   autoOpen?: boolean;
 }) {
+  const t = useT();
   const native = useRef<HTMLSelectElement | null>(null),
     list = useRef<HTMLDivElement | null>(null),
     wrapper = useRef<HTMLSpanElement | null>(null);
@@ -160,6 +167,13 @@ export function Select({
     event.preventDefault();
     setOpen(false);
   });
+  // Letters typed into the open list, until a pause (modules/ui/menu-keys.ts).
+  const typed = useRef({ text: "", at: 0 });
+  // What screen readers hear while the list is open: the list is drawn and
+  // the native element keeps its value until one chooses. One region for the
+  // whole time, its text replaced, so quick key presses don't queue up.
+  const spoken = useRef<HTMLSpanElement | null>(null),
+    opened = useRef(false);
   // A mouse press the styled list handles, until its click (#1021).
   const mousePress = useRef(false);
   const latestRef = useLiveRef(value);
@@ -233,6 +247,8 @@ export function Select({
     setSelected(el.selectedIndex);
     setActive(Math.max(0, el.selectedIndex));
     if (wrapper.current) setPlace(listPlacement(wrapper.current));
+    opened.current = true;
+    typed.current.text = "";
     setOpen(true);
     el.focus({ preventScroll: true });
   };
@@ -281,6 +297,17 @@ export function Select({
         ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
         ?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
+  useSubscription(() => {
+    const choice = open ? choices[active] : undefined;
+    if (!choice) return () => {};
+    // After a moment: a region speaks only what changes once it is there.
+    const timer = setTimeout(() => {
+      if (!spoken.current) return;
+      spoken.current.textContent = opened.current ? t(`${choice.label}, ${active + 1} von ${choices.length}`, `${choice.label}, ${active + 1} of ${choices.length}`) : choice.label;
+      opened.current = false;
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [open, active, choices, t]);
   useBackLayer(open, () => setOpen(false));
   const step = (from: number, delta: number) => {
     const all = read();
@@ -301,39 +328,27 @@ export function Select({
       }
       return;
     }
+    const typing = !!typed.current.text && Date.now() - typed.current.at < 800;
     if (e.key === "Escape" || e.key === "Tab") {
       if (e.key === "Escape") e.preventDefault();
       if (forList) e.stopPropagation();
       setOpen(false);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      typed.current.text = "";
       setActive((a) => step(a, e.key === "ArrowDown" ? 1 : -1));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
+      typed.current.text = "";
       setActive(e.key === "Home" ? step(-1, 1) : step(choices.length, -1));
-    } else if (e.key === "Enter" || e.key === " ") {
+    } else if (e.key === "Enter" || (e.key === " " && !typing)) {
       e.preventDefault();
       choose(active);
-    } else if (e.key.length === 1) {
-      const next = choices.findIndex(
-        (c, i) =>
-          i > active &&
-          !c.disabled &&
-          c.label
-            .toLocaleLowerCase("de")
-            .startsWith(e.key.toLocaleLowerCase("de")),
-      );
-      const first = choices.findIndex(
-        (c) =>
-          !c.disabled &&
-          c.label
-            .toLocaleLowerCase("de")
-            .startsWith(e.key.toLocaleLowerCase("de")),
-      );
-      if (next >= 0 || first >= 0) {
-        e.preventDefault();
-        setActive(next >= 0 ? next : first);
-      }
+    } else if (e.key.length === 1 && (e.altKey || !(e.ctrlKey || e.metaKey))) {
+      e.preventDefault();
+      typed.current = { text: (typing ? typed.current.text : "") + e.key, at: Date.now() };
+      const next = typedIndex(typed.current.text, active, choices.map((c) => (c.disabled ? null : c.label)));
+      if (next !== null) setActive(next);
     }
   };
   return (
@@ -407,40 +422,44 @@ export function Select({
       {open &&
         place &&
         createPortal(
-          <div
-            ref={list}
-            className={`fp-select-list${place.up ? " up" : ""}${place.fixed ? " fixed" : ""}`}
-            style={{
-              top: place.top,
-              left: place.left,
-              minWidth: place.width,
-              ["--select-room"]: `${Math.max(120, place.room)}px`,
-            }}
-            aria-hidden="true"
-            onPointerDown={(e) => e.preventDefault()}
-          >
-            {choices.map((c, i) => (
-              <div key={`${i}:${c.value}`}>
-                {c.group && c.group !== choices[i - 1]?.group && (
-                  <div className="fp-select-group p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)_theme(--spacing-fixed-4)] [font-size:var(--text-xs)] [font-weight:600] [letter-spacing:0.04em] uppercase text-muted-foreground">{c.group}</div>
-                )}
-                <div
-                  data-index={i}
-                  className={[
+          <>
+            <span ref={spoken} className="sr-only" aria-live="polite" />
+            <div
+              ref={list}
+              className={`fp-select-list${place.up ? " up" : ""}${place.fixed ? " fixed" : ""}`}
+              style={{
+                top: place.top,
+                left: place.left,
+                minWidth: place.width,
+                ["--select-room"]: `${Math.max(120, place.room)}px`,
+              }}
+              aria-hidden="true"
+              onPointerDown={(e) => e.preventDefault()}
+            >
+              {choices.map((c, i) => (
+                <div key={`${i}:${c.value}`}>
+                  {c.group && c.group !== choices[i - 1]?.group && (
+                    <div className="fp-select-group p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)_theme(--spacing-fixed-4)] [font-size:var(--text-xs)] [font-weight:600] [letter-spacing:0.04em] uppercase text-muted-foreground">{c.group}</div>
+                  )}
+                  <div
+                    data-index={i}
+                    className={[
                     "fp-select-option items-center",
                     i === active && "active",
                     c.disabled && "disabled",
                     selected === i && "selected",
                   ].filter(Boolean).join(" ")}
-                  onPointerEnter={(e) => e.pointerType === "mouse" && !c.disabled && setActive(i)}
-                  onClick={() => choose(i)}
-                >
-                  <span style={c.font ? { fontFamily: c.font } : undefined}>{c.label || " "}</span>
-                  {selected === i && <Check size={14} />}
+                    // Moved, not only there: a list opened by key under the resting mouse keeps its entry.
+                    onPointerMove={() => !c.disabled && setActive(i)}
+                    onClick={() => choose(i)}
+                  >
+                    <span style={c.font ? { fontFamily: c.font } : undefined}>{c.label || " "}</span>
+                    {selected === i && <Check size={14} />}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>,
+              ))}
+            </div>
+          </>,
           place.host,
         )}
     </span>

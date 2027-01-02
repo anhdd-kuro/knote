@@ -15,7 +15,7 @@
 // A global shortcut the person set to the same combination
 // (modules/ui/keymap.ts) wins: the call leaves it alone.
 import { z } from "zod";
-import { eventKey, type KeyLike } from "@/modules/ui/keymap";
+import { eventKey, type KeyLike, singleKeyOff } from "@/modules/ui/keymap";
 
 export type CallKeyAction = "mic" | "cam" | "talk" | "fullscreen";
 export type CallKeyContext = {
@@ -43,7 +43,7 @@ export function callKeyAction(e: KeyLike & { repeat?: boolean }, ctx: CallKeyCon
     if (key === "E" && !ctx.typing) return "cam";
     return null;
   }
-  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.ctrlKey || e.metaKey || e.altKey || singleKeyOff(e)) return null;
   if (key === "Space" && !e.shiftKey && !ctx.typing && !ctx.control) return "talk";
   if (key === "F" && !e.shiftKey && ctx.full && !ctx.typing && !e.repeat) return "fullscreen";
   return null;

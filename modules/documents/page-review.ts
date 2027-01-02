@@ -4,7 +4,7 @@
 // its owner gets one reminder per due date; "Geprüft" moves the date on by
 // the interval (from today) or clears a one-off date. Marked by the owner,
 // the review also verifies the page ("Geprüft bis …", #806,
-// modules/documents/page-verification.ts). Archived pages (modules/document-model/page-archive.ts) are out
+// modules/document-model/page-verification.ts). Archived pages (modules/document-model/page-archive.ts) are out
 // of the upkeep: no hint in "waiting for review", no reminders.
 import { z } from "zod";
 import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";

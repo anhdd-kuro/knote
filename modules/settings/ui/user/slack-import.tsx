@@ -13,6 +13,7 @@ import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { serverMessage } from "@/modules/i18n/server-message";
 import type { SlackImportSummary, SlackPreview } from "@/modules/chat/chat-slack-import";
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { importClientFailure, importMessage } from "@/modules/import-export/ui/action-error";
 import { waitForJob } from "@/modules/files/ui/import-client";
@@ -127,39 +128,27 @@ export function SlackImportRow() {
       anchor="slack"
       wide={step.kind === "preview"}
       label={t("Slack-Export importieren", "Import a Slack export")}
+      // Non-breaking hyphens: no line ends with "e-".
       description={t(
-        "Der ZIP-Export eines Slack-Workspaces wird zum Chat: Kanäle werden Kanäle im gewählten Bereich, private Kanäle private Kanäle, Direkt- und Gruppennachrichten Direktnachrichten, wenn alle Beteiligten zugeordnet sind. Personen werden über ihre E-Mail-Adresse Mitgliedern zugeordnet; wer kein Konto hat, erscheint als „Name (Slack)“. Threads, Reaktionen, Zeiten und Formatierung bleiben, Dateien kommen als Links. Ein zweiter Import bringt nur Neues. Nur für Eigentümer des Arbeitsbereichs, höchstens 500 MB (vom Betreiber einstellbar).",
-        "A Slack workspace's ZIP export becomes chat: channels become channels in the chosen space, private channels private channels, direct and group messages direct messages when everyone in them is matched. People are matched to members by e-mail address; whoever has no account shows as “Name (Slack)”. Threads, reactions, times and formatting are kept, files come as links. A second import brings in only what is new. Workspace owners only, at most 500 MB (adjustable by the operator).",
+        "Der ZIP-Export eines Slack-Workspaces wird zum Chat: Kanäle werden Kanäle im gewählten Bereich, private Kanäle bleiben privat, Direkt- und Gruppennachrichten werden Direktnachrichten, wenn alle Beteiligten zugeordnet sind. Personen werden über ihre E‑Mail-Adresse Mitgliedern zugeordnet; wer kein Konto hat, erscheint als „Name (Slack)“. Threads, Reaktionen, Zeiten und Formatierung bleiben, Dateien kommen als Links. Ein zweiter Import bringt nur Neues. Nur für Eigentümer des Arbeitsbereichs, höchstens 500 MB (vom Betreiber einstellbar).",
+        "A Slack workspace's ZIP export becomes chat: channels become channels in the chosen space, private channels stay private, direct and group messages become direct messages when everyone in them is matched. People are matched to members by e‑mail address; whoever has no account shows as “Name (Slack)”. Threads, reactions, times and formatting are kept, files come as links. A second import brings in only what is new. Workspace owners only, at most 500 MB (adjustable by the operator).",
       )}
     >
       <div className="ws-stack display-grid gap-fixed-6 slack-import">
         {(step.kind === "idle" || step.kind === "error" || step.kind === "done") && (
-          <label className={`button file-label ws-file${busy ? " disabled" : ""}`}>
+          <FileButton accept=".zip,application/zip" inputLabel={t("Slack-Export auswählen", "Choose Slack export")} disabled={busy} onFiles={([file]) => choose(file)}>
             <UploadSimple aria-hidden />
             {t("ZIP auswählen", "Choose ZIP")}
-            <input
-              type="file"
-              accept=".zip,application/zip"
-              hidden
-              aria-label={t("Slack-Export auswählen", "Choose Slack export")}
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = "";
-                if (file) choose(file).catch(fail);
-              }}
-            />
-          </label>
+          </FileButton>
         )}
         {(step.kind === "upload" || step.kind === "running") && (
-          <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground" role="status">
-            <progress max={1} value={step.share ?? undefined} />
-            <span>
-              {step.kind === "upload"
-                ? step.share === null
-                  ? t("Wird geprüft …", "Checking …")
-                  : t(`Hochladen … ${Math.round(step.share * 100)} %`, `Uploading … ${Math.round(step.share * 100)} %`)
-                : t("Import läuft …", "Importing …")}
+          <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground">
+            <progress max={1} value={step.share ?? undefined} aria-label={t("Fortschritt", "Progress")} />
+            {/* Only the phase is read out, not every percent. */}
+            <span role="status">
+              {step.kind === "upload" ? (step.share === null ? t("Wird geprüft …", "Checking …") : t("Wird hochgeladen …", "Uploading …")) : t("Import läuft …", "Importing …")}
             </span>
+            {step.kind === "upload" && step.share !== null && <span>{Math.round(step.share * 100)} %</span>}
           </div>
         )}
         {step.kind === "preview" && (
@@ -199,7 +188,7 @@ export function SlackImportRow() {
               ))}
             </fieldset>
             <details className="slack-import-list display-grid gap-fixed-4 max-h-fixed-320 overflow-auto m-[0] p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)]">
-              <summary>
+              <summary className="fold-summary">
                 {t(
                   `Personen zuordnen (${step.preview.users.filter((u) => people[u.id]).length} von ${step.preview.users.length} zugeordnet)`,
                   `Match people (${step.preview.users.filter((u) => people[u.id]).length} of ${step.preview.users.length} matched)`,

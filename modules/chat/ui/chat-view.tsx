@@ -8,21 +8,20 @@ import type { ChatContext } from "@/modules/chat/ui/chat-context";
 export type { ChatContext } from "@/modules/chat/ui/chat-context";
 import "@/modules/chat/ui/chat.css";
 import { cn } from "@/modules/ui/cn";
-import { AVATAR_PRESENCE, NAV_EMOJI, NAV_ICON } from "./chat-classes";
 import { useState } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { At, Hash, Lock, Plus, Smiley, UsersThree } from "@phosphor-icons/react";
+import { At, Plus, Smiley } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
-import { Avatar } from "@/modules/ui/ui/ui";
 import { requestChatList, useChatList } from "./chat-store";
 import { useChatWords } from "./chat-names";
 import { PresenceDot, usePresence } from "./presence";
+import { ConversationIcon, MutedMark, rowState } from "./row-state";
 const NO_CHANNELS: ChannelSummary[] = [];
 import { ChatConversation } from "./chat-conversation";
-import { badgeOf, chatHash, conversationTitle, type ChatPlace } from "@/modules/chat/chat-client";
+import { chatHash, conversationTitle, type ChatPlace } from "@/modules/chat/chat-client";
 import type { ChannelSummary } from "@/modules/chat/chat";
 
 const NewChannelDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.NewChannelDialog }))), { ssr: false });
@@ -54,33 +53,28 @@ export function ChatOverview({ ctx }: { ctx: ChatContext }) {
   const words = useChatWords(list?.channels ?? NO_CHANNELS);
   const mayCreate = ctx.writableSpaces === null || ctx.writableSpaces.size > 0;
   const row = (c: ChannelSummary) => {
-    const badge = badgeOf(c);
+    const { badge, muted, stateText } = rowState(c, t);
     const others = (c.members ?? []).filter((m) => m.id !== ctx.me.id);
     return (
       <li key={c.id}>
-        <a href={`#${chatHash(c.id)}`} className={cn("flex items-center gap-2.5 rounded-control px-2.5 py-2 text-secondary-text no-underline hover-hover:hover-any:bg-hover focus-visible:bg-hover", (badge.count || badge.dot) && "font-semibold text-foreground")}>
-          <span className={cn(NAV_ICON, c.kind === "direct" && "w-[1.4375rem]")} aria-hidden="true">
-            {c.kind === "direct" ? (
-              others.length === 1 ? (
-                <span className={AVATAR_PRESENCE}>
-                  <Avatar name={others[0].name} userId={others[0].id} small />
-                </span>
-              ) : (
-                <UsersThree size={16} />
-              )
-            ) : c.icon ? (
-              <span className={NAV_EMOJI}>{c.icon}</span>
-            ) : c.private ? (
-              <Lock size={15} />
-            ) : (
-              <Hash size={15} />
-            )}
+        <a href={`#${chatHash(c.id)}`} className={cn("flex items-center gap-2.5 rounded-control px-2.5 py-2 text-secondary-text no-underline hover-hover:hover-any:bg-hover focus-visible:bg-hover", (badge.count || badge.dot) && "font-semibold text-foreground", muted && "text-muted-foreground")}>
+          <ConversationIcon conversation={c} userId={ctx.me.id} />
+          <span className="min-w-0 flex-1 truncate">
+            {conversationTitle(c, ctx.me.id, words)}
+            {stateText && <span className="sr-only">, {stateText}</span>}
           </span>
-          <span className="min-w-0 flex-1 truncate">{conversationTitle(c, ctx.me.id, words)}</span>
           {c.joined === false && <span className="chip">{t("Nicht beigetreten", "Not joined")}</span>}
           {c.kind === "direct" && others.length === 1 && <PresenceDot presence={presence[others[0].id]} withStatus className="ms-auto" />}
           {c.archived && <span className="chip">{t("Archiviert", "Archived")}</span>}
-          {badge.count > 0 && <span className={cn("notification-count rounded-control", !badge.strong && "bg-hover text-secondary-text")}>{badge.count}</span>}
+          {badge.count > 0 ? (
+            <span className={cn("notification-count rounded-control", !badge.strong && "bg-hover text-secondary-text")} aria-hidden="true">
+              {badge.count}
+            </span>
+          ) : badge.dot ? (
+            <span className="chat-nav-dot ml-auto size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+          ) : muted ? (
+            <MutedMark />
+          ) : null}
         </a>
       </li>
     );
@@ -92,7 +86,7 @@ export function ChatOverview({ ctx }: { ctx: ChatContext }) {
   return (
     // At the top: the pane is a column, where the frame's automatic margins
     // put a short list in the middle of the height (#1595).
-    <div className="utility-content my-0 w-full chat-narrow:px-4 chat-narrow:pt-6 chat-narrow:pb-20">
+    <div className="chat-overview utility-content my-0 w-full chat-narrow:px-4 chat-narrow:pt-6 chat-narrow:pb-20">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 text-lg">{t("Chat", "Chat")}</h1>
         <div className="no-select flex flex-wrap gap-2">

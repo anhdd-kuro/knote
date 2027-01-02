@@ -425,7 +425,7 @@ export function CalendarWizard({
   return (
     <StepDialog
       title={t("Kalender verbinden", "Connect a calendar")}
-      className="calendar-wizard calendar-narrow:[&_:is(input,select)]:text-[1rem]"
+      className="calendar-wizard calendar-narrow:[&_:is(input,select,.fp-select)]:text-base"
       steps={steps}
       step={Math.min(step, ids.length - 1)}
       onStepChange={(n) => {
@@ -528,7 +528,7 @@ function KindStep({
             );
           })}
         </div>
-        {loading && <p className="wizard-hint text-secondary-text text-sm-plus leading-body">{t("Lädt die Konten …", "Loading the accounts …")}</p>}
+        {loading && <p className="wizard-hint text-secondary-text text-sm-plus leading-body">{t("Konten werden geladen …", "Loading the accounts …")}</p>}
       </fieldset>
       {draft.kind === "ics" && !tiles[0]?.disabled && (
         <div className="display-grid gap-2 pt-1">
@@ -733,7 +733,7 @@ function SyncStep({ draft, change, calendars, status }: StepProps & { calendars:
           disabled={!calendars?.length}
           onChange={(e) => change({ calendarId: e.target.value, calendarName: calendars?.find((c) => c.id === e.target.value)?.name ?? "" })}
         >
-          {!calendars && <option value="">{t("Lädt …", "Loading …")}</option>}
+          {!calendars && <option value="">{t("Wird geladen …", "Loading …")}</option>}
           {(calendars ?? []).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -834,7 +834,7 @@ function PlaceStep({ draft, change, journals, databases, spaces, icalColor, cale
         {t("Datenbank", "Database")}
         <Select aria-label={t("Datenbank", "Database")} value={draft.pageId} onChange={(e) => change({ pageId: e.target.value, viewId: "" })}>
           <option value="">{t("Datenbank wählen …", "Choose a database …")}</option>
-          {spaces.length > 0 && <option value={NEW_DATABASE}>{t("Neue Datenbank anlegen", "Create a new database")}</option>}
+          {spaces.length > 0 && <option value={NEW_DATABASE}>{t("Neue Datenbank erstellen", "Create a new database")}</option>}
           {databases.map((d) => (
             <option key={d.id} value={d.id}>
               {d.title || t("Ohne Titel", "Untitled")}
@@ -864,7 +864,7 @@ function PlaceStep({ draft, change, journals, databases, spaces, icalColor, cale
         <label className={FIELD}>
           {t("Ansicht", "View")}
           <Select aria-label={t("Ansicht", "View")} value={draft.viewId} disabled={!dated.length} onChange={(e) => change({ viewId: e.target.value })}>
-            {!views && <option value="">{t("Lädt …", "Loading …")}</option>}
+            {!views && <option value="">{t("Wird geladen …", "Loading …")}</option>}
             {dated.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -878,7 +878,7 @@ function PlaceStep({ draft, change, journals, databases, spaces, icalColor, cale
       <p className="wizard-hint text-secondary-text text-sm-plus leading-body">
         {fresh &&
           `${t(
-            "Die Datenbank wird beim Verbinden angelegt, mit Datum, Ende, Ort und einer Kalender-Ansicht. Beschreibungen landen auf der Seite des Eintrags.",
+            "Die Datenbank wird beim Verbinden erstellt, mit Datum, Ende, Ort und einer Kalender-Ansicht. Beschreibungen landen auf der Seite des Eintrags.",
             "The database is created when you connect, with date, end, location and a calendar view. Descriptions go to the record's page.",
           )} `}
         {t(

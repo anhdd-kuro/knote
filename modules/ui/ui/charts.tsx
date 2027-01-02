@@ -8,19 +8,11 @@
 // below each chart (ChartTable).
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useResizeMeasure } from "@/modules/ui/ui/observer-effects";
 import { useT } from "@/modules/i18n/ui/i18n";
 
 import { SERIES, seriesColor } from "@/modules/ui/chart-colors";
 import { shownLabels } from "@/modules/ui/chart-text";
-export { SERIES, Sparkline } from "./sparkline";
-
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(0);
-  useResizeMeasure(ref, el => setWidth(el.clientWidth));
-  return [ref, width] as const;
-}
+import { useWidth } from "./use-width";
 
 // 0, a "nice" step and its multiples up to at least max.
 export function niceTicks(max: number, count = 3): number[] {
@@ -62,7 +54,7 @@ export function ChartTable({ caption, head, rows }: { caption: string; head: str
   const t = useT();
   return (
     <details className="vz-table mt-fixed-8 [font-size:var(--text-md)]">
-      <summary>{t("Als Tabelle", "As a table")}</summary>
+      <summary className="fold-summary">{t("Als Tabelle", "As a table")}</summary>
       <div className="data-table-scroll">
         <table className="data-table border-collapse text-left">
           <caption className="sr-only">{caption}</caption>

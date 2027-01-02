@@ -201,10 +201,11 @@ export const PageTreeRow = memo(function PageTreeRow({
       aria-level={level + 1}
       aria-setsize={setSize}
       aria-posinset={posInSet}
-      aria-selected={active}
+      aria-selected={selectMode ? multiSelected : active}
       aria-expanded={expanded}
       aria-describedby={empty && emptyOpen ? `tree-empty-${p.id}` : undefined}
       aria-owns={children && !closed ? `tree-group-${p.id}` : undefined}
+      aria-keyshortcuts={canCreate && !root && !p.journal_date ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
       tabIndex={tabStop ? 0 : -1}
       onFocus={() => actions.focus(p.id)}
       onKeyDown={(e) => {

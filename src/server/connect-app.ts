@@ -1,3 +1,4 @@
+import { brandedTitle } from "@/modules/publishing/branding"
 import { getRequest } from "@tanstack/react-start/server"
 import { sessionIdentityFromRequest } from "@/modules/auth/auth"
 import { authFrame } from "@/modules/auth/auth-frame"
@@ -46,5 +47,5 @@ async function page() {
 }
 
 export async function connectAppData() {
-  return { title: (await serverT())("App verbinden · K-Note", "Connect an app · K-Note"), page: await page() }
+  return { title: await brandedTitle((await serverT())("App verbinden", "Connect an app")), page: await page() }
 }

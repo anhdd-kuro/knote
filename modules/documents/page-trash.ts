@@ -4,4 +4,4 @@
 // ./page-trash-tree.ts (cut out so that trashing a record's sub-pages
 // need not load the workflow store); re-exported for the callers that
 // already read it here.
-export { trashPageTree } from "./page-trash-tree";
+export { trashPageTree, publicPagesOf } from "./page-trash-tree";

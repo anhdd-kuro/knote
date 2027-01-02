@@ -33,6 +33,9 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { dayLabel } from "@/modules/document-model/page-verification";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { runAiPlan, undoAiPlan } from "@/modules/ai/client";
 import { dependents, effectiveSelection, readItemText, type PlanPreview, type PlanReadItem, type PlanStepResult, type PlanTokens, type PlanUndoResult } from "@/modules/ai/plan-shared";
@@ -91,6 +94,7 @@ export function AiPlanCard({
   onOpen: (pageId: string, rowId?: string) => void;
 }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const list = useRef<HTMLUListElement | null>(null);
   const [showRead, setShowRead] = useState(false);
   const { selected, blockedBy } = effectiveSelection(plan.steps, plan.chosen);
@@ -170,7 +174,7 @@ export function AiPlanCard({
         <p className="m-0 text-sm text-muted-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
           <strong>{plan.steps.length === 1 ? t("1 Schritt", "1 step") : t(`${plan.steps.length} Schritte`, `${plan.steps.length} steps`)}</strong>
           <span> · </span>
-          <span>{t(`${(plan.tokens.input + plan.tokens.output).toLocaleString()} Tokens`, `${(plan.tokens.input + plan.tokens.output).toLocaleString()} tokens`)}</span>
+          <span>{t(`${(plan.tokens.input + plan.tokens.output).toLocaleString(LOCALE_TAG)} Tokens`, `${(plan.tokens.input + plan.tokens.output).toLocaleString(LOCALE_TAG)} tokens`)}</span>
           {plan.read.length > 0 && (
             <>
               <span> · </span>
@@ -290,9 +294,11 @@ export function AiPlanCard({
             <button type="button" className="button primary compact" disabled={!count || plan.phase === "running"} onClick={run}>
               <Play size={14} aria-hidden="true" /> {plan.phase === "running" ? t("Wird ausgeführt …", "Running …") : t(`Ausführen (${count})`, `Run (${count})`)}
             </button>
-            <span className="text-xs-plus text-muted-foreground" aria-hidden="true">
-              ⌘↵
-            </span>
+            {keyHints.visible && (
+              <span className="text-xs-plus text-muted-foreground" aria-hidden="true">
+                {keyHints.keys("Mod+Enter")}
+              </span>
+            )}
           </>
         )}
         {(plan.phase === "done" || plan.phase === "undoing") && (
@@ -345,7 +351,7 @@ function StepPreview({ step }: { step: PlanPreview }) {
           <li key={i}>
             ☐ {task.text}
             {task.assignee && <span className="chip">@{task.assignee}</span>}
-            {task.due && <span className="chip">{task.due}</span>}
+            {task.due && <span className="chip">{dayLabel(task.due, LOCALE_TAG)}</span>}
           </li>
         ))}
       </ul>,

@@ -2,8 +2,7 @@
 // The toolbar of text documents (modules/office/ui/tools.tsx). Every button
 // shows what the library says about the caret's place (`commands`).
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowCounterClockwise,
+import { ArrowCounterClockwise,
   ArrowClockwise,
   ArrowsInLineVertical,
   ChatCircle,
@@ -34,8 +33,7 @@ import {
   TextTSlash,
   TextUnderline,
   Trash,
-  TreeStructure,
-} from "@phosphor-icons/react";
+  TreeStructure } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Button, CountBadge } from "@/modules/ui/ui/ui-kit";
 import { showNotice } from "@/modules/ui/ui/ui";
@@ -47,7 +45,7 @@ import { InsertMenu, NoteDialog } from "./insert-menu";
 import { insertNote } from "./notes";
 import { linkAround } from "./link";
 import type { Run } from "./run";
-import { shortcut } from "./keys";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { PageDialog } from "./page-dialog";
 import { pictureFor } from "./picture";
 
@@ -85,8 +83,8 @@ export function Toolbar({
   const [paging, setPaging] = useState(false);
   const [noting, setNoting] = useState(false);
   const files = useRef<HTMLInputElement>(null);
-  const ctrl = t("Strg", "Ctrl");
-  const keys = (key: string) => shortcut(key, ctrl);
+  const keyHints = useKeyboardHints();
+  const keys = (key: string) => keyHints.keys(`Mod+${key}`);
   const off = (id: Id) => !view || !!commands[id]?.disabled;
   const tool = (id: Plain, label: string, icon: ReactNode, more: { toggle?: boolean; keys?: string } = {}) => (
     <Tool icon={icon} label={label} keys={more.keys} disabled={off(id)} pressed={more.toggle ? !!commands[id]?.active : undefined} onPress={() => run((v) => v.ui.toolbar.execute(id))} />
@@ -129,7 +127,7 @@ export function Toolbar({
       tools: (
         <>
           {tool("undo", t("Rückgängig", "Undo"), <ArrowCounterClockwise />, { keys: keys("Z") })}
-          {tool("redo", t("Wiederholen", "Redo"), <ArrowClockwise />, { keys: keys(t("Umschalt+Z", "Shift+Z")) })}
+          {tool("redo", t("Wiederholen", "Redo"), <ArrowClockwise />, { keys: keys("Shift+Z") })}
         </>
       ),
     },
@@ -195,7 +193,7 @@ export function Toolbar({
         <>
           <Tool icon={<ImageIcon />} label={t("Bild einfügen", "Insert a picture")} disabled={off("image")} onPress={() => files.current?.click()} />
           <Tables commands={commands} disabled={off("table-insert") && off("table-delete")} run={run} />
-          <InsertMenu view={view} run={run} breakKeys={keys("↵")} write={() => setNoting(true)} />
+          <InsertMenu view={view} run={run} breakKeys={keys("Enter")} write={() => setNoting(true)} />
         </>
       ),
     },

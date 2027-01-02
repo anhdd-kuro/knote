@@ -12,15 +12,18 @@ import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPoint
 import { Plus, Trash } from "@phosphor-icons/react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { DraftInput } from "./draft-field";
+import { colorName } from "@/modules/shared/color-names";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { todayKey } from "@/modules/database-model/database-timeline";
 import { parseTimeline, timelineScales, type TimelineData, type TimelineBar } from "@/modules/whiteboards/whiteboard-diagram-model";
 import {
   barColors,
+  barPaint,
   barSvg,
   boundPatch,
   boundTimeline,
@@ -196,7 +199,7 @@ export function TimelineItemView({ item, transform }: { item: WhiteboardItem; tr
           onPointerCancel={end}
         >
           <title>{`${bar.title} · ${bar.start} – ${bar.end}`}</title>
-          <g dangerouslySetInnerHTML={{ __html: colors.markup(barSvg(bar)) }} />
+          <g dangerouslySetInnerHTML={{ __html: colors.markup(barSvg(bar), Object.values(barPaint(bar))) }} />
           {editable && (
             <>
               <rect className="wb-timeline-grip" x={bar.x} y={bar.y} width={Math.min(8, bar.w / 3)} height={bar.h} onPointerDown={(e) => begin(e, bar, "resize-start")} />
@@ -328,7 +331,7 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                 else save({ source: { pageId, startField: "" } });
               }}
             >
-              <option value="">{t("Eigene Balken auf dem Board", "Own bars on the board")}</option>
+              <option value="">{t("Eigene Balken auf dem Board", "Its own bars on the board")}</option>
               {databases.map((p) => (
                 <option key={p.id} value={p.id}>
                   {t("Datenbank", "Database")}: {p.title || t("Ohne Titel", "Untitled")}
@@ -410,15 +413,15 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                     </button>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className={`text-button ${ADD_BUTTON}`}
-                  disabled={data.lanes.length >= 40}
-                  onClick={() => update((now) => ({ lanes: [...now.lanes, { id: newId("l", now.lanes), name: t(`Spur ${now.lanes.length + 1}`, `Lane ${now.lanes.length + 1}`) }] }))}
-                >
-                  <Plus size={14} /> {t("Spur hinzufügen", "Add lane")}
-                </button>
               </div>
+              <button
+                type="button"
+                className={ADD_BUTTON}
+                disabled={data.lanes.length >= 40}
+                onClick={() => update((now) => ({ lanes: [...now.lanes, { id: newId("l", now.lanes), name: t(`Spur ${now.lanes.length + 1}`, `Lane ${now.lanes.length + 1}`) }] }))}
+              >
+                <Plus size={14} /> {t("Spur hinzufügen", "Add lane")}
+              </button>
               <div className="flex flex-col gap-1.5" role="list" aria-label={t("Balken", "Bars")}>
                 {data.bars.map((bar) => (
                   <div key={bar.id} role="listitem" className="display-grid grid-cols-[minmax(6.875rem,1fr)_minmax(5.625rem,0.7fr)_8.125rem_8.125rem_auto_auto] items-center gap-1.5 wb-narrow:grid-cols-[1fr_1fr] wb-narrow:pb-2 wb-narrow:border-b wb-narrow:border-b-border">
@@ -432,14 +435,15 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                     </Select>
                     <DatePart className={EDITOR_INPUT} type="date" aria-label={t("Beginn", "Start||date")} value={bar.start} onChange={(e) => e.target.value && setBar(bar, { start: e.target.value })} />
                     <DatePart className={EDITOR_INPUT} type="date" aria-label={t("Ende", "End||date")} value={bar.end} min={bar.start} onChange={(e) => e.target.value && setBar(bar, { end: e.target.value })} />
-                    <span className="inline-flex gap-0.5" role="radiogroup" aria-label={t("Farbe", "Colour")}>
-                      {barColors.map((c) => (
+                    <span className="inline-flex gap-0.5" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={focusKeys}>
+                      {barColors.map((c, i) => (
                         <button
                           key={c}
                           type="button"
                           role="radio"
                           aria-checked={(bar.color || barColors[0]) === c}
-                          aria-label={t(`Farbe ${c}`, `Colour ${c}`)}
+                          tabIndex={tabStop(i, barColors.indexOf(bar.color || barColors[0]))}
+                          aria-label={t(`Farbe ${colorName(c, t)}`, `Colour ${colorName(c, t)}`)}
                           className={`wb-swatch ${SWATCH} ${(bar.color || barColors[0]) === c ? "active outline-foreground" : ""}`}
                           style={{ background: c }}
                           onClick={() => setBar(bar, { color: c })}
@@ -451,22 +455,22 @@ export function TimelineEditor({ id, onClose }: { id: string; onClose: () => voi
                     </button>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className={`text-button ${ADD_BUTTON}`}
-                  disabled={data.bars.length >= 400}
-                  onClick={() =>
-                    update((now) => ({
-                      bars: [
-                        ...now.bars,
-                        { id: newId("b", now.bars), lane: now.lanes[0]?.id || "", title: t("Neuer Balken", "New bar"), start: now.start, end: now.end < addDays(now.start, 13) ? now.end : addDays(now.start, 13), color: barColors[now.bars.length % barColors.length] },
-                      ],
-                    }))
-                  }
-                >
-                  <Plus size={14} /> {t("Balken hinzufügen", "Add bar")}
-                </button>
               </div>
+              <button
+                type="button"
+                className={ADD_BUTTON}
+                disabled={data.bars.length >= 400}
+                onClick={() =>
+                  update((now) => ({
+                    bars: [
+                      ...now.bars,
+                      { id: newId("b", now.bars), lane: now.lanes[0]?.id || "", title: t("Neuer Balken", "New bar"), start: now.start, end: now.end < addDays(now.start, 13) ? now.end : addDays(now.start, 13), color: barColors[now.bars.length % barColors.length] },
+                    ],
+                  }))
+                }
+              >
+                <Plus size={14} /> {t("Balken hinzufügen", "Add bar")}
+              </button>
             </>
           )}
         </fieldset>

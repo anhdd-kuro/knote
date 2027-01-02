@@ -10,11 +10,12 @@
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ArrowBendUpLeft, EnvelopeSimple, ArrowRight, CheckSquare, ClockCounterClockwise, Copy, DownloadSimple, PencilSimple, Plus, Robot, Square, Trash, ArrowsLeftRight, Hash } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, EnvelopeSimple, ArrowRight, CheckSquare, ClockCounterClockwise, Copy, DownloadSimple, PencilSimple, Plus, Robot, Square, Trash, ArrowsLeftRight, Hash, Lightning } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { api } from "@/modules/ui/ui/ui";
+import { api, reportError } from "@/modules/ui/ui/ui";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatDateValue, sqlTimestampToIso } from "@/modules/shared/date-values";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { formatDateTime } from "@/modules/ui/clock";
 import { clockTime } from "@/modules/ui/ui/format";
@@ -62,7 +63,9 @@ export function RecordActivity({
   const [mode, setMode] = useState<RecordFeedMode>(storedMode);
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => { setFailed(null); setAttempt((n) => n + 1); };
   const [loading, setLoading] = useState(false);
   const choose = (m: RecordFeedMode) => {
     setMode(m);
@@ -77,13 +80,14 @@ export function RecordActivity({
   );
   useAbortableTask(loadActivity, {
     reload: refreshKey,
+    follow: attempt,
     onSuccess: (page) => {
       if (!page) return;
       setEntries(page.entries);
       setNext(page.next);
-      setFailed(false);
+      setFailed(null);
     },
-    onError: () => setFailed(true),
+    onError: setFailed,
   });
   const older = async () => {
     if (!next) return;
@@ -92,8 +96,9 @@ export function RecordActivity({
       const page = await api<ActivityPage>(`/api/pages/${pageId}/rows/${rowId}/activity?limit=50&before=${encodeURIComponent(next)}`);
       setEntries((current) => [...(current || []), ...page.entries]);
       setNext(page.next);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      // The button stays for another try.
+      reportError(e);
     } finally {
       setLoading(false);
     }
@@ -139,10 +144,11 @@ export function RecordActivity({
               {t("Ältere laden", "Load older")}
             </button>
           )}
-          {failed && <p className="muted">{t("Die Aktivität ließ sich nicht laden.", "The activity could not be loaded.")}</p>}
-          {entries === null && !failed && <p className="muted">{t("Lädt …", "Loading …")}</p>}
+          {failed !== null && mode === "activity" && <LoadFailed size="sm" error={failed} onRetry={retry} />}
+          {entries === null && failed === null && <SlowLoad onRetry={retry} />}
+          {entries === null && failed === null && <p className="muted">{t("Wird geladen …", "Loading …")}</p>}
           {mode === "history" ? (
-            <RecordHistory pageId={pageId} rowId={rowId} refreshKey={refreshKey} base={items} loaded={entries !== null} addresses={addresses} editable={editable} />
+            <RecordHistory pageId={pageId} rowId={rowId} refreshKey={refreshKey} base={items} loaded={entries !== null} baseFailed={failed} onRetryBase={retry} addresses={addresses} editable={editable} />
           ) : (
             <>
               {entries !== null && !items.length && <p className="muted">{t("Noch keine Aktivität.", "No activity yet.")}</p>}
@@ -213,7 +219,7 @@ function ActivityLine({ entry: e }: { entry: ActivityEntry }) {
       icon = <PencilSimple size={14} aria-hidden />;
       what = (
         <>
-          <span className="activity-field">{e.field?.name}</span>
+          · <span className="activity-field">{e.field?.name}</span>
           <span className="activity-change">
             <ActivityValueView value={e.from} />
             <ArrowRight size={12} aria-label={t("zu", "to")} />
@@ -258,6 +264,11 @@ function ActivityLine({ entry: e }: { entry: ActivityEntry }) {
     case "reply_received":
       icon = <ArrowBendUpLeft size={14} aria-hidden />;
       what = t("hat per E-Mail geantwortet", "answered by e-mail");
+      break;
+    // A button property (#2087).
+    case "pressed":
+      icon = <Lightning size={14} aria-hidden />;
+      what = t(`hat „${e.field?.name}“ gedrückt`, `pressed “${e.field?.name}”`);
       break;
   }
   return (

@@ -35,7 +35,8 @@ export type FieldType =
   // mail or past appointment) and the earliest open task or coming
   // appointment linked to it, each a date value.
   | "last_contact"
-  | "next_step";
+  | "next_step"
+  | "button";
 
 export const LINK_DISPLAYS = ["icon"] as const;
 export type LinkDisplay = (typeof LINK_DISPLAYS)[number];
@@ -110,6 +111,7 @@ export type Field = {
   // the workspace search leave the property out; it can still be chosen
   // as the one column to search. Unset: searched.
   searchable?: boolean;
+  buttonLabel?: string;
 };
 
 export type Row = {

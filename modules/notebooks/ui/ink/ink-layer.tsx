@@ -14,14 +14,13 @@
 // while the pen draws. Holding the pen still at the end of a stroke snaps it
 // to an editable shape (modules/shared/ink/shapes.ts); the shape tool draws them; the
 // ruler, set square and compass (ink-ruler.tsx) guide strokes along them.
-import { memo, useId, useRef, useState, useMemo } from "react";
+import { useEffectEvent, memo, useId, useRef, useState, useMemo } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { ArrowsOutCardinal, ArrowsOutSimple } from "@phosphor-icons/react";
 import { useT, useLocale } from "@/modules/i18n/ui/i18n";
 import { clientToPage, type PageSize } from "@/modules/shared/ink/coords";
-import {
-  flatPoints,
+import { flatPoints,
   hitItem,
   heldStill,
   itemBounds,
@@ -34,11 +33,9 @@ import {
   withShape,
   unionBox,
   type Box,
-  type Pt,
-} from "@/modules/notebooks/ink/geometry";
+  type Pt } from "@/modules/notebooks/ink/geometry";
 import { inkFontFamily } from "@/modules/shared/ink/fonts";
-import {
-  clampTextSize,
+import { clampTextSize,
   lineHeightOf,
   movedTextBox,
   placedText,
@@ -48,14 +45,12 @@ import {
   textLook,
   withTextLook,
   type TextLook,
-  type TextLookPatch,
-} from "@/modules/notebooks/ink/text-style";
+  type TextLookPatch } from "@/modules/notebooks/ink/text-style";
 import { FloatingTextBar, TextStyleBar } from "./text-style-bar";
 import { inkId, type InkDoc, type InkImage, type InkItem, type InkStroke, type InkText } from "@/modules/shared/ink/model";
 import { HIGHLIGHTER_OPACITY, type PenStyle } from "@/modules/notebooks/ink/presets";
 import { STROKE_ERASER_RADIUS, eraseWith as erase, type EraserMode } from "@/modules/notebooks/ink/eraser";
-import {
-  CORNERS,
+import { CORNERS,
   cornerPoint,
   cornerScale,
   handleAt,
@@ -68,12 +63,10 @@ import {
   rotationDegrees,
   transformSelected,
   translation,
-  type Handle,
-} from "@/modules/notebooks/ink/selection";
+  type Handle } from "@/modules/notebooks/ink/selection";
 import { InkSelectionBar } from "./ink-selection-bar";
 import type { InkAiInsert } from "./ai-convert";
-import {
-  drawsWith,
+import { drawsWith,
   isEraser,
   notePen,
   notePenActivity,
@@ -89,9 +82,9 @@ import {
   stillWriting,
   writingInField,
   stylusTouch,
-  type PressureTrack,
-} from "@/modules/notebooks/stylus";
+  type PressureTrack } from "@/modules/notebooks/stylus";
 import type { InkEditor } from "./use-ink-editor";
+import { InkWords } from "./ink-words";
 import { ImageFrame, InkImageItem, useFileSrc, type ImageAction } from "./ink-picture";
 import { splitHighlights } from "@/modules/notebooks/ink/svg";
 import { isUnspoken, type Playback } from "@/modules/notebooks/ink/audio-sync";
@@ -275,6 +268,8 @@ export function InkLayer({
   onSaveSticker,
   imageSrc: givenSrc,
   playback = null,
+  words = true,
+  recognized,
 }: {
   page: string;
   size: PageSize;
@@ -313,6 +308,10 @@ export function InkLayer({
   imageSrc?: (file: string) => string;
   // Notebook audio playing: items written later in it are dimmed.
   playback?: Playback;
+  // The typed text for screen readers, with recognised handwriting where it
+  // is known; off where the text is named elsewhere, and in thumbnails.
+  words?: boolean;
+  recognized?: string;
 }) {
   const t = useT();
   const sharedSrc = useFileSrc();
@@ -345,6 +344,7 @@ export function InkLayer({
     typingRef.current = next;
     setTypingState(next);
   };
+  const byKeys = useRef(false);
   // The text field and its style bar (text-style-bar.tsx): a tap on the bar
   // keeps the field open (it may take the focus away for a moment).
   const textField = useRef<HTMLTextAreaElement>(null);
@@ -486,6 +486,24 @@ export function InkLayer({
     typingRef.current = null;
   }, [active]);
 
+  const typeAt = useEffectEvent((at: XY) => {
+    if (!active || typingRef.current) return;
+    byKeys.current = true;
+    newText(at);
+  });
+  useSubscription(() => {
+    const sizes = editor?.pageSizes.current;
+    const targets = editor?.typeAt.current;
+    sizes?.set(page, size);
+    targets?.set(page, typeAt);
+    return () => {
+      if (targets?.get(page) === typeAt) {
+        targets.delete(page);
+        sizes?.delete(page);
+      }
+    };
+  }, [editor, page, size]);
+
   const toPage = (clientX: number, clientY: number) => clientToPage(clientX, clientY, root.current!.getBoundingClientRect(), size);
   const tolerance = (px: number) => px / scale;
 
@@ -603,7 +621,8 @@ export function InkLayer({
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     notePenNear(e);
     const ed = editor;
-    if (!ed || !active || (e.target instanceof Element && e.target.closest(".ink-ui"))) return;
+    // Nor a press in a sheet or dialog of the selection's bar, or beside it.
+    if (!ed || !active || !e.currentTarget.contains(e.target as Node) || (e.target instanceof Element && e.target.closest(".ink-ui"))) return;
     // Scribble into a focused field near the pen – unless the field holds
     // this surface (a drawing block in the document being edited).
     if (!document.activeElement?.contains(root.current) && writingInField(e)) return;
@@ -949,11 +968,14 @@ export function InkLayer({
   // ---- Text ----
   const typingOf = (item: InkText): Typing => ({ id: item.id, x: item.x, y: item.y, rotation: item.rotation, text: item.text, look: textLook(item) });
   function openText(at: XY) {
-    const ed = editor!;
     const hit = [...items].reverse().find((item): item is InkText => item.type === "text" && hitItem(item, at, tolerance(4)));
+    byKeys.current = false;
     if (hit) return setTyping(typingOf(hit));
-    // New text: the text tool's style (ink-panel.tsx).
-    const s = ed.style;
+    newText(at);
+  }
+  // New text: the text tool's style (ink-panel.tsx).
+  function newText(at: XY) {
+    const s = editor!.style;
     const look: TextLook = {
       font: s.font,
       size: s.width,
@@ -970,8 +992,13 @@ export function InkLayer({
   function editText(id: string) {
     const hit = items.find((i): i is InkText => i.id === id && i.type === "text");
     if (!hit || !editor) return;
+    byKeys.current = !!document.activeElement?.matches(":focus-visible");
     editor.setTool("text");
     setTyping(typingOf(hit));
+  }
+  // Enter and Escape in a box the keys opened: the sheet has the focus again.
+  function backToSheet() {
+    if (byKeys.current) root.current?.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
   }
   // The style bar while typing: the box's look; for new text also the text
   // tool's (the next box starts so).
@@ -1097,7 +1124,8 @@ export function InkLayer({
       onPointerMove={onPointerMove}
       onPointerUp={(e) => onPointerUp(e)}
       onPointerCancel={(e) => onPointerUp(e, true)}
-      onContextMenu={active ? (e) => e.preventDefault() : undefined}
+      // Not in a dialog opened from a bar: its fields keep the browser's menu.
+      onContextMenu={active ? (e) => e.currentTarget.contains(e.target as Node) && e.preventDefault() : undefined}
     >
       <svg className="ink-highlights" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -1163,6 +1191,7 @@ export function InkLayer({
           </g>
         )}
       </svg>
+      {words && <InkWords items={items} recognized={recognized} />}
       {rulerHere && <InkRuler page={page} size={size} scale={scale} state={rulerHere} items={items} />}
       {selectedFigure && editor && (
         <ShapeEditor key={selectedFigure.id} page={page} size={size} scale={scale} item={selectedFigure} items={items} editor={editor} unit={unit} onHide={setHiddenId} />
@@ -1242,10 +1271,12 @@ export function InkLayer({
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               commitText();
+              backToSheet();
             }
             if (e.key === "Escape") {
               e.stopPropagation();
               setTyping(null);
+              backToSheet();
             }
           }}
           onBlur={(e) => {

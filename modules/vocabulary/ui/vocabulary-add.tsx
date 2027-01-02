@@ -91,7 +91,7 @@ export function VocabularyAdd({ term, onClose }: { term: AddTerm | null; onClose
       }}
     >
       <form
-        className="display-grid gap-3.5"
+        className="flex flex-col gap-3.5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (known) {

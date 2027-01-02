@@ -85,6 +85,7 @@ test("opening an unread notification navigates and reports a rejected mark-read 
   const screens: string[] = [];
   const failure = new Error("offline");
   const env: HomeEnv = {
+    dataError: null,
     boot,
     pages: [], data: {}, today: "2026-01-01", locale: "en", clock: null, canCreate: false, editing: false,
     openPage: assert.fail, addPage: assert.fail, openCapture: assert.fail, notify: assert.fail,
@@ -164,6 +165,7 @@ function rejectedAction(data: HomeEnv["data"]) {
   const errors: Error[] = [];
   const failure = new Error("offline");
   const env: HomeEnv = {
+    dataError: null,
     boot, pages: [], clock: 1, today: "2026-01-01", locale: "en", canCreate: false, editing: false,
     data,
     openPage: assert.fail, addPage: assert.fail, openCapture: assert.fail, notify: assert.fail,

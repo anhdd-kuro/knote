@@ -69,7 +69,7 @@ export function WorkspaceLifecycle<Result>({
         }
       >
         <button className="button danger" disabled={lastOwner || (owned && !owners.length)} onClick={() => open("leave")}>
-          {t("Arbeitsbereich verlassen", "Leave workspace")}
+          {t("Arbeitsbereich verlassen …", "Leave workspace …")}
         </button>
       </SettingRow>
       {boot.workspace.role === "owner" && (
@@ -82,7 +82,7 @@ export function WorkspaceLifecycle<Result>({
           }
         >
           <button className="button danger" disabled={!canDelete} onClick={() => open("delete")}>
-            {t("Arbeitsbereich löschen", "Delete workspace")}
+            {t("Arbeitsbereich löschen …", "Delete workspace …")}
           </button>
         </SettingRow>
       )}

@@ -106,7 +106,7 @@ test("in the app, exports go to the share sheet instead of a download", async ({
   await searchPageMenu(page, "Exportieren");
   // Phones: under "Mehr …" of the sheet.
   await menuLevel(page);
-  await page.getByRole("menuitem", { name: "Exportieren", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Exportieren …", exact: true }).click();
   await page.getByRole("dialog", { name: "Seite exportieren" }).getByRole("button", { name: "Herunterladen", exact: true }).click();
   await expect.poll(async () => (await app(page)).saved.map((file) => file.name)).toContain("Exported in the app.md");
 });

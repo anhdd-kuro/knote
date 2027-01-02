@@ -91,8 +91,8 @@ export function FlowletHost({
   editable: boolean;
   fill?: boolean;
   // A database view: the first data source is this view, searched and
-  // filtered as the reader does.
-  view?: { databaseId: string; viewId: string; state: () => FlowletViewState };
+  // filtered as the reader does. In a record it is that record alone.
+  view?: { databaseId: string; viewId?: string; recordId?: string; state: () => FlowletViewState };
   // The records or the reader's search changed: subscriptions ask again.
   revision?: string;
   onSave: (patch: { data?: string; bindings?: string }) => Promise<void> | void;
@@ -122,7 +122,7 @@ export function FlowletHost({
     }
     saving.current--;
   });
-  const key = `${pageId}|${blockId}|${placement.pluginId}`;
+  const key = `${pageId}|${blockId}|${placement.pluginId}|${view?.recordId ?? ""}`;
   const flush = useEffectEvent(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -167,6 +167,7 @@ export function FlowletHost({
       blockType,
       label: placement.label,
       data: newer?.from === placement.data ? newer.to : placement.data,
+      rowId: view?.recordId,
       bindings: view ? viewBindings(placement.bindings, source, view.databaseId, view.viewId) : placement.bindings,
       editable,
       pageId,
@@ -175,7 +176,7 @@ export function FlowletHost({
       ...(!!onMenu && { onMenu: (menu: FlowletMenuState | null) => showMenu(menu) }),
       block: () => blockId,
       maxData: MAX_SURFACE_DATA,
-      ...(!!view && !!source && { viewSource: { source, state: () => viewState() } }),
+      ...(!!view && !!source && { viewSource: { source, recordId: view.recordId, state: () => viewState() } }),
       onData: (data) => {
         pending.current = data;
         if (timer.current) clearTimeout(timer.current);
@@ -241,7 +242,7 @@ export function FlowletHost({
   const named = surface === "whiteboard";
   return (
     <div ref={root} className={`flowlet-host is-${surface}${fill ? " is-fill" : ""}`} data-status={status}>
-      {status === "missing" ? (
+      {status === "missing" && surface !== "record" ? (
         <p className="flowlet-host-note" role="status">
           <WarningCircle size={16} aria-hidden />
           <span>
@@ -253,11 +254,11 @@ export function FlowletHost({
           </span>
         </p>
       ) : (
-        status !== "ready" && (
+        status !== "ready" && surface !== "record" && (
           <p className="flowlet-host-note">
             <span>
               {named && <strong>{name}: </strong>}
-              {status === "waiting" ? t("Lädt, sobald ein anderes Flowlet aus dem Bild ist.", "Loads once another Flowlet is out of sight.") : t("Wird geladen …", "Loading …")}
+              {status === "waiting" ? t("Wird geladen, sobald ein anderes Flowlet aus dem Bild ist.", "Loads once another Flowlet is out of sight.") : t("Wird geladen …", "Loading …")}
             </span>
           </p>
         )

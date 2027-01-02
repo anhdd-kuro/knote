@@ -4,7 +4,8 @@
 // MAC addresses with copy buttons), model, place in the rack, power, ports
 // in use and the start of its notes. The board opens it after a short
 // hover with the mouse, a long press with a finger, or I on the keyboard
-// for the selected device (modules/whiteboards/ui/whiteboard.tsx).
+// for the selected device (modules/whiteboards/ui/whiteboard.tsx). On phones
+// it is a sheet, with the device's name as its title.
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { Copy, X } from "@phosphor-icons/react";
@@ -13,6 +14,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { deviceKindNames, deviceName, deviceOf, deviceUnits, formatPower, portConnections, zeroU } from "@/modules/whiteboards/whiteboard-rack";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { BoardSheet, useBoardSheet } from "./board-sheet";
 
 export type CardState = { id: string; via: "hover" | "touch" | "key" } | null;
 const OPEN_DELAY = 550,
@@ -154,6 +156,7 @@ export function DeviceCard({
   onPointerEnter,
   onPointerLeave,
   focusFirst,
+  hover = false,
 }: {
   item: WhiteboardItem;
   items: WhiteboardItem[];
@@ -163,8 +166,11 @@ export function DeviceCard({
   onPointerLeave?: () => void;
   // Opened from the keyboard: the focus moves into the card.
   focusFirst?: boolean;
+  // Comes and goes with the mouse: never a sheet, in a narrow window either.
+  hover?: boolean;
 }) {
   const t = useT();
+  const sheet = useBoardSheet() && !hover;
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const device = deviceOf(item);
@@ -181,7 +187,7 @@ export function DeviceCard({
   useLayoutSync(() => {
     if (focusFirst && placed) ref.current?.focus({ preventScroll: true });
   }, [focusFirst, placed]);
-  useBackLayer(!!device, () => onClose(false));
+  useBackLayer(!!device && !sheet, () => onClose(false));
   if (!device) return null;
   const name = deviceName(item, t);
   const kind = t(...deviceKindNames[device.kind]);
@@ -197,40 +203,10 @@ export function DeviceCard({
     ...(device.ips || []).map((ip) => ({ label: "IP", value: ip })),
     ...(device.mac ? [{ label: "MAC", value: device.mac }] : []),
   ];
-  const style: CSSProperties = place ? { left: place.left, top: place.top } : { left: box.right + GAP, top: box.top, visibility: "hidden" };
-  return (
-    <div
-      ref={ref}
-      className="position-fixed z-40 w-[min(18.75rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-y-auto flex flex-col gap-2 pt-2.5 px-3 pb-3 rounded-[0.75rem] bg-background border border-border shadow-raised text-foreground text-sm-plus leading-[1.4] text-start motion-safe:animate-wb-device-card-in focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
-      role="dialog"
-      aria-label={t(`Visitenkarte: ${name}`, `Device card: ${name}`)}
-      tabIndex={-1}
-      style={style}
-      onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
-      onPointerDown={(e) => e.stopPropagation()}
-      onWheel={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onClose(true);
-        }
-      }}
-    >
-      <div className="display-grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 [align-items:start]">
-        <span className="w-2.5 h-7.5 mt-0.5 rounded-[0.1875rem] bg-wb-device" style={item.fill ? { background: item.fill } : undefined} aria-hidden="true" />
-        <div>
-          <strong className="block text-base wrap-anywhere">{name}</strong>
-          <small className="text-muted-foreground">
-            {kind}
-            {rack ? ` · ${rack.text || "Rack"}` : ""}
-          </small>
-        </div>
-        <button type="button" className={CARD_BUTTON} aria-label={t("Schließen", "Close")} onClick={() => onClose(true)}>
-          <X size={13} aria-hidden="true" />
-        </button>
-      </div>
+  const label = t(`Visitenkarte: ${name}`, `Device card: ${name}`);
+  const sort = `${kind}${rack ? ` · ${rack.text || "Rack"}` : ""}`;
+  const facts = (
+    <>
       {!!device.roles?.length && (
         <ul className="wb-device-card-roles flex flex-wrap gap-1 m-0 p-0 list-none" aria-label={t("Rollen", "Roles")}>
           {device.roles.map((r) => (
@@ -281,6 +257,46 @@ export function DeviceCard({
         )}
       </dl>
       {notes && <p className="m-0 pt-1.5 border-t border-t-border text-secondary-text">{notes.length > 160 ? `${notes.slice(0, 159)}…` : notes}</p>}
+    </>
+  );
+  if (sheet)
+    return (
+      <BoardSheet title={name} name={label} subtitle={sort} onClose={() => onClose(false)}>
+        <div className="flex flex-col gap-2 text-sm-plus">{facts}</div>
+      </BoardSheet>
+    );
+  const style: CSSProperties = place ? { left: place.left, top: place.top } : { left: box.right + GAP, top: box.top, visibility: "hidden" };
+  return (
+    <div
+      ref={ref}
+      className="position-fixed z-40 w-[min(18.75rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-y-auto flex flex-col gap-2 pt-2.5 px-3 pb-3 rounded-[0.75rem] bg-background border border-border shadow-raised text-foreground text-sm-plus leading-[1.4] text-start motion-safe:animate-wb-device-card-in focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      style={style}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose(true);
+        }
+      }}
+    >
+      <div className="display-grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 [align-items:start]">
+        <span className="w-2.5 h-7.5 mt-0.5 rounded-[0.1875rem] bg-wb-device" style={item.fill ? { background: item.fill } : undefined} aria-hidden="true" />
+        <div>
+          <strong>{name}</strong>
+          <small>{sort}</small>
+        </div>
+        <button type="button" className={CARD_BUTTON} aria-label={t("Schließen", "Close")} onClick={() => onClose(true)}>
+          <X size={13} aria-hidden="true" />
+        </button>
+      </div>
+      {facts}
     </div>
   );
 }

@@ -15,6 +15,8 @@ import { adminRequestError } from "../admin-directory";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Avatar, Modal, showNotice } from "@/modules/ui/ui/ui";
 import { StatusBadge } from "@/modules/ui/ui/form-primitives";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { useAdmin } from "../admin-context";
 import { MAX_DIRECTORY_NAME } from "@/modules/instance/group-keys";
 import type { DirectoryMembership } from "@/modules/auth/directory-groups";
@@ -68,7 +70,6 @@ function useMembershipChange(refresh: (signal?: AbortSignal) => Promise<void>) {
     refresh(signal).catch((e) => {
       if (!signal?.aborted) onError(adminRequestError(e, t));
     }), [refresh, onError, t]);
-  useAbortableTask(refreshGroups, { onError: (e) => onError(adminRequestError(e, t)) });
   // A change, then this list and the administration's data (the person's limits).
   const change = async (body: MembershipChange, done: string) => {
     setBusy(true);
@@ -94,16 +95,12 @@ function useMembershipChange(refresh: (signal?: AbortSignal) => Promise<void>) {
 // "Verzeichnisgruppen" of one person (the details panel).
 export function PersonDirectoryGroups({ user }: { user: Pick<User, "id" | "name"> }) {
   const t = useT();
-  const { mutate } = useAdmin();
-  const [view, setView] = useState<z.infer<typeof personView> | null>(null);
+  const { mutate, onError } = useAdmin();
   const [name, setName] = useState("");
   const inputId = useId(),
     listId = useId(),
     hintId = useId();
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const result = await mutate({ action: "admin.directoryGroups", userId: user.id });
-    if (!signal?.aborted) setView(personView.parse(result));
-  }, [mutate, user.id]);
+  const { data: view, error, reload: refresh } = useLoad(async () => personView.parse(await mutate({ action: "admin.directoryGroups", userId: user.id })), { key: user.id, onError });
   const { busy, change } = useMembershipChange(refresh);
   const trimmed = name.trim();
   const has = !!view?.groups.some((g) => g.name.toLowerCase() === trimmed.toLowerCase() && g.removable);
@@ -119,8 +116,10 @@ export function PersonDirectoryGroups({ user }: { user: Pick<User, "id" | "name"
         {t("Verzeichnisgruppen", "Directory groups")}
         {view && <strong>{view.groups.length}</strong>}
       </h3>
-      {!view ? (
-        <p className="ux-more-note muted">{t("Lädt …", "Loading …")}</p>
+      {error ? (
+        <LoadFailed size="sm" error={error} onRetry={refresh} />
+      ) : !view ? (
+        <p className="ux-more-note muted">{t("Wird geladen …", "Loading …")}</p>
       ) : view.groups.length === 0 ? (
         <p className="ux-more-note muted">{t("In keiner Verzeichnisgruppe (SCIM, LDAP, SSO).", "In no directory group (SCIM, LDAP, SSO).")}</p>
       ) : (
@@ -207,8 +206,7 @@ export function DirectoryMembersButton({ name, label }: { name: string; label: s
 
 export function DirectoryMembersDialog({ name, onClose }: { name: string; onClose: () => void }) {
   const t = useT();
-  const { data, have, ensure, mutate, onError } = useAdmin();
-  const [info, setInfo] = useState<z.infer<typeof groupInfo> | null>(null);
+  const { data, have, failed, ensure, mutate, onError } = useAdmin();
   const [query, setQuery] = useState("");
   // The people to choose from come with the administration's data (its
   // part "people", which the sections of AI and limits do not load).
@@ -216,11 +214,8 @@ export function DirectoryMembersDialog({ name, onClose }: { name: string; onClos
   const loadPeople = useCallback(async () => {
     if (!people) ensure("people");
   }, [people, ensure]);
-  useAbortableTask(loadPeople, { onError: (e) => onError(e.message) });
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const result = await mutate({ action: "admin.directoryGroupMembers", name });
-    if (!signal?.aborted) setInfo(groupInfo.parse(result));
-  }, [mutate, name]);
+  useAbortableTask(loadPeople, { onError: (e) => onError(adminRequestError(e, t)) });
+  const { data: info, error, reload: refresh } = useLoad(async () => groupInfo.parse(await mutate({ action: "admin.directoryGroupMembers", name })), { key: name, onError });
   const { busy, change } = useMembershipChange(refresh);
   const groupName = info?.name ?? name;
   const inGroup = new Set((info?.members || []).filter((m) => m.removable).map((m) => m.userId));
@@ -235,8 +230,10 @@ export function DirectoryMembersDialog({ name, onClose }: { name: string; onClos
           ? t("SCIM-Gruppe: SCIM-Clients sehen von Hand hinzugefügte Mitglieder, die sie selbst erstellt haben; die Abrechnung meldet sie nur, sie entfernt sie nicht.", "SCIM group: SCIM clients see members added by hand that they provisioned themselves; billing only reports them, it does not remove them.")
           : t("Mitglieder aus LDAP oder der SSO-Anmeldung ändern sich dort; von Hand hinzugefügte gelten zusätzlich und überstehen Abgleich und Anmeldung.", "Members from LDAP or the SSO sign-in change there; members added by hand apply in addition and survive syncs and sign-ins.")}
       </p>
-      {!info ? (
-        <p className="muted">{t("Lädt …", "Loading …")}</p>
+      {error ? (
+        <LoadFailed size="sm" error={error} onRetry={refresh} />
+      ) : !info ? (
+        <p className="muted">{t("Wird geladen …", "Loading …")}</p>
       ) : info.members.length === 0 ? (
         <p className="muted">{t("Noch keine Mitglieder.", "No members yet.")}</p>
       ) : (
@@ -270,7 +267,8 @@ export function DirectoryMembersDialog({ name, onClose }: { name: string; onClos
         <MagnifyingGlass size={16} aria-hidden />
         <input type="search" aria-label={t("Person suchen", "Search a person")} placeholder={t("Name oder E-Mail suchen …", "Search name or e-mail …")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </span>
-      {needle && candidates.length === 0 && <p className="muted">{t("Niemand gefunden.", "Nobody found.")}</p>}
+      {needle && !people && (failed ? <LoadFailed size="sm" error={failed} onRetry={() => ensure("people")} /> : <p className="muted">{t("Wird geladen …", "Loading …")}</p>)}
+      {needle && people && candidates.length === 0 && <p className="muted">{t("Niemand gefunden.", "Nobody found.")}</p>}
       <ul className="merge-candidates display-grid gap-fixed-4 m-[0] p-[0] [list-style:none]">
         {candidates.map((u) => (
           <li key={u.id}>

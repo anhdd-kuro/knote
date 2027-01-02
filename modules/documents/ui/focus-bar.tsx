@@ -3,10 +3,12 @@
 // bar counts words towards an optional goal (kept per page on this device).
 import { elementOf } from "@/modules/ui/dom-target";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import { useState } from "react";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useState, useRef } from "react";
+import { useSubscription, useLayoutSync } from "@/modules/ui/ui/effects";
 import { X } from "@phosphor-icons/react";
+import { announce } from "@/modules/ui/announce";
 
 export function countWords(html: string) {
   const text = html
@@ -42,6 +44,18 @@ export function FocusBar({
       return 0;
     }
   });
+  const bar = useRef<HTMLDivElement>(null);
+  // Said once, when writing reaches the goal: the bar itself is no live
+  // region, its numbers change with every pause.
+  const counted = useRef(words);
+  useLayoutSync(() => {
+    if (goal && counted.current < goal && words >= goal) announce(t("Ziel erreicht 🎉", "Goal reached 🎉"));
+    counted.current = words;
+  }, [words, goal, t]);
+  // The bar goes with its focused button or field: the page has the focus then.
+  const keepPlace = () => {
+    if (bar.current?.contains(document.activeElement)) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+  };
   useSubscription(() => {
     const timer = setInterval(() => setWords(countWords(html())), 800);
     // Whether a layer was open when Escape was pressed: seen first (window,
@@ -56,6 +70,7 @@ export function FocusBar({
       // Not event.defaultPrevented: the editor takes every Escape (it
       // chooses the block, #237), and that one still ends the mode.
       if (layered || target?.closest?.(LAYERS)) return;
+      keepPlace();
       onClose();
     };
     window.addEventListener("keydown", before, true);
@@ -75,24 +90,14 @@ export function FocusBar({
   };
   const progress = goal ? Math.min(1, words / goal) : 0;
   return (
-    <div className="focus-bar w-max" role="status" aria-label={t("Fokusmodus", "Focus mode")}>
+    <div ref={bar} className="focus-bar w-max" role="region" aria-label={t("Fokusmodus", "Focus mode")}>
       <span className="focus-count">
         <strong>{words.toLocaleString(LOCALE_TAG)}</strong> {t("Wörter", "words")}
         {words - start > 0 && <small>+{(words - start).toLocaleString(LOCALE_TAG)} {t("in dieser Sitzung", "in this session")}</small>}
       </span>
       <label className="focus-goal flex-row items-center gap-fixed-6 m-[0] [font-weight:400]">
         {t("Ziel", "Goal")}
-        <input
-          type="number"
-          min={0}
-          max={100000}
-          step={50}
-          inputMode="numeric"
-          aria-label={t("Wortziel", "Word goal")}
-          value={goal || ""}
-          placeholder="—"
-          onChange={(e) => saveGoal(Math.max(0, Math.min(100000, Number(e.target.value) || 0)))}
-        />
+        <NumberInput min={0} max={100000} step={50} aria-label={t("Wortziel", "Word goal")} value={goal || null} placeholder="—" empty onValue={(n) => saveGoal(n ?? 0)} />
       </label>
       {goal > 0 && (
         <span
@@ -108,7 +113,7 @@ export function FocusBar({
         </span>
       )}
       {goal > 0 && progress >= 1 && <span className="focus-done text-ok [font-weight:600]">{t("Ziel erreicht 🎉", "Goal reached 🎉")}</span>}
-      <button type="button" className="icon-button" aria-label={t("Fokusmodus beenden", "Exit focus mode")} onClick={onClose}>
+      <button type="button" className="icon-button" aria-label={t("Fokusmodus beenden", "Exit focus mode")} onClick={() => (keepPlace(), onClose())}>
         <X size={16} />
       </button>
     </div>

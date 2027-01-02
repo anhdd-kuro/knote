@@ -431,7 +431,7 @@ Page = TypedDict("Page", {
 Field = TypedDict("Field", {
     "id": Required[str],
     "name": Required[str],
-    "type": Required[Literal["text", "number", "date", "select", "multiselect", "checkbox", "url", "email", "phone", "checklist", "person", "relation", "rollup", "formula", "created_at", "updated_at", "created_by", "updated_by", "files", "id", "progress", "time", "sprint", "aliases", "sla", "last_contact", "next_step"]],
+    "type": Required[Literal["text", "number", "date", "select", "multiselect", "checkbox", "url", "email", "phone", "checklist", "person", "relation", "rollup", "formula", "created_at", "updated_at", "created_by", "updated_by", "files", "id", "progress", "time", "sprint", "aliases", "sla", "last_contact", "next_step", "button"]],
     "options": list[str],
     "tagOptions": bool,
     "optionColors": dict[str, Literal["gray", "blue", "green", "red", "yellow", "orange", "purple", "pink", "teal"]],
@@ -463,6 +463,7 @@ Field = TypedDict("Field", {
     "requiredWhen": dict[str, Any],  # Since 0.18.0 (#1953), with `required: true`: the property is required only in the records that match these conditions, a filter group as in a view's `filterGroup`. `field` is another property of the same database whose value is stored in the record (not formulas, rollups and other computed ones); such conditions, and those without a value, are left out. A rule on a property you may not see is not sent to you, does not apply to your changes and stays as it is when you save.
     "linkDisplay": Literal["icon"],
     "searchable": bool,
+    "buttonLabel": str,  # Since 0.18.0 (#2087), buttons only: what the button says; without it the property's name
 }, total=False)
 
 # A view of a database (table, board, calendar, …).
@@ -471,6 +472,7 @@ View = TypedDict("View", {
     "name": Required[str],
     "type": Required[Literal["table", "board", "calendar", "gallery", "list", "timeline", "form", "chart", "feed", "sprint", "study", "checklist", "flowlet"]],
     "flowlet": dict[str, Any],
+    "flowletInRecords": bool,
     "chart": dict[str, Any],
     "checklist": dict[str, Any],
     "study": dict[str, Any],
@@ -806,6 +808,13 @@ Health = TypedDict("Health", {
     "failedPushDeliveries": int,
     "objectStorage": Union[Literal["off"], dict[str, Any]],
     "uptimeSeconds": int,
+}, total=False)
+
+ServerErrors = TypedDict("ServerErrors", {
+    "version": Required[Optional[str]],  # Flowplan's version, null when not known
+    "hours": Required[int],
+    "errors": Required[list[dict[str, Any]]],
+    "upstream": Required[list[dict[str, Any]]],
 }, total=False)
 
 # The backend part of the installation details for bug reports. Everyone signed in gets version, channel, build and build date; administrators (a browser session of the admin group – API tokens never carry admin rights) also Node.js, the install method, the database, the storage and the mode. Never host names, addresses or secrets.
@@ -1840,6 +1849,16 @@ CommandProfileClockResult = TypedDict("CommandProfileClockResult", {
     "clock": Required[Literal["12", "24", "auto"]],
 }, total=False)
 
+# Show week numbers in the small calendars. For the caller, on all devices: whether the sidebar's calendar, the start page's month and the date pickers show the number of each week before its row (false, the default). Weeks that start on Monday count by ISO 8601, weeks that start on Sunday from the week with 1 January. Calendar views and "All calendars" keep their own switch. Delivered with the bootstrap as `weekNumbers`.
+CommandProfileWeekNumbers = TypedDict("CommandProfileWeekNumbers", {
+    "action": Required[Literal["profile.weekNumbers"]],
+    "weekNumbers": Required[bool],
+}, total=False)
+
+CommandProfileWeekNumbersResult = TypedDict("CommandProfileWeekNumbersResult", {
+    "weekNumbers": Required[bool],
+}, total=False)
+
 # Choose the postpone options of My tasks. For the caller, on all devices (#1031): which options "Move to …" in My tasks offers, each with `on` and its own setting – `laterToday` (`hours`: 1, 2, 3, 4 or 6 from now), `thisEvening`, `tomorrow` and `tomorrowEvening` (`time`, "HH:MM"), `laterThisWeek` (`days`: 2 to 5, `time`), `weekend` (`day`: 6 Saturday or 7 Sunday, `time`), `nextWeek` (`day`: 1 Monday … 7 Sunday, `time`) and `inAWeek` (in 7 days, the task keeps its time). Each kind at most once; missing ones keep their default, null restores all defaults (tomorrow, next week and in a week on). Times are set only on records whose due date can hold one: later today, this evening and tomorrow evening always set theirs, the others only when the record already has a time. The answer is the whole list in its fixed order. Delivered with the bootstrap as `postponeOptions`.
 CommandProfilePostponeOptions = TypedDict("CommandProfilePostponeOptions", {
     "action": Required[Literal["profile.postponeOptions"]],
@@ -2532,6 +2551,22 @@ CommandTemplatePropertiesResult = TypedDict("CommandTemplatePropertiesResult", {
     "properties": Required[list[dict[str, Any]]],
 }, total=False)
 
+# Press a button of a record. Since 0.18.0 (#2087). Runs the active automations and workflows that have this button (a property of the type `button`) as their trigger, for this one record; they act with the rights of the person who set them up. Needs what changing this property of this record needs: editor rights on the record, an unlocked page and a property that is neither hidden nor locked for the caller. `ran`: rules that ran; `workflows`: workflows started; `used: false`: no active rule or workflow uses the button; `used: true` with `ran` and `workflows` at 0: their conditions did not hold. `record` is there when the press changed the record. 400 when the property is no button, 404 when it does not exist or is hidden. Automations take the trigger `{ type: "button", field }`, workflows the node `trigger.record.button`.
+CommandRowButton = TypedDict("CommandRowButton", {
+    "action": Required[Literal["row.button"]],
+    "pageId": Required[str],
+    "rowId": Required[str],
+    "fieldId": Required[str],  # ID of the button property
+}, total=False)
+
+CommandRowButtonResult = TypedDict("CommandRowButtonResult", {
+    "ran": Required[int],
+    "workflows": Required[int],
+    "used": Required[bool],
+    "record": dict[str, Any],
+    "rowVersion": int,
+}, total=False)
+
 # Make a record repeat when it is done. Needs editor rights on the record. When the record becomes done (the database's done rule), a copy is created with `field` (a date property) moved to the next occurrence and other dates moved by as many days. Monthly and yearly rules keep the day of the month (`day`, default: the current date's day); `weekdays` (1 = Monday) picks days of a weekly rule. `timeZone` (IANA, default UTC) is the zone a timed date's day and local time are counted in. `repeat: null` removes the rule.
 CommandRowRepeat = TypedDict("CommandRowRepeat", {
     "action": Required[Literal["row.repeat"]],
@@ -2577,6 +2612,17 @@ CommandPageDelete = TypedDict("CommandPageDelete", {
 
 CommandPageDeleteResult = TypedDict("CommandPageDeleteResult", {
     "ok": Required[Literal[True]],
+}, total=False)
+
+# Which public links the trash would end. Before page.delete, or pages.bulk with `delete`: which of the pages `pageIds` and the pages below them are published or have an open public link (to the page, to one of its records, or to collect files). The trash ends these for good; page.restore does not bring them back. `forms`: the pages with an open public form, which the trash switches off; restored, it stays off until someone switches it on again, at the same address. Changes nothing.
+CommandPageTrashCheck = TypedDict("CommandPageTrashCheck", {
+    "action": Required[Literal["page.trashCheck"]],
+    "pageIds": Required[list[str]],
+}, total=False)
+
+CommandPageTrashCheckResult = TypedDict("CommandPageTrashCheckResult", {
+    "linked": Required[list[str]],
+    "forms": Required[list[str]],
 }, total=False)
 
 # Archive a page and its sub-pages. Needs editor rights on the page and every sub-page (as moving or deleting it). Archived pages leave the page tree, the default search (`archived=1` includes them), the quick search, My tasks, the graph, related pages and the AI's context, but stay readable and linkable. Not the trash: nothing is deleted after a while. The pages archived together share `archivedAt`. 409 when it is archived already or read-only (`locked`).
@@ -3997,15 +4043,17 @@ CommandNotificationWeeklyResult = TypedDict("CommandNotificationWeeklyResult", {
     "timeZone": Required[str],
 }, total=False)
 
-# Save your own keyboard shortcuts. Replaces the whole set. Keys are actions (search, find, newPage, capture, shortcuts, readMode, sidebar, docList, focusMode, comments, ask, theme, splitView, present, journalToday, foldAll, unfoldAll, back, forward, study, goTasks, goHome, goInbox, workspaceDigits, tabDigits, favoriteDigits), values up to 3 combinations such as `Mod+Alt+N` (`Mod` is ⌘ on Apple devices, Ctrl elsewhere) or sequences of two such as `G T` (G, then T); the digit shortcuts (workspaceDigits, tabDigits, favoriteDigits) take a chord of modifiers alone such as `Mod+Shift`, held with the digits 1 … 9 (at least Mod, Ctrl, Meta or Alt); an empty list removes the shortcut, a missing action uses its default. `{}` resets everything. Instead of `bindings`, `set` changes only the actions it names (null: back to the default), merged into the set as stored now – a shortcut changed meanwhile on another device is kept.
+# Save your own keyboard shortcuts. Replaces the whole set. Keys are actions (search, find, newPage, capture, shortcuts, readMode, sidebar, docList, focusMode, comments, ask, theme, splitView, present, journalToday, foldAll, unfoldAll, back, forward, study, goTasks, goHome, goInbox, callAccept, callDecline, workspaceDigits, tabDigits, favoriteDigits), values up to 3 combinations such as `Mod+Alt+N` (`Mod` is ⌘ on Apple devices, Ctrl elsewhere) or sequences of two such as `G T` (G, then T); the digit shortcuts (workspaceDigits, tabDigits, favoriteDigits) take a chord of modifiers alone such as `Mod+Shift`, held with the digits 1 … 9 (at least Mod, Ctrl, Meta or Alt); an empty list removes the shortcut, a missing action uses its default. `{}` resets everything. Instead of `bindings`, `set` changes only the actions it names (null: back to the default), merged into the set as stored now – a shortcut changed meanwhile on another device is kept. `singleKeys: false` switches off every shortcut of a single letter, digit or punctuation key without Ctrl, ⌘ or Alt (true: on, the default); it is sent alone or with either of the two, and `{}` leaves it as it is.
 CommandShortcutsSave = TypedDict("CommandShortcutsSave", {
     "action": Required[Literal["shortcuts.save"]],
     "bindings": dict[str, list[str]],
     "set": dict[str, Optional[list[str]]],
+    "singleKeys": bool,
 }, total=False)
 
 CommandShortcutsSaveResult = TypedDict("CommandShortcutsSaveResult", {
     "bindings": Required[dict[str, list[str]]],
+    "singleKeys": Required[bool],
 }, total=False)
 
 # Save your start page layout. The widgets of your start page (kind, size, settings) and its look, versioned (`version: 1`, see modules/shared/home-layout-schema.ts). `scope: "workspace"` keeps it for this workspace, `"personal"` makes it your default for every workspace without its own. At most 24 widgets and 24000 bytes. `home.reset` goes back one step, `home.note` saves the text of one note widget, `home.config` one setting changed on a widget itself (`{ widgetId, config: { period } }` of a `myActivity` widget), `home.default` (owners) sets the layout members see by default.
@@ -4206,7 +4254,7 @@ CommandChatRetentionResult = TypedDict("CommandChatRetentionResult", {
     "retentionDays": Required[Optional[int]],
 }, total=False)
 
-# Pin a chat message to its conversation. Who may post there pins (`on: false` unpins); at most 50 per conversation. GET /api/chat/messages lists them in `pinned`.
+# Pin a chat message to its conversation. Who may post there pins (`on: false` unpins); at most 50 per conversation. GET /api/chat/messages lists their IDs in `pinned`, GET /api/chat/pins has the messages.
 CommandChatPin = TypedDict("CommandChatPin", {
     "action": Required[Literal["chat.pin"]],
     "messageId": Required[str],
@@ -4780,7 +4828,7 @@ CommandChatWebhookRevokeResult = TypedDict("CommandChatWebhookRevokeResult", {
 }, total=False)
 
 # One action of the interface, as sent by POST /api/command.
-Command = Union["CommandInboxApply", "CommandInboxRules", "CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandTicketNumbers", "CommandTicketNext", "CommandTimeUndoStart", "CommandStudyPrefs", "CommandStudyCards", "CommandStudyCustom", "CommandStudyOcclusionCreate", "CommandStudyCard", "CommandStudyCardUndo", "CommandStudyInfo", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceUpdate", "CommandWorkspaceTheme", "CommandWorkspaceBranding", "CommandWorkspaceBrandingRemove", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandPdfTemplateList", "CommandPdfTemplateGet", "CommandPdfTemplateSave", "CommandPdfTemplateDelete", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfilePersonalLook", "CommandProfileFont", "CommandProfileTextSize", "CommandProfileSidebarTools", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileVocabularyMarks", "CommandProfileDiscoveryPanels", "CommandProfileDiscoveryFold", "CommandProfileDiscoveryLists", "CommandProfileQuoteShortcut", "CommandProfileGoogleEmbedsAuto", "CommandProfileNextcloudEmbedsAuto", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileToolbarLayoutState", "CommandProfileMotion", "CommandProfileCorners", "CommandProfileInstallHint", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileSubpageList", "CommandProfilePageComments", "CommandProfileStrikeDoneTasks", "CommandProfileWhiteboardCanvas", "CommandProfilePageOpen", "CommandProfileSidebarTabs", "CommandProfileSidebarTabLayout", "CommandProfileSidebarLayout", "CommandProfileSidebarLayoutState", "CommandProfileWorkspaceOrder", "CommandProfilePageMode", "CommandProfileNotificationSound", "CommandProfileTaskDoneSound", "CommandProfileClock", "CommandProfilePostponeOptions", "CommandProfileStartScreen", "CommandProfileDefaultSpace", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandFeaturesCounts", "CommandWorkspaceModules", "CommandWorkspaceDiscoveryPanels", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceOverview", "CommandSpaceMove", "CommandSpaceMoveCheck", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandSpaceReorderChildren", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandE2eeFileMeta", "CommandE2eeFileMove", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandPropertyTarget", "CommandTagScope", "CommandTagUsage", "CommandTagMergeMany", "CommandTagDeleteMany", "CommandTagScopeMany", "CommandPropertyScope", "CommandGroupRename", "CommandGroupUsage", "CommandGroupDelete", "CommandSpaceAccess", "CommandMetaUsage", "CommandPageMoveCheck", "CommandPageMovePlaces", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandTemplateProperties", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageArchive", "CommandPageUnarchive", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandFileRename", "CommandFileMove", "CommandFileMoveCheck", "CommandFolderSameNames", "CommandFolderCheckTree", "CommandFolderCreateTree", "CommandCollectCreate", "CommandCollectUpdate", "CommandCollectRenew", "CommandCollectDelete", "CommandFileCopy", "CommandMediaUse", "CommandMediaToRecord", "CommandMediaToPage", "CommandFilesMerge", "CommandTemplatePurge", "CommandTemplateDraft", "CommandTemplateDraftDiscard", "CommandTemplateContent", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandDatabaseCollapseRelated", "CommandDatabaseFeedFolds", "CommandDatabaseLastView", "CommandViewPersonalFilters", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTaskUpdate", "CommandTaskDelete", "CommandTaskRestore", "CommandTaskMove", "CommandTaskMoveUndo", "CommandTasksBatch", "CommandTasksBatchUndo", "CommandTasksAssignable", "CommandTaskMoveTargets", "CommandPageReminderSet", "CommandPageReminderDelete", "CommandPageReminderList", "CommandTaskTarget", "CommandTasksUnassigned", "CommandTasksFolded", "CommandTasksProperties", "CommandTasksSeen", "CommandFavorite", "CommandFavoriteToday", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageToRecord", "CommandPagesToRecordsPlan", "CommandPagesToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandRowsImportMatch", "CommandRowsImportRelations", "CommandCommentCreate", "CommandCommentResolve", "CommandCommentEdit", "CommandCommentDelete", "CommandCommentRemove", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandDashboardFlowlet", "CommandDatabaseFlowlet", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandInboundSave", "CommandInboundReview", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandIcalCalendarAdd", "CommandIcalCalendarUpdate", "CommandIcalCalendarRemove", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandChatChannelCreate", "CommandChatChannelUpdate", "CommandChatChannelJoin", "CommandChatChannelAdmins", "CommandChatDmOpen", "CommandChatSend", "CommandChatEdit", "CommandChatDelete", "CommandChatReact", "CommandChatRead", "CommandChatNotify", "CommandChatToTask", "CommandChatRetention", "CommandChatPin", "CommandChatSchedule", "CommandChatScheduleCancel", "CommandChatRemind", "CommandChatReceipts", "CommandSchedulingCreate", "CommandSchedulingUpdate", "CommandSchedulingCancel", "CommandSchedulingRespond", "CommandSchedulingVote", "CommandSchedulingDecide", "CommandSchedulingMinutes", "CommandSchedulingActions", "CommandSchedulingGuestLink", "CommandSchedulingGuest", "CommandSchedulingFreebusy", "CommandAppointmentsPage", "CommandAppointmentsCreate", "CommandAppointmentsUpdate", "CommandAppointmentsDelete", "CommandAppointmentsCalendars", "CommandAppointmentsCalendarAnswer", "CommandAppointmentsLink", "CommandAppointmentsLinkDelete", "CommandAppointmentsNoShow", "CommandAppointmentsTeam", "CommandAppointmentsTeamDelete", "CommandAppointmentsTeamMember", "CommandAppointmentsTeamAnswer", "CommandAppointmentsHost", "CommandAppointmentsCancel", "CommandChatStatus", "CommandChatDnd", "CommandChatQuiet", "CommandChatTyping", "CommandChatShowTyping", "CommandChatWebhookCreate", "CommandChatWebhookRegenerate", "CommandChatWebhookRevoke", "CommandOther"]
+Command = Union["CommandInboxApply", "CommandInboxRules", "CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandTicketNumbers", "CommandTicketNext", "CommandTimeUndoStart", "CommandStudyPrefs", "CommandStudyCards", "CommandStudyCustom", "CommandStudyOcclusionCreate", "CommandStudyCard", "CommandStudyCardUndo", "CommandStudyInfo", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceUpdate", "CommandWorkspaceTheme", "CommandWorkspaceBranding", "CommandWorkspaceBrandingRemove", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandPdfTemplateList", "CommandPdfTemplateGet", "CommandPdfTemplateSave", "CommandPdfTemplateDelete", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfilePersonalLook", "CommandProfileFont", "CommandProfileTextSize", "CommandProfileSidebarTools", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileVocabularyMarks", "CommandProfileDiscoveryPanels", "CommandProfileDiscoveryFold", "CommandProfileDiscoveryLists", "CommandProfileQuoteShortcut", "CommandProfileGoogleEmbedsAuto", "CommandProfileNextcloudEmbedsAuto", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileToolbarLayoutState", "CommandProfileMotion", "CommandProfileCorners", "CommandProfileInstallHint", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileSubpageList", "CommandProfilePageComments", "CommandProfileStrikeDoneTasks", "CommandProfileWhiteboardCanvas", "CommandProfilePageOpen", "CommandProfileSidebarTabs", "CommandProfileSidebarTabLayout", "CommandProfileSidebarLayout", "CommandProfileSidebarLayoutState", "CommandProfileWorkspaceOrder", "CommandProfilePageMode", "CommandProfileNotificationSound", "CommandProfileTaskDoneSound", "CommandProfileClock", "CommandProfileWeekNumbers", "CommandProfilePostponeOptions", "CommandProfileStartScreen", "CommandProfileDefaultSpace", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandFeaturesCounts", "CommandWorkspaceModules", "CommandWorkspaceDiscoveryPanels", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceOverview", "CommandSpaceMove", "CommandSpaceMoveCheck", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandSpaceReorderChildren", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandE2eeFileMeta", "CommandE2eeFileMove", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandPropertyTarget", "CommandTagScope", "CommandTagUsage", "CommandTagMergeMany", "CommandTagDeleteMany", "CommandTagScopeMany", "CommandPropertyScope", "CommandGroupRename", "CommandGroupUsage", "CommandGroupDelete", "CommandSpaceAccess", "CommandMetaUsage", "CommandPageMoveCheck", "CommandPageMovePlaces", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandTemplateProperties", "CommandRowButton", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageTrashCheck", "CommandPageArchive", "CommandPageUnarchive", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandFileRename", "CommandFileMove", "CommandFileMoveCheck", "CommandFolderSameNames", "CommandFolderCheckTree", "CommandFolderCreateTree", "CommandCollectCreate", "CommandCollectUpdate", "CommandCollectRenew", "CommandCollectDelete", "CommandFileCopy", "CommandMediaUse", "CommandMediaToRecord", "CommandMediaToPage", "CommandFilesMerge", "CommandTemplatePurge", "CommandTemplateDraft", "CommandTemplateDraftDiscard", "CommandTemplateContent", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandDatabaseCollapseRelated", "CommandDatabaseFeedFolds", "CommandDatabaseLastView", "CommandViewPersonalFilters", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTaskUpdate", "CommandTaskDelete", "CommandTaskRestore", "CommandTaskMove", "CommandTaskMoveUndo", "CommandTasksBatch", "CommandTasksBatchUndo", "CommandTasksAssignable", "CommandTaskMoveTargets", "CommandPageReminderSet", "CommandPageReminderDelete", "CommandPageReminderList", "CommandTaskTarget", "CommandTasksUnassigned", "CommandTasksFolded", "CommandTasksProperties", "CommandTasksSeen", "CommandFavorite", "CommandFavoriteToday", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageToRecord", "CommandPagesToRecordsPlan", "CommandPagesToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandRowsImportMatch", "CommandRowsImportRelations", "CommandCommentCreate", "CommandCommentResolve", "CommandCommentEdit", "CommandCommentDelete", "CommandCommentRemove", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandDashboardFlowlet", "CommandDatabaseFlowlet", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandInboundSave", "CommandInboundReview", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandIcalCalendarAdd", "CommandIcalCalendarUpdate", "CommandIcalCalendarRemove", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandChatChannelCreate", "CommandChatChannelUpdate", "CommandChatChannelJoin", "CommandChatChannelAdmins", "CommandChatDmOpen", "CommandChatSend", "CommandChatEdit", "CommandChatDelete", "CommandChatReact", "CommandChatRead", "CommandChatNotify", "CommandChatToTask", "CommandChatRetention", "CommandChatPin", "CommandChatSchedule", "CommandChatScheduleCancel", "CommandChatRemind", "CommandChatReceipts", "CommandSchedulingCreate", "CommandSchedulingUpdate", "CommandSchedulingCancel", "CommandSchedulingRespond", "CommandSchedulingVote", "CommandSchedulingDecide", "CommandSchedulingMinutes", "CommandSchedulingActions", "CommandSchedulingGuestLink", "CommandSchedulingGuest", "CommandSchedulingFreebusy", "CommandAppointmentsPage", "CommandAppointmentsCreate", "CommandAppointmentsUpdate", "CommandAppointmentsDelete", "CommandAppointmentsCalendars", "CommandAppointmentsCalendarAnswer", "CommandAppointmentsLink", "CommandAppointmentsLinkDelete", "CommandAppointmentsNoShow", "CommandAppointmentsTeam", "CommandAppointmentsTeamDelete", "CommandAppointmentsTeamMember", "CommandAppointmentsTeamAnswer", "CommandAppointmentsHost", "CommandAppointmentsCancel", "CommandChatStatus", "CommandChatDnd", "CommandChatQuiet", "CommandChatTyping", "CommandChatShowTyping", "CommandChatWebhookCreate", "CommandChatWebhookRegenerate", "CommandChatWebhookRevoke", "CommandOther"]
 
 FilterRule = TypedDict("FilterRule", {
     "field": Required[str],
@@ -4810,6 +4858,10 @@ ToolbarLayout = TypedDict("ToolbarLayout", {
 
 # ---- Parameters of the operations ----
 
+ServerErrorsQuery = TypedDict("ServerErrorsQuery", {
+    "hours": int,  # How far back, in whole hours
+}, total=False)
+
 BootstrapQuery = TypedDict("BootstrapQuery", {
     "workspace": str,  # Workspace ID (default: the first)
 }, total=False)
@@ -4827,6 +4879,10 @@ ChatMessagesQuery = TypedDict("ChatMessagesQuery", {
     "before": int,  # Only messages before this seq
     "after": int,  # Only messages after this seq
     "limit": int,  # At most this many (1–100)
+}, total=False)
+
+ChatPinsQuery = TypedDict("ChatPinsQuery", {
+    "channel": Required[str],  # Conversation ID
 }, total=False)
 
 ChatThreadQuery = TypedDict("ChatThreadQuery", {
@@ -5076,7 +5132,7 @@ MediaDuplicatesQuery = TypedDict("MediaDuplicatesQuery", {
 
 MediaQuery = TypedDict("MediaQuery", {
     "workspace": Required[str],  # Workspace ID
-    "kind": Literal["all", "image", "video", "audio", "pdf", "model", "other"],  # Only this kind
+    "kind": Literal["all", "image", "video", "audio", "pdf", "model", "document", "other"],  # Only this kind; `document`: everything but images, videos and audio
     "q": str,  # Name contains
     "page": str,  # Only the files of this page (usage still counts the whole workspace)
     "offset": int,  # Paging offset
@@ -5903,6 +5959,10 @@ class FlowplanClient:
         """Prometheus metrics — Only with `FLOWPLAN_METRICS_TOKEN` set, sent as bearer token. 404 when metrics are off. (GET /api/metrics)"""
         return self._bytes("GET", "/api/metrics", headers=headers)
 
+    def server_errors(self, query: Optional["ServerErrorsQuery"] = None, headers: Optional[dict[str, str]] = None) -> "ServerErrors":
+        """Collected server errors — Since 0.18.0. For an outside monitoring tool, only with `FLOWPLAN_METRICS_TOKEN` set, sent as bearer token; 404 when it is unset. The server errors (`errors`) and the failures of third-party services (`upstream`) seen in the last `hours`, newest first, at most 100 of each; `count` within these hours, `first` and `last` overall (at most 14 days are kept). Messages come as templates: quoted values, names of files and servers, paths and numbers are replaced. Nothing about people or workspaces. Answered with `Cache-Control: no-store`. (GET /api/server-errors)"""
+        return self._json("GET", "/api/server-errors", query=dict(query) if query else None, headers=headers)
+
     def bootstrap(self, query: Optional["BootstrapQuery"] = None, headers: Optional[dict[str, str]] = None) -> "Bootstrap":
         """Workspaces, spaces, pages and members — `workspaces` in the caller's own order (`profile.workspaceOrder`); without `workspace` the first of them. Start here to find IDs. (GET /api/bootstrap)"""
         return self._json("GET", "/api/bootstrap", query=dict(query) if query else None, headers=headers)
@@ -5918,6 +5978,10 @@ class FlowplanClient:
     def chat_messages(self, query: "ChatMessagesQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Messages of a chat conversation — Oldest first: the latest `limit` (default 50, at most 100), older ones with `before` (a `seq`; `hasOlder`), newer ones with `after` (`hasNewer`). Replies of threads only when also sent to the channel. `refs`: the people and pages the texts name (`<@id>`, `<#page:id>`) – a page's title only when you may open it, else null. In encrypted spaces `cipher` instead of `text`. Answered with `Cache-Control: no-store`. (GET /api/chat/messages)"""
         return self._json("GET", "/api/chat/messages", query=dict(query) if query else None, headers=headers)
+
+    def chat_pins(self, query: "ChatPinsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """The pinned messages of a chat conversation — Since 0.18.0. The messages `pinned` of `GET /api/chat/messages` names, wherever in the history or in a thread they are, oldest first. Answered with `Cache-Control: no-store`. (GET /api/chat/pins)"""
+        return self._json("GET", "/api/chat/pins", query=dict(query) if query else None, headers=headers)
 
     def chat_thread(self, query: "ChatThreadQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """A chat thread — A message (or a reply's thread) with all its replies. Answered with `Cache-Control: no-store`. (GET /api/chat/thread)"""
@@ -6392,7 +6456,7 @@ class FlowplanClient:
         return self._json("POST", "/api/time-reports", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
 
     def list_banners(self, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
-        """Banners of the administration for the signed-in person — Banners each person sees until they close them (Administration → Maintenance & notices). Not with API tokens: the answer is empty. Answered with `Cache-Control: no-store`. (GET /api/banners)"""
+        """Banners of the administration for the signed-in person — Banners each person sees until they close them (Settings → Instance → Maintenance & notices). Not with API tokens: the answer is empty. Answered with `Cache-Control: no-store`. (GET /api/banners)"""
         return self._json("GET", "/api/banners", headers=headers)
 
     def maintenance_notice(self, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:

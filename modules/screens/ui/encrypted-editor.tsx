@@ -53,10 +53,12 @@ import {
   TextHTwo,
   TextItalic,
 } from "@phosphor-icons/react";
-import { api, ApiError, download, needsConnection } from "@/modules/ui/ui/ui";
+import { api, ApiError, download, needsConnection, reportError } from "@/modules/ui/ui/ui";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { useNotSaved } from "@/modules/ui/ui/not-saved";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
+import { tr } from "@/modules/i18n/locale-tag";
 import * as e2ee from "@/modules/auth/e2ee";
 import { documentMarkdown } from "@/modules/auth/e2ee-markdown";
 import { exportName } from "@/modules/shared/export-name";
@@ -105,51 +107,72 @@ function encryptedFileNode(spaceId: string, pageId: string) {
         const dom = document.createElement("div");
         dom.className = "e2ee-file";
         dom.contentEditable = "false";
-        let destroyed = false;
         const name = String(node.attrs.name || "");
         const mime = String(node.attrs.mime || "");
-        let url = "";
+        let url = "",
+          gone = false;
         const fetchPlain = async () => {
           const response = await fetch(`/api/files/${node.attrs.fileId}`, { cache: "no-store" });
-          if (!response.ok) throw new Error(String(response.status));
-          const file = await e2ee.decryptFile((v) => spaceKey(spaceId, v), pageId, new Uint8Array(await response.arrayBuffer()));
+          if (!response.ok) throw new ApiError(response.status === 404 ? tr("Die Datei gibt es nicht mehr.", "The file no longer exists.") : tr("Die Datei konnte nicht geladen werden.", "The file could not be loaded."), response.status);
+          const sealed = new Uint8Array(await response.arrayBuffer());
+          const file = await e2ee.decryptFile((v) => spaceKey(spaceId, v), pageId, sealed).catch(() => {
+            throw new Error(tr("Die Datei lässt sich mit deinen Schlüsseln nicht öffnen.", "The file can't be opened with your keys."));
+          });
           return new Blob([file.bytes], { type: file.mime || "application/octet-stream" });
         };
         if (mime.startsWith("image/")) {
           const img = document.createElement("img");
           img.alt = name;
-          dom.append(img);
-          fetchPlain()
-            .then((blob) => {
-              if (destroyed) return;
-              url = URL.createObjectURL(blob);
-              // For the viewer: which pictures may open on their own.
-              img.dataset.mime = blob.type;
-              img.src = url;
-            })
-            .catch(() => dom.classList.add("failed"));
+          const failed = document.createElement("p");
+          const again = document.createElement("button");
+          again.type = "button";
+          again.className = "button compact";
+          again.textContent = tr("Erneut versuchen", "Try again");
+          const show = () => {
+            dom.classList.remove("failed");
+            dom.replaceChildren(img);
+            fetchPlain()
+              .then((blob) => {
+                if (gone) return;
+                url = URL.createObjectURL(blob);
+                // For the viewer: which pictures may open on their own.
+                img.dataset.mime = blob.type;
+                img.src = url;
+              })
+              .catch(() => {
+                if (gone) return;
+                dom.classList.add("failed");
+                failed.textContent = `${name ? `${name}: ` : ""}${tr("Das Bild konnte nicht geladen werden.", "The image could not be loaded.")}`;
+                dom.replaceChildren(failed, again);
+              });
+          };
+          again.onclick = show;
+          show();
         } else {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "e2ee-file-download";
           button.textContent = `🔒 ${name}`;
           button.onclick = () => {
-            dom.classList.remove("failed");
-            fetchPlain().then((blob) => {
-              if (destroyed) return;
-              const link = document.createElement("a");
-              link.href = URL.createObjectURL(blob);
-              link.download = name || "file";
-              setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-              link.click();
-            }).catch(() => dom.classList.add("failed"));
+            button.disabled = true;
+            fetchPlain()
+              .then((blob) => {
+                if (gone) return;
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = name || "file";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+              })
+              .catch((e) => reportError(e))
+              .finally(() => (button.disabled = false));
           };
           dom.append(button);
         }
         return {
           dom,
-          destroy() {
-            destroyed = true;
+          destroy: () => {
+            gone = true;
             if (url) URL.revokeObjectURL(url);
           },
         };
@@ -221,6 +244,7 @@ export default function EncryptedEditor({
   onError: (message: string) => void;
 }) {
   const t = useT();
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   // The callbacks change with every render of the page; the sync keeps
   // the latest without reconnecting.
   const report = useLiveRef({ onStatus, onError });
@@ -590,7 +614,7 @@ export default function EncryptedEditor({
   const uploadLabel = uploading ? t("Wird verschlüsselt hochgeladen …", "Uploading encrypted …") : t("Datei oder Bild verschlüsselt hinzufügen", "Add an encrypted file or image");
   return (
     <div className="e2ee-document">
-      <div className="e2ee-toolbar position-sticky top-[0] z-2 flex flex-wrap items-center gap-fixed-4 mb-fixed-12 p-[theme(--spacing-fixed-6)_0] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--bg)]" role="toolbar" aria-label={t("Formatierung", "Formatting")}>
+      <div ref={toolbarKeys} className="e2ee-toolbar position-sticky top-[0] z-2 flex flex-wrap items-center gap-fixed-4 mb-fixed-12 p-[theme(--spacing-fixed-6)_0] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--bg)]" role="toolbar" aria-label={t("Formatierung", "Formatting")}>
         <span className="e2ee-badge mr-fixed-8 p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-8)] rounded-control" title={t("Ende-zu-Ende-verschlüsselt: Der Server sieht nur Chiffretext.", "End-to-end encrypted: the server only sees ciphertext.")}>
           <LockKey size={14} weight="fill" />
           {t("Ende-zu-Ende-verschlüsselt", "End-to-end encrypted")}

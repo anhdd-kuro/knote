@@ -13,7 +13,7 @@ import { AdminDirectory, adminRequestError, useDirectory } from "@/modules/setti
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { useAdminData } from "../admin-context";
-import { AdminLoading } from "../shell";
+import { AdminPending } from "../shell";
 import { APP_DAY_CHOICES, REMEMBER_DAY_CHOICES, SESSION_HOUR_CHOICES } from "@/modules/auth/session-choices";
 import { AdminStatus, FixLink, InstanceNumber, InstanceSelect, InstanceSwitch, useDocs, type StatusItem } from "./parts";
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -28,7 +28,7 @@ export default function SigninSection() {
   const directory = useDirectory(onError);
   // "SSO / Verzeichnis einrichten …" (modules/settings/ui/sso-wizard.tsx).
   const [wizard, setWizard] = useState(false);
-  if (!data) return <AdminLoading />;
+  if (!data) return <AdminPending />;
   const s = data.settings;
   const local = Object.values(data.localAccounts || {});
   const secured = local.filter((a) => a.totp || a.passkeys).length;
@@ -130,8 +130,8 @@ export default function SigninSection() {
           field="inactiveDays"
           label={t("Inaktive Konten sperren", "Block inactive accounts")}
           description={t(
-            "Nach so vielen Tagen ohne Anmeldung wird ein Konto deaktiviert (mindestens 30). Leer = nie.",
-            "After this many days without signing in an account is disabled (at least 30). Empty = never.",
+            "Nach so vielen Tagen ohne Anmeldung wird ein Konto gesperrt (mindestens 30). Leer = nie.",
+            "After this many days without signing in an account is blocked (at least 30). Empty = never.",
           )}
           unit={t("Tage", "days")}
           min={30}

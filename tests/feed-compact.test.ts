@@ -52,6 +52,7 @@ class FakeResizeObserver {
   }
 }
 const browser = {
+  EventTarget: win.EventTarget,
   window: win,
   IntersectionObserver: FakeIntersectionObserver,
   ResizeObserver: FakeResizeObserver,

@@ -13,6 +13,7 @@ import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, typ
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { ArrowLeft, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { Select } from "@/modules/ui/ui/select";
 import { PageMarks } from "@/modules/ui/ui/page-marks";
 import { PageIcon, SIDEBAR_EMOJI } from "@/modules/ui/ui/ui";
 import { relativeTime } from "@/modules/ui/ui/format";
@@ -220,7 +221,7 @@ export function DocumentList({
           />
         </div>
         <div className="doclist-options flex items-center justify-between flex-wrap gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-10)] [font-size:var(--text-xs)] text-secondary-text">
-          <select
+          <Select
             className="doclist-sort flex-[0_1_auto] w-auto max-w-full h-fixed-26 p-[0_theme(--spacing-fixed-4)]"
             aria-label={t("Sortieren", "Sort")}
             value={sortValue}
@@ -234,7 +235,7 @@ export function DocumentList({
             <option value="updated-asc">{t("Am längsten unverändert", "Least recently updated")}</option>
             <option value="title-asc">{t("Titel A–Z", "Title A–Z")}</option>
             <option value="title-desc">{t("Titel Z–A", "Title Z–A")}</option>
-          </select>
+          </Select>
           <label className="doclist-deep inline-flex flex-row items-center m-[0] [font-weight:400] gap-fixed-5 whitespace-nowrap">
             <input type="checkbox" checked={prefs.deep} onChange={(e) => setPrefs({ deep: e.target.checked })} />
             {t("Mit Unterseiten", "Include sub-pages")}

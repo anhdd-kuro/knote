@@ -2,8 +2,8 @@
 // The draft of stored settings: it follows them while untouched; once
 // something was changed it stays, also when they change elsewhere meanwhile
 // (`stale`, said by <DraftConflict>).
-import { useEffectEvent, useState } from "react";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useRef, useEffectEvent, useState } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useT } from "@/modules/i18n/ui/i18n";
 
 export function useStoredDraft<T>(stored: T) {
@@ -21,12 +21,15 @@ export function useStoredDraft<T>(stored: T) {
   return { draft, setDraft, dirty, stale: dirty && now !== base, reload };
 }
 
-// The form's word to the dialog around it (Modal's `dirty`).
+// The form's word to the dialog around it (Modal's `dirty`): at once, a key
+// pressed right after the typing already meets it.
 export function useReportDirty(dirty: boolean, onDirty: ((dirty: boolean) => void) | undefined) {
   const report = useEffectEvent((value: boolean) => onDirty?.(value));
-  useSubscription(() => {
+  const written = useRef(false);
+  useLayoutSync(() => {
+    written.current = dirty;
     report(dirty);
-    return () => report(false);
+    return () => { if (written.current) report(false); };
   }, [dirty]);
 }
 

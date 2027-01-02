@@ -267,9 +267,10 @@ export function nodeSummary(node: WorkflowNode, ws: Workspace, ctx: DisplayConte
     case "trigger.form.submitted":
     case "trigger.record.date":
     case "trigger.record.sla":
+    case "trigger.record.button":
     case "action.record.create":
     case "action.record.find":
-      return c.database ? `„${page(c.database)}“` : t("Datenbank wählen", "Choose a database");
+      return c.database ? t(`„${page(c.database)}“`, `“${page(c.database)}”`) : t("Datenbank wählen", "Choose a database");
     case "trigger.page.created":
     case "trigger.page.changed":
     case "trigger.page.moved":
@@ -280,8 +281,13 @@ export function nodeSummary(node: WorkflowNode, ws: Workspace, ctx: DisplayConte
     case "trigger.flowlet.event":
       return isConfigText(c.event) && c.event ? `${c.event} · ${scope(c.scope)}` : t("Ereignis des Flowlets wählen", "Choose the Flowlet’s event");
     case "action.flowlet.run":
-      return isConfigText(c.action) && c.action ? `${c.action}${c.database ? ` · „${page(c.database)}“` : ""}` : t("Aktion wählen", "Choose an action");
+      return isConfigText(c.action) && c.action ? `${c.action}${c.database ? ` · ${t(`„${page(c.database)}“`, `“${page(c.database)}”`)}` : ""}` : t("Aktion wählen", "Choose an action");
     case "trigger.schedule": {
+      if (c.freq === "hourly") {
+        const minute = String(c.minute ?? 0).padStart(2, "0");
+        const n = Number(c.interval ?? 1);
+        return n === 1 ? t(`stündlich zur Minute ${minute}`, `hourly at minute ${minute}`) : t(`alle ${n} Stunden zur Minute ${minute}`, `every ${n} hours at minute ${minute}`);
+      }
       // The zone when it is not the viewer's: "täglich · 23:55 (UTC)" is 00:55 in Berlin.
       const zone = (isConfigText(c.timeZone) && c.timeZone) || ctx.timeZone || "UTC";
       const own = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -305,7 +311,7 @@ export function nodeSummary(node: WorkflowNode, ws: Workspace, ctx: DisplayConte
       return refText(c.page, ws, ctx, t);
     case "action.task.create": {
       const text = showText(String(c.text || ""), ctx).slice(0, 50) || t("Text schreiben", "Write the text");
-      if (c.target === "personal") return t(`„${text}“ in die eigene Aufgabenseite`, `“${text}” into the own task page`);
+      if (c.target === "personal") return t(`„${text}“ in die eigene Aufgabenseite`, `“${text}” into the personal task page`);
       return c.page ? t(`„${text}“ in „${refText(c.page, ws, ctx, t)}“`, `“${text}” into “${refText(c.page, ws, ctx, t)}”`) : t("Seite wählen", "Choose a page");
     }
     case "notify.person": {
@@ -380,7 +386,7 @@ export function nodeSummary(node: WorkflowNode, ws: Workspace, ctx: DisplayConte
       return `${where} · ${n === 1 ? t("1 Terminart", "1 appointment type") : t(`${n} Terminarten`, `${n} appointment types`)}`;
     }
     case "trigger.journal.day":
-      return c.journal ? `„${page(c.journal)}“` : t("jedes Journal", "any journal");
+      return c.journal ? t(`„${page(c.journal)}“`, `“${page(c.journal)}”`) : t("jedes Journal", "any journal");
     case "action.journal.read":
     case "action.journal.append": {
       if (!c.journal) return t("Journal wählen", "Choose a journal");

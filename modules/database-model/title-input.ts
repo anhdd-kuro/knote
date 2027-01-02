@@ -24,7 +24,7 @@ type Member = { id: string; name: string; email?: string };
 // value Flowplan works out (formula, rollup; IDs and the like from before
 // #463).
 export type TitleMode = "text" | "typed" | "editor" | "readonly";
-const READONLY: FieldType[] = ["formula", "rollup", "id", "progress", "time", "sla", "last_contact", "next_step", "created_at", "updated_at", "created_by", "updated_by"];
+const READONLY: FieldType[] = ["formula", "rollup", "id", "progress", "time", "sla", "last_contact", "next_step", "button", "created_at", "updated_at", "created_by", "updated_by"];
 const TEXT: FieldType[] = ["text", "url", "email", "phone"];
 export function titleMode(field: Pick<Field, "type" | "tagOptions" | "multiPerson">): TitleMode {
   if (READONLY.includes(field.type)) return "readonly";
@@ -237,7 +237,7 @@ function optionError(field: TitleField, t: Translate) {
 // ---- Showing the title ----
 
 // One person's name, or several (#535) separated by commas.
-const peopleNames = (value: Row["cells"][string], members: Member[] = []) =>
+const peopleNames = (value: Row["cells"][string], members: readonly Member[] = []) =>
   personIds(value)
     .map((id) => members.find((m) => m.id === id)?.name ?? "")
     .filter(Boolean)
@@ -265,7 +265,7 @@ export function titleEditText(field: TitleField, value: Row["cells"][string], co
 }
 // The title as the table's first column shows it (the breadcrumb, the
 // record's header): dates and numbers formatted, people by name.
-export function titleDisplayText(field: TitleField, value: Row["cells"][string], context: { zone?: string; members?: Member[] } & CellLabelContext = {}): string {
+export function titleDisplayText(field: TitleField, value: Row["cells"][string], context: { zone?: string; members?: readonly Member[] } & CellLabelContext = {}): string {
   // Results as their cells say them: a yes/no in words, a rollup in the
   // currency of what it sums up.
   if (field.type === "formula" || field.type === "rollup") return cellLabel({ id: "", ...field }, value, context);

@@ -8,6 +8,9 @@ import type { Identity, Page } from "@/modules/shared/types";
 
 // "model": 3D and CAD files (#384, modules/files/model-formats.ts), stored as model/*.
 export type MediaKind = "all" | "image" | "video" | "audio" | "pdf" | "model" | "other";
+// What a list may be narrowed to: "document" is everything but pictures,
+// videos and audio (the picker's "Dokumente").
+export type MediaFilterKind = MediaKind | "document";
 export type MediaUsage = "all" | "unused";
 export type MediaItem = {
   id: string;
@@ -66,9 +69,10 @@ export const kindSql = {
   audio: "f.mime LIKE 'audio/%'",
   pdf: "f.mime='application/pdf'",
   model: "f.mime LIKE 'model/%'",
+  document: "f.mime NOT LIKE 'image/%' AND f.mime NOT LIKE 'video/%' AND f.mime NOT LIKE 'audio/%'",
   other:
     "f.mime NOT LIKE 'image/%' AND f.mime NOT LIKE 'video/%' AND f.mime NOT LIKE 'audio/%' AND f.mime<>'application/pdf' AND f.mime NOT LIKE 'model/%'",
-} satisfies Record<Exclude<MediaKind, "all">, string>;
+} satisfies Record<Exclude<MediaFilterKind, "all">, string>;
 
 // May this person delete files of the page (move them to the trash, restore
 // or delete them for good)? The same right as editing the page, for full
@@ -91,7 +95,7 @@ async function mayEditFiles(user: Identity, page: Page) {
   return role === "editor" || role === "owner";
 }
 
-type FileFilter = { kind?: MediaKind; query?: string; pageId?: string };
+type FileFilter = { kind?: MediaFilterKind; query?: string; pageId?: string };
 type FileRow = Page & {
   file_id: string;
   file_name: string;
@@ -192,7 +196,7 @@ export async function mediaNames(user: Identity, workspaceId: string, options: F
 export async function mediaLibrary(
   user: Identity,
   workspaceId: string,
-  options: { kind?: MediaKind; query?: string; pageId?: string; offset?: number; usage?: MediaUsage; chat?: boolean } = {},
+  options: { kind?: MediaFilterKind; query?: string; pageId?: string; offset?: number; usage?: MediaUsage; chat?: boolean } = {},
 ) {
   const offset = Math.max(0, Math.floor(options.offset || 0));
   const entries = await mediaEntries(user, workspaceId, options);
@@ -240,7 +244,7 @@ export async function mediaLibrary(
     total: shown.length,
     bytes: shown.reduce((sum, i) => sum + i.size, 0),
     // Unused files under the same type and name filter, and those of them
-    // this person may delete ("Delete all unused").
+    // this person may delete ("Move all unused to the trash").
     unused: unused.length,
     unusedDeletable: unused.filter((e) => e.canDelete).length,
     // Files that look like duplicates under the same filter (#947): the

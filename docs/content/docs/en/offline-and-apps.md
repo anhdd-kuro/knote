@@ -124,9 +124,7 @@ In your capture inbox, **Sort** shows one item at a time with a suggested destin
 
 ### Bookmarks
 
-Bookmarks land in the **Bookmarks** database of the chosen space, created on first use with link, website, folder, note, date and "read" and the views All, Cards and Unread. The record holds the article text. **Choose bookmarks file** imports the HTML file that Chrome, Edge, Firefox and Safari create when exporting bookmarks – including folders and dates; links that already exist are skipped; [Check links](/archive-and-upkeep#check-links) finds dead ones.
-
-[**Check links**](/browser-extension#finding-broken-links). {since=0.15.0}
+Bookmarks land in the **Bookmarks** database of the chosen space, created in your language on first use with link, website, folder, note, date and "read" and the views All, Cards and Unread. The record holds the article text. **Choose bookmarks file** imports the HTML file that Chrome, Edge, Firefox and Safari create when exporting bookmarks – including folders and dates; links that already exist are skipped; [Check links](/browser-extension#finding-broken-links) finds [dead links](/archive-and-upkeep#check-links). {since=0.15.0}
 
 ## Light and dark
 

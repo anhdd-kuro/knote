@@ -245,7 +245,7 @@ function VocabularyCard({ Document }: { Document: DocumentView }) {
   return createPortal(
     <div
       ref={card}
-      className="link-preview vocabulary-preview pointer-events-auto top-(--vocabulary-top,0) left-(--vocabulary-left,0) block max-h-(--vocabulary-max,22.5rem) w-85 overflow-auto overscroll-contain rounded-(--radius-lg) p-0 text-start outline-none focus-visible:border-ring"
+      className="link-preview vocabulary-preview pointer-events-auto top-(--vocabulary-top,0) left-(--vocabulary-left,0) block max-h-(--vocabulary-max,22.5rem) w-85 overflow-auto overscroll-contain rounded-(--radius-lg) p-0 text-start outline-none focus-visible:outline-2 focus-visible:outline-primary"
       role="dialog"
       aria-label={title}
       tabIndex={-1}

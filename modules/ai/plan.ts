@@ -64,9 +64,9 @@ import { cellPatch, createdResult, databaseTarget, documentTarget, editable, mem
 import { applyPageEdits } from "./page-edits";
 import { parseMarkdown } from "./page-edit";
 import { makePlanStepSchema } from "./plan-step-schema";
-import { undoSchema, isRef, PLAN_LIMITS, PLAN_TOOLS, planRef, type PlanPreview, type PlanStepResult, type PlanUndo, type PlanUndoResult, type PlanView } from "./plan-shared";
+import { undoSchema, isRef, PLAN_LIMITS, planRef, type PlanPreview, type PlanStepResult, type PlanUndo, type PlanUndoResult, type PlanView } from "./plan-shared";
 
-export { PLAN_LIMITS, PLAN_TOOLS };
+export { PLAN_LIMITS };
 
 // ---- The steps ----
 

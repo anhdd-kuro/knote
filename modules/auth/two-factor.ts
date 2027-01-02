@@ -318,7 +318,7 @@ export async function completeSignIn(token: string | undefined, input: Parameter
   // A dormant account goes on to its reactivation link (modules/auth/dormant-accounts.ts).
   const u = usersTable;
   const [user] = await orm.select({ disabled: u.disabled, disabled_reason: u.disabled_reason }).from(u).where(eq(u.id, pending.userId)).limit(1);
-  if (lockedOut(user && { ...user, disabled: user.disabled ?? 0 })) throw new HttpError(403, t("Dieses Konto ist deaktiviert.", "This account is disabled."));
+  if (lockedOut(user && { ...user, disabled: user.disabled ?? 0 })) throw new HttpError(403, t("Dieses Konto ist gesperrt.", "This account is blocked."));
   await checkSecondFactor(pending.userId, code, address, t, now);
   await orm.delete(loginFailuresTable).where(eq(loginFailuresTable.key, `totp:${pending.userId}`));
   return { userId: pending.userId, groups: await signInGroups(pending.userId), remember: pending.remember };

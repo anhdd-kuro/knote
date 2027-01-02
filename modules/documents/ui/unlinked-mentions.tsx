@@ -5,7 +5,7 @@ import { documentError, documentFailed, useDocumentScope } from "./document-acti
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { CaretDown, CaretRight, LinkSimple } from "@phosphor-icons/react";
+import { CaretRight, LinkSimple } from "@phosphor-icons/react";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { recordPart } from "@/modules/databases/record-context-client";
 import { useDiscoveryLists, useDiscoveryListsSaved } from "@/modules/documents/discovery-lists-client";
@@ -58,9 +58,9 @@ export function UnlinkedMentions({
   if (!mentions.length) return null;
   return (
     <section className="unlinked-mentions">
-      <button type="button" className="unlinked-toggle inline-flex items-center gap-fixed-6 [font-weight:600]" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? <CaretDown size={13} /> : <CaretRight size={13} />}
-        {t("Nicht verlinkte Erwähnungen", "Unlinked mentions")}{" "}<small>{mentions.length}</small>
+      <button type="button" className="related-pages-toggle inline-flex items-center gap-fixed-6 [font-weight:600]" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <CaretRight size={13} weight="bold" className="page-properties-caret" aria-hidden />
+        <span className="related-pages-label">{t("Nicht verlinkte Erwähnungen", "Unlinked mentions")}</span> <span className="related-pages-count">· {mentions.length}</span>
       </button>
       {open && (
         <MentionList

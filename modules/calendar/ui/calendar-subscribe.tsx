@@ -1,10 +1,12 @@
 "use client";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { calendarError } from "./calendar-error";
+import { calendarError, calendarLoadError } from "./calendar-error";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useState } from "react";
 import { CalendarPlus } from "@phosphor-icons/react";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { canInstallProfile, installProfile } from "./caldav-profile-install";
@@ -50,6 +52,8 @@ export function SubscribeDialog({ pageId, viewId, open, onClose }: { pageId: str
 function Subscription({ pageId, viewId }: { pageId: string; viewId: string }) {
   const t = useT();
   const [active, setActive] = useState<boolean>();
+  const [error, setError] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -57,11 +61,13 @@ function Subscription({ pageId, viewId }: { pageId: string; viewId: string }) {
   const readFeed = useCallback((signal: AbortSignal) =>
     api<{ active: boolean; caldav?: boolean }>(`/api/calendar-feed?page=${pageId}&view=${encodeURIComponent(viewId)}`, undefined, {}, signal), [pageId, viewId]);
   useAbortableTask(readFeed, {
+    reload: retry,
+    onStart: () => setError(null),
     onSuccess: (r) => {
       setActive((current) => current ?? r.active);
       setCaldav((current) => current ?? !!r.caldav);
     },
-    onError: (e) => setMessage(calendarError(e)),
+    onError: (e) => setError(calendarLoadError(e)),
   });
   const act = async (action: "calendar.feed" | "calendar.feed.revoke") => {
     if (
@@ -87,7 +93,11 @@ function Subscription({ pageId, viewId }: { pageId: string; viewId: string }) {
       <p className="muted">
         {t("Dein persönlicher Link zeigt die Einträge dieser Ansicht in Apple Kalender, Google Kalender oder Outlook – nur, was du sehen darfst, mit Wiederholungen. Kalender-Apps holen Änderungen je nach Anbieter alle 30 Minuten bis einige Stunden.", "Your personal link shows the records of this view in Apple Calendar, Google Calendar or Outlook – only what you may see, with recurrences. Calendar apps fetch changes every 30 minutes to a few hours, depending on the provider.")}
       </p>
-      {url ? (
+      {active === undefined ? (
+        <LoadState error={error} onRetry={() => setRetry((n) => n + 1)} size="sm">
+          <ListSkeleton rows={2} />
+        </LoadState>
+      ) : url ? (
         <>
           <label className="display-grid gap-1.5 text-[0.8125rem] font-semibold">
             {t("Abo-Link (nur jetzt sichtbar)", "Subscription link (visible only now)")}
@@ -121,7 +131,7 @@ function Subscription({ pageId, viewId }: { pageId: string; viewId: string }) {
         <p className="muted small">{t("Ein Abo ist aktiv. Ein neuer Link macht den alten ungültig.", "A subscription is active. A new link makes the old one invalid.")}</p>
       )}
       {message && <p role="status">{message}</p>}
-      <CalDavSync pageId={pageId} viewId={viewId} active={!!caldav} onChange={setCaldav} />
+      {caldav !== undefined && <CalDavSync pageId={pageId} viewId={viewId} active={caldav} onChange={setCaldav} />}
     </div>
   );
 }

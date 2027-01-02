@@ -3,7 +3,7 @@
 // names and readable values of what changed, the address in Flowplan, and
 // the due records of a workspace for the daily digest.
 import { z } from "zod";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, or, inArray } from "drizzle-orm";
 import { all } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -11,6 +11,7 @@ import { filesTable } from "@/modules/platform/db-schema/files";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { cellText } from "@/modules/shared/cell-text";
 import type { Locale } from "@/modules/i18n/i18n";
 import { contentLocale } from "@/modules/platform/content-locale";
@@ -104,7 +105,7 @@ async function display(field: Field, value: Cells[string], reader: Identity | nu
     const names = await mapAsync(fileUrls(value).slice(0, 20), async (url) => {
       const fid = fileIdOf(url);
       if (!fid) return url;
-      return (await orm.select({ name: f.name }).from(f).where(and(eq(f.id, fid), eq(f.page_id, page.id))).limit(1))[0]?.name ?? "";
+      return (await orm.select({ name: f.name }).from(f).where(and(eq(f.id, fid), or(eq(f.page_id, page.id), inArray(f.id, orm.select({ id: fileLinksTable.file_id }).from(fileLinksTable).where(eq(fileLinksTable.page_id, page.id)))))).limit(1))[0]?.name ?? "";
     });
     return names.filter(Boolean).join(", ");
   }

@@ -21,6 +21,7 @@ export default function ColumnHeaderMenu({
   x,
   y,
   name,
+  sortable,
   fieldChanges,
   viewEditable,
   canHide,
@@ -52,6 +53,8 @@ export default function ColumnHeaderMenu({
   x: number;
   y: number;
   name: string;
+  // Off for a button (#2087): nothing to sort or filter by.
+  sortable: boolean;
   fieldChanges: boolean;
   viewEditable: boolean;
   canHide: boolean;
@@ -108,7 +111,7 @@ export default function ColumnHeaderMenu({
   }
   group(first);
   const view: ContextMenuItem[] = [];
-  if (can.sort) {
+  if (can.sort && sortable) {
     view.push(
       { icon: <Funnel />, label: t("Filtern", "Filter"), run: onFilter },
       {

@@ -21,7 +21,9 @@ import {
   Triangle,
   X,
 } from "@phosphor-icons/react";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { colorName } from "@/modules/shared/color-names";
 import { PEN_COLORS } from "@/modules/notebooks/ink/presets";
 import type { RulerMode } from "@/modules/notebooks/ink/ruler";
 import { SHAPE_TOOL_KINDS, dragShape, type ShapeToolKind } from "@/modules/notebooks/ink/shape-recognize";
@@ -153,6 +155,7 @@ export function ShapeFillSection({ editor }: { editor: InkEditor }) {
   const t = useT();
   const id = useId();
   const settings = useShapeSettings();
+  const fills = [null, ...PEN_COLORS];
   const swatch = (value: string | null, color: string, label: string) => {
     const on = settings.fillColor === value;
     return (
@@ -161,6 +164,7 @@ export function ShapeFillSection({ editor }: { editor: InkEditor }) {
         type="button"
         role="radio"
         aria-checked={on}
+        tabIndex={tabStop(fills.indexOf(value), fills.indexOf(settings.fillColor))}
         aria-label={label}
         title={label}
         className={`ink-swatch${value ? "" : " ink-swatch-same"}${on ? " active" : ""}`}
@@ -179,10 +183,10 @@ export function ShapeFillSection({ editor }: { editor: InkEditor }) {
         onChange={(fill) => setShapeSettings({ fill })}
       />
       {settings.fill && (
-        <div className="ink-panel-swatches flex flex-wrap items-center gap-fixed-8 ink-panel-fills p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-16)_theme(--spacing-fixed-10)]" role="radiogroup" aria-label={t("Füllfarbe", "Fill colour")}>
+        <div className="ink-panel-swatches flex flex-wrap items-center gap-fixed-8 ink-panel-fills p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-16)_theme(--spacing-fixed-10)]" role="radiogroup" aria-label={t("Füllfarbe", "Fill colour")} onKeyDown={choiceKeys}>
           {swatch(null, editor.style.color, t("Wie die Linie", "Same as the line"))}
           <span className="ink-panel-swatch-sep w-fixed-1 h-fixed-22 m-[0_theme(--spacing-fixed-2)] [background:var(--border)]" aria-hidden="true" />
-          {PEN_COLORS.map((c) => swatch(c, c, t(`Füllung ${c}`, `Fill ${c}`)))}
+          {PEN_COLORS.map((c) => swatch(c, c, t(`Füllung ${colorName(c, t)}`, `Fill ${colorName(c, t)}`)))}
         </div>
       )}
     </section>
@@ -243,7 +247,6 @@ export function RulerToggle({ editor }: { editor: InkEditor }) {
     <button
       ref={attachRulerToggle}
       type="button"
-      aria-pressed={!!ruler}
       className={ruler ? "active" : ""}
       aria-label={ruler ? t("Lineal ausblenden", "Hide ruler") : t("Lineal einblenden", "Show ruler")}
       title={ruler ? t("Lineal ausblenden", "Hide ruler") : t("Lineal: mit einem Finger schieben, mit zwei drehen; mit dem Stift an der Kante zeichnen", "Ruler: move with one finger, turn with two; draw along the edge with the pen")}

@@ -338,15 +338,18 @@ export function Onboarding<RefreshResult>({
   const importedPages = imported ? imported.rootIds.slice(0, 5).map((id) => ({ id, title: title(id, t("Importierte Seite", "Imported page")) })) : [];
   const stopped = busy || importing;
   return (
-    <Modal sheet={false}
+    <Modal
       open
       wide
+      sheet={setupOnly}
       className="onboarding"
       title={setupOnly ? t("Instanz einrichten", "Set up the instance") : t("Willkommen bei K-Note", "Welcome to K-Note")}
       onClose={() => { if (!importing) return skipAll(); }}
       onOpenAutoFocus={(e) => {
         e.preventDefault();
-        heading.current?.focus({ preventScroll: true });
+        // The setup alone has no heading of its own: the dialog, which its
+        // title names, takes the focus instead of the X.
+        (setupOnly ? (e.target as HTMLElement) : heading.current)?.focus({ preventScroll: true });
       }}
     >
       {!setupOnly && <ol className="onboarding-steps flex gap-fixed-6 m-[0_0_theme(--spacing-fixed-18)] p-[0] [list-style:none]" aria-label={t("Schritte", "Steps")}>
@@ -469,9 +472,12 @@ export function Onboarding<RefreshResult>({
           </section>
         )}
         {current === "setup" && (
-          <section aria-labelledby="onboarding-setup">
-            <HardDrives size={28} weight="duotone" className="onboarding-mark" aria-hidden />
-            <h2 id="onboarding-setup" tabIndex={-1} ref={heading}>{t("Instanz einrichten", "Set up the instance")}</h2>
+          <section aria-labelledby={setupOnly ? undefined : "onboarding-setup"}>
+            {/* On its own the dialog's title says it. */}
+            {!setupOnly && <>
+              <HardDrives size={28} weight="duotone" className="onboarding-mark" aria-hidden />
+              <h2 id="onboarding-setup" tabIndex={-1} ref={heading}>{t("Instanz einrichten", "Set up the instance")}</h2>
+            </>}
             <AdminSetup short={!setupOnly} mutate={mutate} onOpenSection={(hash) => leaveTo(hash)} />
           </section>
         )}
@@ -508,7 +514,7 @@ export function Onboarding<RefreshResult>({
             )}
             {tool && (
               <details className="onboarding-more">
-                <summary>{t(`Was du aus ${tool.name} kennst – und wie es in K-Note heißt.`, `What you know from ${tool.name} – and what it is called in K-Note.`)}</summary>
+                <summary className="fold-summary">{t(`Was du aus ${tool.name} kennst – und wie es in K-Note heißt.`, `What you know from ${tool.name} – and what it is called in K-Note.`)}</summary>
                 <TermsTable source={tool.id} />
                 <p className="muted small onboarding-terms-later">
                   {t(
@@ -556,7 +562,7 @@ export function Onboarding<RefreshResult>({
             )}
             {space && canCreate && (
               <details className="onboarding-more">
-                <summary>{t("Gleich Seiten anlegen (optional)", "Create pages right away (optional)")}</summary>
+                <summary className="fold-summary">{t("Gleich Seiten erstellen (optional)", "Create pages right away (optional)")}</summary>
                 <p className="muted">
                   {t(`Wir erstellen die gewählten Seiten im Bereich „${space.name}“. Du kannst auch einfach leer anfangen.`, `We create the chosen pages in the space “${space.name}”. You can also simply start empty.`)}
                 </p>

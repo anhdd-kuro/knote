@@ -9,6 +9,7 @@ import { useCallback, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { Check, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import { PdfBackground } from "./paper";
@@ -150,7 +151,7 @@ function CustomPaperSectionBody({
   };
   return (
     <fieldset className="paper-dialog-section display-grid gap-fixed-8 min-w-[0] m-[0] p-[0] [border:0] notebook-own-paper">
-      <legend>{t("Eigene", "Own||paper templates")}</legend>
+      <legend>{t("Eigene", "Custom||paper templates")}</legend>
       <div className="paper-dialog-templates gap-fixed-8">
         {templates?.map((template) => (
           <label key={template.id} className={`notebook-own-template${chosen === template.id ? " chosen" : ""}`}>
@@ -312,11 +313,11 @@ function AddTemplateDialog({ pageId, onClose, onAdded, onError }: { pageId: stri
         {pdf && pages > 1 && (
           <label>
             {t("Seite", "Page")}
-            <input disabled={busy} className="input" type="number" min={1} max={pages} value={page} onChange={(e) => setPage(Math.max(1, Math.min(pages, Number(e.target.value) || 1)))} />
+            <NumberInput disabled={busy} className="input" min={1} max={pages} value={page} live onValue={setPage} />
             <span className="notebook-insert-hint text-secondary-text [font-size:var(--text-md)]">{t(`von ${pages}`, `of ${pages}`)}</span>
           </label>
         )}
-        <label>
+        <label className="notebook-field">
           {t("Name", "Name")}
           <input disabled={busy} className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
         </label>

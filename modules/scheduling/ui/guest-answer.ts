@@ -1,5 +1,7 @@
 // The guest page's requests (modules/scheduling/ui/guest-meeting.tsx), and
 // what a failed one says about the guest.
+import { tr } from "@/modules/i18n/locale-tag";
+import { serverAsk } from "@/modules/platform/server-fetch";
 
 import { z } from "zod";
 
@@ -18,14 +20,14 @@ export class GuestAnswerError extends Error {
 const guestFailure = z.instanceof(GuestAnswerError);
 const errorBody = z.object({ error: z.string() });
 
-export async function ask<T>(url: string, body?: { t: string; name: string }, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(url, body ? { signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { signal, cache: "no-store" });
-  const data: T = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const body = errorBody.safeParse(data);
-    throw new GuestAnswerError(body.data?.error || `HTTP ${r.status}`, r.status, body.success);
+export async function ask<T extends object>(url: string, body?: { t: string; name: string }, signal?: AbortSignal): Promise<T> {
+  try {
+    return await serverAsk<T>(tr, url, body, signal);
+  } catch (error) {
+    const failure = z.object({ status: z.number(), data: z.unknown() }).safeParse(error);
+    if (!(error instanceof Error) || !failure.success) throw error;
+    throw new GuestAnswerError(error.message, failure.data.status, errorBody.safeParse(failure.data.data).success);
   }
-  return data;
 }
 
 // The page asks every few seconds whether the guest is in: only the server's

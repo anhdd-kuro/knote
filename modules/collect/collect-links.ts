@@ -32,7 +32,7 @@ import { groupsOf } from "@/modules/document-model/page-activity";
 import { requirePageSharer } from "@/modules/workspaces/permissions";
 import { publicUrl } from "@/modules/publishing/public-pages";
 import { assertMayPublish } from "@/modules/publishing/public-sharing";
-import { protectionChanges, SHARE_COOKIE, validUnlock } from "@/modules/publishing/share-access";
+import { protectionChanges, validUnlock } from "@/modules/publishing/share-access";
 import type { Identity, Page } from "@/modules/shared/types";
 import { runnerIdentity } from "@/modules/workflows/runner";
 import { moduleOffIn, requireModuleIn } from "@/modules/feature-modules/workspace-modules";
@@ -55,7 +55,6 @@ export type CollectRow = {
 };
 const LINK_GONE = "Link nicht gefunden.";
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export { SHARE_COOKIE };
 
 /* ---------- Whether a link is open ---------- */
 

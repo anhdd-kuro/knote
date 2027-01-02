@@ -15,6 +15,7 @@ import { DatabaseLabelsContext } from "@/modules/database-model/ui/database-pick
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { ColorSwatch } from "@/modules/ui/ui/color-swatch";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { Select } from "@/modules/ui/ui/select";
 import { reportError } from "@/modules/ui/ui/ui";
 import { SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
@@ -100,7 +101,8 @@ export function DatabaseVocabulary({
           />
           <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!editable}>
             <legend className="mb-2 p-0 text-md font-semibold">{t("Markierung", "Mark")}</legend>
-            <div className="flex flex-wrap gap-2">
+            {/* Saved for everyone: the arrow keys only move, Space chooses. */}
+            <div className="flex flex-wrap gap-2" onKeyDown={focusKeys}>
               {VOCABULARY_STYLES.map((style) => (
                 <label
                   key={style}
@@ -115,12 +117,13 @@ export function DatabaseVocabulary({
           </fieldset>
           <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!editable}>
             <legend className="mb-2 p-0 text-md font-semibold">{t("Farbe", "Colour")}</legend>
-            <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("Farbe", "Colour")}>
-              {[undefined, ...OPTION_COLORS].map((color) => {
+            <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("Farbe", "Colour")} onKeyDown={focusKeys}>
+              {[undefined, ...OPTION_COLORS].map((color, i, all) => {
                 const name = color ? colorLabel(color, t) : t("Ohne Farbe", "No colour");
                 return (
                   <ColorSwatch
                     key={color ?? "none"}
+                    tabIndex={tabStop(i, all.indexOf(now.color))}
                     color={color}
                     name={name}
                     checked={now.color === color}

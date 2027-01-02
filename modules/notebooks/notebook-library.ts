@@ -41,7 +41,7 @@ import { enforceUserStorage, maxUploadMbFor } from "@/modules/admin/user-limits"
 import { imageInfo, jpegInfo } from "@/modules/files/image-decode";
 import { sanitizeFileName, stripLocation, verifiedMime } from "@/modules/files/upload-safety";
 import { itemBounds, transformItems, unionBox } from "./ink/geometry";
-import { cleanItem, INK_LIMITS, type InkItem } from "@/modules/shared/ink/model";
+import { cleanItem, type InkItem } from "@/modules/shared/ink/model";
 import { withoutRec } from "./ink/audio-sync";
 import { cleanPaperImage, PAPER_FITS, type PaperFit, type PaperImage } from "@/modules/shared/notebook-paper";
 import type { Identity, Page } from "@/modules/shared/types";
@@ -476,4 +476,3 @@ export function serverImageLoader(allowed: Set<string>) {
     return null;
   };
 }
-export { INK_LIMITS };

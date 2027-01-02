@@ -6,6 +6,7 @@
 // leaf of their own so the tag cell need not import the property bar, which
 // edits its values with the cell editors: that was a cycle
 // (cell-input -> tag-cell-input -> page-properties -> cell-input).
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useId, useRef, useState, type FocusEvent, type KeyboardEvent, useMemo } from "react";
 import { Plus, X } from "@phosphor-icons/react";
@@ -194,10 +195,11 @@ export function TagPicker({
         (chooseColor && creating ? (
           <div className="tag-picker-pop">
             {list}
-            <div className="tag-picker-colors" role="radiogroup" aria-label={t("Farbe des neuen Tags", "Colour of the new tag")}>
-              {[null, ...PAGE_TAG_COLORS].map((c) => (
+            <div className="tag-picker-colors" onKeyDown={choiceKeys} role="radiogroup" aria-label={t("Farbe des neuen Tags", "Colour of the new tag")}>
+              {[null, ...PAGE_TAG_COLORS].map((c, i, all) => (
                 <button
                   key={c ?? "auto"}
+                  tabIndex={tabStop(i, all.indexOf(color))}
                   type="button"
                   role="radio"
                   aria-checked={color === c}

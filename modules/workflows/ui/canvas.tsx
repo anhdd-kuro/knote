@@ -30,13 +30,15 @@ import {
 import { Plus, Trash } from "@phosphor-icons/react";
 import { useLocale } from "@/modules/i18n/ui/i18n";
 import { isTrigger } from "@/modules/workflows/catalog";
-import { nodePorts, outgoing, type WorkflowGraph } from "@/modules/workflows/graph";
+import { incoming, nodePorts, outgoing, type WorkflowGraph } from "@/modules/workflows/graph";
+import { viewBesidePanel } from "@/modules/workflows/panel-view";
 import { displayContext, issuesOf, nodeSummary, orderedNodes, portLabel, typeName, worstLevel, type Issue, type Workspace, useStableT } from "./model";
 import { cn } from "@/modules/ui/cn";
 import { NodeCard, inlineNodes, type CardNode } from "./node-card";
 import { DRAG_TYPE } from "./palette";
 import { stepStatus } from "./node-panel";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
+import { DURATION, prefersReducedMotion } from "@/modules/ui/motion";
 
 export type NodeStatus = { status: string; duration: string };
 export type CanvasProps = {
@@ -48,7 +50,8 @@ export type CanvasProps = {
   editable: boolean;
   selected: string | null;
   statuses: Map<string, NodeStatus>;
-  onSelect: (id: string | null) => void;
+  // Without it the graph is only looked at: nothing opens on a click or Enter.
+  onSelect?: (id: string | null) => void;
   // Enter on a node (which selects it): on to its settings.
   onOpen?: () => void;
   onMove: (moves: { id: string; x: number; y: number }[]) => void;
@@ -204,7 +207,7 @@ function Flow(props: CanvasProps) {
       data: {
         onInsert: editable ? props.onInsert : undefined,
         onRemove: removeEdge,
-        label: t("Knoten dazwischen einfügen", "Insert a node in between"),
+        label: t(`Knoten zwischen „${labels.get(e.from.node)}“ und „${labels.get(e.to.node)}“ einfügen`, `Insert a node between “${labels.get(e.from.node)}” and “${labels.get(e.to.node)}”`),
         removeLabel: t("Trennen", "Disconnect"),
       },
     }));
@@ -214,8 +217,8 @@ function Flow(props: CanvasProps) {
       setNodes((ns) => applyNodeChanges(changes, ns));
       // Selection by the person (click, Enter, Esc, the pane): the panel follows.
       const picked = changes.find((c): c is NodeSelectionChange => c.type === "select" && c.selected);
-      if (picked) props.onSelect(picked.id);
-      else if (changes.some((c) => c.type === "select" && !c.selected && c.id === selected)) props.onSelect(null);
+      if (picked) props.onSelect?.(picked.id);
+      else if (changes.some((c) => c.type === "select" && !c.selected && c.id === selected)) props.onSelect?.(null);
       const moves = changes.flatMap((c) => (c.type === "position" && c.position && !c.dragging ? [{ id: c.id, x: Math.round(c.position.x), y: Math.round(c.position.y) }] : []));
       if (moves.length && editable) props.onMove(moves);
     };
@@ -224,9 +227,10 @@ function Flow(props: CanvasProps) {
     const el = document.activeElement?.closest?.(".react-flow__node");
     return el?.getAttribute("data-id") || selected;
   };
+  const [ready, setReady] = useState(false);
   const fitView = useCallback((initial: boolean) => {
     const options = initial ? { padding: 0.25, maxZoom: 1.1 } : { padding: 0.2 };
-    flow.fitView({ ...options, duration: 0 }).catch(console.error);
+    flow.fitView({ ...options, duration: 0 }).catch(console.error).finally(() => { if (initial) setReady(true); });
   }, [flow]);
   const key = (e: KeyboardEvent) => {
     if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable=true]")) return;
@@ -241,13 +245,14 @@ function Flow(props: CanvasProps) {
       if (edgeId && (edge || !id)) removeEdge(edgeId);
       else if (id) props.onDeleteNode(id);
       else return;
-    } else if (k === "a" && editable) props.onAppend(id || null);
+    } else if (singleKeyOff(e)) return;
+    else if (k === "a" && editable) props.onAppend(id || null);
     else if (k === "c" && id && editable) props.onConnectDialog(id);
     else if (k === "l") props.onList();
     else if (k === "f") fitView(false);
     else if (e.key === "Enter" && props.onOpen && e.target instanceof Element && e.target.classList.contains("react-flow__node")) props.onOpen();
     else if (e.key === "Escape" && selected) {
-      props.onSelect(null);
+      props.onSelect?.(null);
       // React Flow blurs the node a frame later: it keeps the focus and so the keys.
       const el = document.activeElement;
       requestAnimationFrame(() => document.activeElement === document.body && el instanceof HTMLElement && el.focus());
@@ -262,6 +267,41 @@ function Flow(props: CanvasProps) {
     fitted.current = true;
     fitView(true);
   }, [nodes, fitView]);
+  // The side panel covers the opened step or the one after it (the one before
+  // it, where nothing follows): the canvas gives way, once per opened step and
+  // never under a step that is being dragged.
+  const [dragging, setDragging] = useState(false);
+  const shown = useRef<string | null>(null);
+  const positionView = useCallback((to: Parameters<typeof flow.setViewport>[0]) => {
+    flow.setViewport(to, { duration: prefersReducedMotion() ? 0 : DURATION.slow, interpolate: "linear" }).catch(console.error);
+  }, [flow]);
+  useLayoutSync(() => {
+    if (!selected) shown.current = null;
+    if (!selected || shown.current === selected || !ready || dragging) return;
+    const panel = wrapper.current?.closest(".wf-workspace")?.querySelector(".wf-panel")?.getBoundingClientRect();
+    const box = (id: string | undefined) => {
+      const n = nodes.find((x) => x.id === id);
+      return n?.measured?.width && n.measured.height ? { ...n.position, width: n.measured.width, height: n.measured.height } : null;
+    };
+    const step = box(selected);
+    if (!panel || !step) return;
+    shown.current = selected;
+    const node = graph.nodes.find((n) => n.id === selected);
+    const next = (node && nodePorts(node).flatMap((port) => outgoing(graph, selected, port))[0]?.to.node) ?? incoming(graph, selected)[0]?.from.node;
+    const canvas = wrapper.current!.getBoundingClientRect();
+    const view = flow.getViewport();
+    const to = viewBesidePanel(view, canvas, { left: panel.left - canvas.left, width: panel.width }, step, box(next));
+    if (to !== view) positionView(to);
+  }, [selected, nodes, graph, ready, dragging, flow, positionView]);
+  // What the keys do on a node, for screen readers.
+  const keysText = editable
+    ? t(
+        "Enter öffnet die Einstellungen, Pfeiltasten verschieben, Entf löscht, A fügt dahinter an, C verbindet.",
+        "Enter opens the settings, arrow keys move, Delete removes, A appends after it, C connects.",
+      )
+    : props.onSelect
+      ? t("Enter zeigt den Schritt.", "Enter shows the step.")
+      : "";
   return (
     <div className="wf-canvas h-full min-h-80 w-full" ref={wrapper} onKeyDown={key}>
       {pending && (
@@ -281,12 +321,18 @@ function Flow(props: CanvasProps) {
         onEdgesChange={(changes) => {
           for (const c of changes) if (c.type === "select") setSelectedEdge((cur) => (c.selected ? c.id : cur === c.id ? null : cur));
         }}
+        onNodeDragStart={() => setDragging(true)}
         onNodeClick={(_e, n) => {
+          // A second finger breaks a drag off without onNodeDragStop.
+          setDragging(false);
           if (!pending) return;
           if (n.id !== pending.node) props.onConnect(pending, n.id);
           setPending(null);
         }}
-        onNodeDragStop={(_e, _n, dragged) => editable && props.onMove(dragged.map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) })))}
+        onNodeDragStop={(_e, _n, dragged) => {
+          setDragging(false);
+          if (editable) props.onMove(dragged.map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) })));
+        }}
         onConnect={(c: Connection) => c.source && c.target && props.onConnect({ node: c.source, port: c.sourceHandle || "out" }, c.target)}
         isValidConnection={(c) => {
           const to = graph.nodes.find((n) => n.id === c.target);
@@ -307,7 +353,7 @@ function Flow(props: CanvasProps) {
         }}
         nodesDraggable={editable}
         nodesConnectable={editable}
-        elementsSelectable
+        elementsSelectable={!!props.onSelect}
         nodesFocusable
         edgesFocusable={editable}
         deleteKeyCode={null}
@@ -319,11 +365,9 @@ function Flow(props: CanvasProps) {
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
         ariaLabelConfig={{
-          "node.a11yDescription.default": t(
-            "Enter öffnet die Einstellungen, Pfeiltasten verschieben, Entf löscht, A fügt dahinter an, C verbindet.",
-            "Enter opens the settings, arrow keys move, Delete removes, A appends after it, C connects.",
-          ),
-          "node.a11yDescription.keyboardDisabled": t("Enter öffnet die Einstellungen.", "Enter opens the settings."),
+          // Both the same: the library swaps the two.
+          "node.a11yDescription.default": keysText,
+          "node.a11yDescription.keyboardDisabled": keysText,
           "edge.a11yDescription.default": t("Entf löscht die Verbindung.", "Delete removes the connection."),
           "controls.ariaLabel": t("Ansicht", "View"),
           "controls.zoomIn.ariaLabel": t("Vergrößern", "Zoom in"),

@@ -639,8 +639,9 @@ function Checklist({ a }: { a: FeatureAssistantState }) {
   );
 }
 
-function ProposalView({ a }: { a: FeatureAssistantState }) {
+function ProposalView({ a, heading }: { a: FeatureAssistantState; heading: Ref<HTMLHeadingElement> }) {
   const t = useT();
+  const summaryId = useId();
   const view = a.levelView();
   const proposed = a.proposed;
   // A card's note: the proposal's reason – "Von dir umgestellt" once its
@@ -667,8 +668,11 @@ function ProposalView({ a }: { a: FeatureAssistantState }) {
         : t(`${view.count} von ${TOTAL_BLOCKS} Funktionen für neue Konten`, `${view.count} of ${TOTAL_BLOCKS} features for new accounts`);
   return (
     <div className="assistant-proposal display-grid gap-fixed-14">
+      <h3 ref={heading} tabIndex={-1} className="sr-only" aria-describedby={summaryId}>
+        {t("Vorschlag", "Proposal")}
+      </h3>
       <div className="assistant-summary-row flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-14)]">
-        <p className="assistant-summary m-[0] [font-size:var(--text-lg)]" role="status" aria-live="polite" aria-atomic="true">
+        <p id={summaryId} className="assistant-summary m-[0] [font-size:var(--text-lg)]" role="status" aria-live="polite" aria-atomic="true">
           <strong>{summary}</strong>
         </p>
         {proposed?.ai && (
@@ -695,7 +699,6 @@ function ProposalView({ a }: { a: FeatureAssistantState }) {
 const codec = () => import("@/modules/feature-modules/feature-assistant/setup-link");
 function ProposalExport({ a }: { a: FeatureAssistantState }) {
   const t = useT();
-  const field = useId();
   const input = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState("");
   const [status, setStatus] = useState("");
@@ -723,8 +726,8 @@ function ProposalExport({ a }: { a: FeatureAssistantState }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(
       t(
-        "Einstellungsdatei gespeichert – importiere sie unter Administration → Instanz → Einstellungen exportieren / importieren.",
-        "Settings file saved – import it under Administration → Instance → Export / import settings.",
+        "Einstellungsdatei gespeichert – importiere sie unter Einstellungen → Instanz → Name & Version → Einstellungen exportieren / importieren.",
+        "Settings file saved – import it under Settings → Instance → Name & version → Export / import settings.",
       ),
     );
   };
@@ -745,12 +748,7 @@ function ProposalExport({ a }: { a: FeatureAssistantState }) {
         )}
       </p>
       {link && (
-        <>
-          <label className="sr-only" htmlFor={field}>
-            {t("Einrichtungslink", "Setup link")}
-          </label>
-          <input id={field} ref={input} className="assistant-export-link w-full [font-family:var(--font-mono)]" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-        </>
+        <input aria-label={t("Einrichtungslink", "Setup link")} ref={input} className="assistant-export-link w-full [font-family:var(--font-mono)]" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
       )}
       <p className="assistant-hint text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45] assistant-export-status" role="status" aria-live="polite">
         {status}
@@ -814,18 +812,18 @@ export function SetupLinkBanner({ config, notes }: { config: SetupConfig; notes:
 
 export function FeatureAssistantView({ a }: { a: FeatureAssistantState }) {
   const q = a.questions[a.index];
-  // Whether a question was shown before: then the next one takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
-  const previous = useRef(q?.id);
+  const step = a.inProposal ? null : q.id;
+  const previous = useRef(step);
   useLayoutSync(() => {
-    if (previous.current !== q?.id) heading.current?.focus({ preventScroll: false });
-    previous.current = q?.id;
-  }, [q?.id]);
+    if (previous.current !== step) heading.current?.focus({ preventScroll: false });
+    previous.current = step;
+  }, [step]);
   return (
     <div className="feature-assistant" data-phase={a.inProposal ? "proposal" : "questions"}>
       <Progress a={a} />
       {a.inProposal ? (
-        <ProposalView a={a} />
+        <ProposalView a={a} heading={heading} />
       ) : (
         <div className="assistant-layout display-grid gap-fixed-16" data-ai={a.ai || undefined}>
           <QuestionTiles key={q.id} a={a} q={q} heading={heading} />
@@ -855,7 +853,16 @@ export function FeatureAssistantActions({ a, leading, onBackOut, className = "" 
           {t("Zurück", "Back")}
         </button>
       )}
-      <button type="button" className="button primary" disabled={a.primary.disabled} onClick={a.primary.run}>
+      <button
+        key={a.inProposal ? "apply" : "next"}
+        type="button"
+        className="button primary"
+        disabled={a.primary.disabled}
+        onClick={(e) => {
+          if (a.inProposal && e.detail > 1) return;
+          return a.primary.run();
+        }}
+      >
         {a.primary.label}
       </button>
     </div>
@@ -909,7 +916,7 @@ export function FeatureAssistantDialog({ mode, mutate, ai, workspaceId, onClose,
         a={a}
         className="sticky"
         leading={
-          <button type="button" className="text-button" onClick={onClose}>
+          <button type="button" className="button assistant-cancel" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
         }

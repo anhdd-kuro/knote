@@ -11,14 +11,16 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useCallback, useRef, useState, useMemo } from "react";
 import { ArrowsIn, Blueprint, DownloadSimple, MagnifyingGlassMinus, MagnifyingGlassPlus, Moon, Ruler, Stack, Sun, Trash, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { MODEL_FORMAT_LABELS } from "@/modules/files/model-formats";
 import { formatBox, formatLength } from "@/modules/viewers/model-geometry";
-import { INK, drawingUnit, hexColor } from "@/modules/viewers/drawing-model";
+import { drawingUnit, paperColor, type Paper } from "@/modules/viewers/drawing-model";
 import { initialVisibility, layerCounts, setAllLayers, shownBounds, toggleLayer, type DrawingScene } from "@/modules/viewers/drawing-scene";
 import { DrawingLoadError, loadDrawing, type DrawingProblem } from "./load";
-import { DrawingCanvas, type Measurement, type Paper } from "./canvas";
+import { DrawingCanvas, type Measurement } from "./canvas";
 import { cn } from "@/modules/ui/cn";
 import { ViewerBar, ViewerDialog, ViewerDistance, ViewerDivider, ViewerHint, ViewerInfo, ViewerMeasurements, ViewerMessage, ViewerStage, ViewerTool, ViewerTools } from "@/modules/ui/ui/viewer-parts";
 
@@ -26,6 +28,7 @@ const prefersDark = () => globalThis.document?.documentElement.dataset.theme ===
 
 export default function DrawingViewerDialog({ src, title, format, onClose }: { src: string; title: string; format: "dxf" | "dwg"; onClose: () => void }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const viewRef = useRef<DrawingCanvas | null>(null);
@@ -82,7 +85,7 @@ export default function DrawingViewerDialog({ src, title, format, onClose }: { s
 
   // Keys, focus in and back to the opener, the page held (#727).
   const dialog = useViewerDialog((event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || singleKeyOff(event)) return;
     if (event.key === "Escape") return onClose();
     const view = viewRef.current;
     if (!view || (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]"))) return;
@@ -118,13 +121,13 @@ export default function DrawingViewerDialog({ src, title, format, onClose }: { s
         </button>
       </ViewerBar>
       <ViewerTools label={t("Zeichnungsansicht", "Drawing view")}>
-        <ViewerTool disabled={!ready} onClick={() => view()?.fit()} aria-label={t("Einpassen", "Fit to view")} title={t("Ganze Zeichnung zeigen (0)", "Show the whole drawing (0)")}>
+        <ViewerTool disabled={!ready} onClick={() => view()?.fit()} aria-label={t("Einpassen", "Fit to view")} title={t("Ganze Zeichnung zeigen", "Show the whole drawing") + keyHints.suffix("0")}>
           <ArrowsIn size={18} />
         </ViewerTool>
-        <ViewerTool disabled={!ready} onClick={() => view()?.zoom(1)} aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern (+)", "Zoom in (+)")}>
+        <ViewerTool disabled={!ready} onClick={() => view()?.zoom(1)} aria-label={t("Vergrößern", "Zoom in")} title={t("Vergrößern", "Zoom in") + keyHints.suffix("Plus")}>
           <MagnifyingGlassPlus size={18} />
         </ViewerTool>
-        <ViewerTool disabled={!ready} onClick={() => view()?.zoom(-1)} aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern (−)", "Zoom out (−)")}>
+        <ViewerTool disabled={!ready} onClick={() => view()?.zoom(-1)} aria-label={t("Verkleinern", "Zoom out")} title={t("Verkleinern", "Zoom out") + keyHints.suffix("-")}>
           <MagnifyingGlassMinus size={18} />
         </ViewerTool>
         <ViewerDivider />
@@ -135,11 +138,11 @@ export default function DrawingViewerDialog({ src, title, format, onClose }: { s
           aria-expanded={layersOpen}
           aria-controls="viewer2d-layers"
           onClick={() => setLayersOpen(!layersOpen)}
-          aria-label={t("Layer", "Layers")}
+          aria-label={`${t("Layer", "Layers")}${ready ? ` ${shown}/${visible.length}` : ""}`}
           title={t("Layer ein- und ausblenden", "Show and hide layers")}
         >
           <Stack size={18} />
-          <span>{t("Layer", "Layers")}</span>
+          <span>{t("Layer", "Layers")}</span>{" "}
           {ready && <span className="py-0 px-1.5 rounded-control bg-hover text-secondary-text text-xs tabular-nums">{`${shown}/${visible.length}`}</span>}
         </ViewerTool>
         <ViewerTool labelled disabled={!ready} aria-pressed={measuring} onClick={toggleMeasuring} aria-label={t("Messen", "Measure||3D tool")} title={t("Zwei Punkte anklicken – sie rasten an Endpunkten und Ecken ein", "Click two points – they snap to ends and corners")}>
@@ -206,10 +209,10 @@ export default function DrawingViewerDialog({ src, title, format, onClose }: { s
             <header className="flex items-center gap-2 py-2 pr-2 pl-3.5 border-b border-b-border text-md">
               <strong>{t("Layer", "Layers")}</strong>
               <span className="inline-flex gap-2 ml-auto">
-                <button type="button" className="py-0.5 px-1 bg-transparent hover:bg-hover text-accent-strong text-sm cursor-pointer [&:hover]:underline" onClick={() => setVisible(setAllLayers(visible, true))}>
+                <button type="button" className="py-0.5 px-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 bg-transparent hover:bg-hover text-accent-strong text-sm cursor-pointer [&:hover]:underline" onClick={() => setVisible(setAllLayers(visible, true))}>
                   {t("Alle ein", "All on")}
                 </button>
-                <button type="button" className="py-0.5 px-1 bg-transparent hover:bg-hover text-accent-strong text-sm cursor-pointer [&:hover]:underline" onClick={() => setVisible(setAllLayers(visible, false))}>
+                <button type="button" className="py-0.5 px-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 bg-transparent hover:bg-hover text-accent-strong text-sm cursor-pointer [&:hover]:underline" onClick={() => setVisible(setAllLayers(visible, false))}>
                   {t("Alle aus", "All off")}
                 </button>
               </span>
@@ -224,7 +227,7 @@ export default function DrawingViewerDialog({ src, title, format, onClose }: { s
                   <label className="flex flex-row items-center gap-2 min-h-8.5 m-0 py-0.5 px-3.5 text-md font-normal cursor-pointer [&:hover]:bg-hover">
                     <input className="shrink-0 w-4 h-4 m-0 accent-primary" type="checkbox" checked={!!visible[i]} onChange={() => setVisible(toggleLayer(visible, i))} />
                     <svg className="shrink-0 w-3.5 h-3.5 [&_rect]:stroke-border [&_rect]:stroke-1" viewBox="0 0 12 12" aria-hidden>
-                      <rect x="0.5" y="0.5" width="11" height="11" rx="2.5" fill={layer.color === INK ? (paper === "dark" ? "#e8eaee" : "#1d2330") : hexColor(layer.color)} />
+                      <rect x="0.5" y="0.5" width="11" height="11" rx="2.5" fill={paperColor(layer.color, paper)} />
                     </svg>
                     <span className="flex-1 min-w-0 truncate">{layer.name}</span>
                     <small className="text-muted-foreground tabular-nums">{counts[i] || ""}</small>

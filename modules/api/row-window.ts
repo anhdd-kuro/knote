@@ -212,7 +212,7 @@ export async function windowCsv(user: Identity, pageId: string, request: { view?
   const { page, fields } = access;
   const { view, options } = await viewQuery(user, access, request);
   const byId = new Map(fields.map((f) => [f.id, f]));
-  const wanted = (request.columns?.length ? request.columns : fields.map((f) => f.id)).flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+  const wanted = (request.columns?.length ? request.columns : fields.map((f) => f.id)).flatMap((id) => (byId.has(id) && byId.get(id)!.type !== "button" ? [byId.get(id)!] : []));
   if (!wanted.length) throw new HttpError(400, "Keine Spalten.");
   const found = await queryDatabaseRows(user, page, fields, view, options);
   const { related, relatedSchemas } = await relatedForView(user, page);

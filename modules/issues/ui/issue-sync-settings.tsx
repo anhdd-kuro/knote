@@ -1,19 +1,21 @@
 "use client";
 import { formatDateTime } from "@/modules/ui/clock";
 import { useCallback, useState } from "react";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { errorMessage } from "@/modules/platform/error-message";
 import { GithubLogo, Plus, Trash } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { ConfirmButton, CopyButton } from "@/modules/ui/ui/confirm-button";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { ISSUE_PROVIDER_NAMES, IssueProviderLogo, ProviderServerFields } from "./issue-provider";
 import type { IssueProvider as Provider } from "@/modules/shared/issue-types";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, EmptyState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { api } from "@/modules/ui/ui/ui";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 
 type MapState = { lastPull?: number; lastPush?: number; error?: string | null; pulled?: number; pushed?: number; conflicts?: number };
 type Connection = {
@@ -58,15 +60,24 @@ export function IssueSyncSettings(props: SettingsProps) {
 function WorkspaceIssueSettings({ workspaceId, onError }: SettingsProps) {
   const t = useT();
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [tested, setTested] = useState("");
+  const [error, setError] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
   const request = useCallback(
     (signal?: AbortSignal) => api<Overview>(`/api/issue-sync?workspace=${workspaceId}`, undefined, {}, signal),
     [workspaceId],
   );
-  useAbortableTask(request, { onSuccess: setOverview, onError: () => setOverview(null) });
-  const load = () => request().then(setOverview).catch(() => setOverview(null));
+  useAbortableTask(request, { reload: retry, onStart: () => setError(null), onSuccess: setOverview, onError: setError });
+  const load = () => request().then(setOverview).catch((cause) => onError(serverMessage(errorMessage(cause) ?? "")));
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const inline = useInlineForm(draft && (draft.id ?? "new"));
+  const [busy, setBusy] = useState(false);
+  const [tested, setTested] = useState("");
+  if (error)
+    return (
+      <SettingGroup id="issues" title={t("Issues aus GitHub, GitLab und Forgejo/Gitea", "GitHub, GitLab and Forgejo/Gitea issues")}>
+        <LoadFailed size="sm" error={error} onRetry={() => setRetry((n) => n + 1)} />
+      </SettingGroup>
+    );
   if (!overview?.available) return null;
   const work = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -100,9 +111,9 @@ function WorkspaceIssueSettings({ workspaceId, onError }: SettingsProps) {
   const save = (d: Draft) =>
     work(async () => {
       await api("/api/command", { action: "issueSync.connect", workspaceId, ...input(d) });
+      await load();
       setDraft(null);
       setTested("");
-      await load();
     });
   const remove = async (c: Connection) => {
     if (!(await confirmDanger(t("Verbindung entfernen? Die Synchronisierung der verbundenen Datenbanken endet; Einträge und Issues bleiben.", "Remove the connection? The sync of the connected databases ends; records and issues stay."), t("Entfernen", "Remove")))) return;
@@ -219,7 +230,7 @@ function WorkspaceIssueSettings({ workspaceId, onError }: SettingsProps) {
         );
       })}
       {draft && (
-        <div className="setting-row wide display-grid gap-3 bg-surface [&_label]:m-0 [&_label]:display-grid [&_label]:gap-1.25 [&_label]:text-md [&_label]:text-secondary-text" role="group" aria-label={draft.id ? t("Verbindung bearbeiten", "Edit connection") : t("Neue Verbindung", "New connection")}>
+        <div ref={inline.form} className="setting-row wide display-grid gap-3 bg-surface [&_label]:m-0 [&_label]:display-grid [&_label]:gap-1.25 [&_label]:text-md [&_label]:text-secondary-text" role="group" aria-label={draft.id ? t("Verbindung bearbeiten", "Edit connection") : t("Neue Verbindung", "New connection")}>
           <ProviderServerFields provider={draft.provider} baseUrl={draft.baseUrl} allowedHosts={overview.allowedHosts} busy={busy} onChange={(patch) => setDraft({ ...draft, ...patch })} />
           <label>
             {draft.provider === "gitlab" ? t("Projekt (gruppe/projekt)", "Project (group/project)") : t("Repository (besitzer/name)", "Repository (owner/name)")}

@@ -55,3 +55,10 @@ export function changedMeanwhile(now: Row["cells"], base: Row["cells"], patch: R
   const same = (a: Row["cells"][string], b: Row["cells"][string]) => sameCell(trimmed(a), trimmed(b));
   return Object.keys(patch).filter((k) => !same(now[k], base[k]) && !same(now[k], patch[k]));
 }
+
+// The date dialogs of the timeline and the calendar save both dates at
+// once, with the newest version known of the record (modules/databases/row-queue.ts). Were
+// the dates changed while the dialog was open? Then it says so before its
+// draft replaces them.
+export const datesChanged = (now: Record<string, unknown>, opened: Record<string, unknown>, dates: ({ id: string } | undefined)[]) =>
+  dates.some((f) => f && !sameCell(now[f.id], opened[f.id]));

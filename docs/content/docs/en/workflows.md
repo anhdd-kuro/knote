@@ -107,7 +107,7 @@ E-mail to addresses from placeholders and the hosts of HTTP requests have rules 
 
 ## Runs and versions
 
-The **Runs** tab lists every run with status, duration and version; filter by failed, waiting, open and tests, search for errors. A run opens the canvas in its version with the timeline of its steps (attempts, waits, errors). **Retry from the failed node** and **Cancel** are there.
+The **Runs** tab lists the latest 100 runs with status, duration and version; find older ones with the filters (failed, waiting, open, tests) and the search for errors. A run opens the canvas in its version with the timeline of its steps (attempts, waits, errors). **Retry from the failed node** and **Cancel** are there.
 
 Inputs and outputs of a run are only shown to the person it ran as; colleagues see status and errors and debug with a test run of their own.
 
@@ -127,6 +127,25 @@ Inputs and outputs of a run are only shown to the person it ran as; colleagues s
 **/Workflow button** puts a button into a document that starts a workflow with the trigger **Start manually**. If the trigger has input fields, the button shows a small form. After the click it says **Started** – editors of the workflow see the way to the runs.
 
 The trigger decides who may press it: by default the **editors of the workflow**, switchable to **all members** who see the page with the button. Guests and share links never see the button. The run always runs as the workflow's runner; the person who clicked is recorded as “Started by”.
+
+## Button property in databases {since=0.18.0}
+
+A property of the type **Button** starts an automation by hand, for exactly one record. For example, check records first and approve them later:
+
+::: steps
+
+1. Add a **Button** property, for example “Approve”.
+2. Choose **Set up automation** in its settings. The new rule already has the button as its trigger.
+3. Set condition and action: *only if* “Checked” is ticked, *then* set the status to “Approved”.
+4. Check the record and press **Approve**.
+
+:::
+
+The button is in tables, on cards, in lists and in the record. K-Note then says whether something ran. One button can start several [rules](/projects-and-tickets#automations) and workflows (trigger **Button pressed**).
+
+**Who may press it**: whoever may edit the record. Under **Visibility → Press** in the property's settings you narrow that down to owners or groups. Every press is in the record's activity. Offline the button is disabled.
+
+A button has no value: filters, sorting, formulas, forms and exports leave it out, share links and published pages never show it. Other properties cannot become a button.
 
 ## Export and import
 

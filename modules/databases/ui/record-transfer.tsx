@@ -1,11 +1,12 @@
 "use client";
 import type { Hosts } from "@/modules/ui/host-slots";
-import { databaseError, useDatabaseAction, useLatestRequest } from "./database-action";
+import { useDatabaseAction, useLatestRequest } from "./database-action";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { ArrowSquareOut, BellRinging, CalendarBlank, CalendarX, Clock, Copy, ArrowsLeftRight, CopySimple, DotsThree, Link as LinkIcon, NotePencil, PencilSimple, QrCode, Smiley, SquaresFour, Star, Trash, TreeStructure } from "@phosphor-icons/react";
 import { isMacPlatform } from "@/modules/ui/keymap";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { Modal, PageIcon, api } from "@/modules/ui/ui/ui";
 import { ContextMenu, type ContextMenuItem } from "@/modules/ui/ui/context-menu";
 import { openAsItems } from "@/modules/databases/ui/open-as-menu";
@@ -187,6 +188,8 @@ function TransferDialogBody({
 }) {
   const t = useT();
   const [targets, setTargets] = useState<Target[] | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [target, setTarget] = useState("");
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState(canMove ? initialMode : "copy");
@@ -194,16 +197,15 @@ function TransferDialogBody({
   const [addMissing, setAddMissing] = useState(true);
   const { busy, run } = useDatabaseAction();
   const start = useLatestRequest(pageId);
-  const [error, setError] = useState("");
   const descriptionId = useId();
   const loadTargets = useCallback((signal: AbortSignal) => api<Target[]>(`/api/transfer-targets?page=${pageId}`, undefined, {}, signal), [pageId]);
   useAbortableTask(loadTargets, {
+    reload: attempt,
     onSuccess: (list) => {
-      setError("");
       setTargets(list);
       setTarget(list.length === 1 ? list[0].id : "");
     },
-    onError: (cause) => setError(databaseError(cause)),
+    onError: setFailed,
   });
   // Sorted by space, then title; twins named apart (#520).
   const entries = useDatabaseEntries(targets || NONE);
@@ -252,13 +254,18 @@ function TransferDialogBody({
         {targets && targets.length > 6 && (
           <input type="search" aria-label={t("Datenbank suchen", "Search database||find")} placeholder={t("Datenbank suchen …", "Search database …")} value={query} onChange={(e) => setQuery(e.target.value)} />
         )}
-        <div className="transfer-targets" role="radiogroup" aria-label={t("Ziel-Datenbank", "Target database")}>
-          {error ? <p role="alert">{error}</p> : !targets ? (
+        {!targets && (
+          <LoadState error={failed} onRetry={() => { setFailed(null); setAttempt((n) => n + 1); }}>
             <p className="muted">{t("Wird geladen …", "Loading …")}</p>
-          ) : !targets.length ? (
-            <p className="muted">{t("Es gibt keine andere Datenbank, in die du schreiben darfst.", "There is no other database you may write to.")}</p>
-          ) : (
-            shown.map((x) => (
+          </LoadState>
+        )}
+        {targets && !shown.length && (
+          <p className="muted" role="status">
+            {targets.length ? t("Keine passende Datenbank.", "No matching database.") : t("Es gibt keine andere Datenbank, in die du schreiben darfst.", "There is no other database you may write to.")}
+          </p>
+        )}
+        <div className="transfer-targets" role="radiogroup" aria-label={t("Ziel-Datenbank", "Target database")} hidden={!shown.length}>
+          {shown.map((x) => (
               <label key={x.id} className="transfer-target" data-active={target === x.id}>
                 <input disabled={busy} type="radio" name="transfer-target" aria-describedby={x.space ? descriptionId + x.id : undefined} checked={target === x.id} onChange={() => setTarget(x.id)} />
                 <PageIcon name={shownPageIcon(icons.get(x.id), "database")} size={16} />
@@ -267,8 +274,7 @@ function TransferDialogBody({
                   {x.space && <small id={descriptionId + x.id} aria-hidden="true">{x.space}</small>}
                 </span>
               </label>
-            ))
-          )}
+            ))}
         </div>
         <label className="checkbox-label">
           <input type="checkbox" disabled={busy} checked={addMissing} onChange={(e) => setAddMissing(e.target.checked)} />

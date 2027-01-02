@@ -10,15 +10,14 @@ import { useHiddenModules } from "@/modules/feature-modules/feature-modules-clie
 import { diagramDock, dockToKeep, type RightDock } from "@/modules/whiteboards/whiteboard-dock";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useStatusLabel, useT } from "@/modules/i18n/ui/i18n";
-import {
-  useCallback,
+import { useCallback,
   useEffectEvent,
+  useId,
   useMemo,
   useRef,
   useState,
   type ComponentType,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+  type PointerEvent as ReactPointerEvent } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
@@ -35,8 +34,7 @@ import { requestOpen } from "@/modules/settings-kit/open-place";
 import { subPageCreator } from "@/modules/ui/ui/sub-page-create";
 import { newPageCard, wheelScrollsCard, type CardView } from "@/modules/whiteboards/whiteboard-page-cards";
 import { cardStyleOf, cardStylePatch, isCardStyle } from "@/modules/whiteboards/whiteboard-pins";
-import {
-  Eraser,
+import { Eraser,
   ArrowCounterClockwise,
   ArrowClockwise,
   ArrowUpRight,
@@ -63,6 +61,7 @@ import {
   Shapes,
   Smiley,
   StackSimple,
+  TextB,
   TextT,
   Trash,
   CopySimple,
@@ -101,11 +100,12 @@ import {
   Plugs,
   ChalkboardTeacher,
   Moon,
-  Graph,
-} from "@phosphor-icons/react";
+  Graph } from "@phosphor-icons/react";
 import { Modal, PageIcon, api, reportError, requireConnection, sessionEnded, isTransient } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useNotSaved } from "@/modules/ui/ui/not-saved";
+import { SheetHeader } from "@/modules/ui/ui/ui-kit/panels";
+import { ContextMenuSheet } from "@/modules/ui/ui/context-menu-sheet";
 import { boardRecordHits, boardRecordSearchUrl, type BoardRecordHit, type RecordSearchHit } from "@/modules/whiteboards/board-record-search";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { isPendingPage } from "@/modules/ui/offline-pending";
@@ -113,27 +113,21 @@ import { boardStore, OFFLINE_BOARD_GENERATION } from "@/modules/offline/ui/offli
 import { accountHeaders, openPartWriter, waitingParts, type BoardPart, type PartWriter } from "@/modules/unsent/ui/unsent-store";
 import { shareBoardUrl, type ShareGuest } from "@/modules/ui/ui/share-guest";
 import { useSheetDrag } from "@/modules/ui/ui/sheet-drag";
-import { SHEET_HANDLE } from "@/modules/ui/ui/sheet-drag-shared";
-import {
-  BOARD_IMPORT_LIMITS,
+import { BOARD_IMPORT_LIMITS,
   boardFileName,
   placeDrafts,
-  type BoardDraft,
-} from "@/modules/whiteboards/whiteboard-import";
+  type BoardDraft } from "@/modules/whiteboards/whiteboard-import";
 import { Select } from "@/modules/ui/ui/select";
-import {
-  BoardGrid,
+import { BoardGrid,
   WhiteboardDefs,
   WhiteboardItemView,
   connectorGeometry,
   shapePath,
   contentBounds,
   type PageRef,
-  type RowCard,
-} from "./render";
+  type RowCard } from "./render";
 import { actualSizeView, connectorLabelBox, fitContentView } from "@/modules/whiteboards/whiteboard-geometry";
-import {
-  fillColors,
+import { fillColors,
   shapeKinds,
   stickyColors,
   strokeColors,
@@ -152,10 +146,8 @@ import {
   connectorPoint,
   endAnchor,
   type AnchorSide,
-  type ConnectorAnchor,
-} from "@/modules/whiteboards/whiteboard-model";
-import {
-  arrowSide,
+  type ConnectorAnchor } from "@/modules/whiteboards/whiteboard-model";
+import { arrowSide,
   attachMode,
   attachPatch,
   choiceOf,
@@ -172,16 +164,14 @@ import {
   placeConnected,
   sideMidpoint,
   validChoice,
-  type ConnectChoice,
-} from "@/modules/whiteboards/whiteboard-connect";
+  type ConnectChoice } from "@/modules/whiteboards/whiteboard-connect";
 import { isContainerShape, libraryShapes } from "@/modules/whiteboards/whiteboard-shapes-library";
 import { ConnectHandles, ConnectPicker, ConnectPreview, ConnectTarget } from "./connect-handles";
 import { compressImage } from "@/modules/files/image-compress";
 import { DURATION, interpolateCamera, tween } from "@/modules/ui/motion";
 import { MediaSearch } from "./media-search";
 import { useBoardAi } from "./ai-panel";
-import {
-  alignItems,
+import { alignItems,
   BOARD_CLIPBOARD_TYPE,
   boardCopyText,
   boundsOf,
@@ -202,10 +192,8 @@ import {
   type AlignMode,
   type BoardCopy,
   type ClusterMode,
-  type Guide,
-} from "@/modules/whiteboards/whiteboard-tools";
-import {
-  drawsWith,
+  type Guide } from "@/modules/whiteboards/whiteboard-tools";
+import { drawsWith,
   forgetPen,
   isEraser,
   isHovering,
@@ -221,8 +209,7 @@ import {
   setPenOnly,
   stillWriting,
   stylusTouch,
-  writingInField,
-} from "@/modules/notebooks/stylus";
+  writingInField } from "@/modules/notebooks/stylus";
 import { idempotencyHeaders } from "@/modules/platform/idempotency-key";
 import { primePlaceholder, type PlaceholderInfo } from "@/modules/files/ui/image-placeholder";
 // Diagrams: shape library, Mermaid/PlantUML import, prototypes, timelines.
@@ -237,6 +224,7 @@ import { useBoardExtras } from "./board-extras";
 import { useBoardMention } from "./board-mention";
 import { BoardCommentHover, BoardCommentPopover, useCommentFileCleanup } from "./board-comment";
 import type { CommentNode } from "@/modules/document-model/comment-content";
+import { colorName } from "@/modules/shared/color-names";
 import { editedBoardMessage, mayChangeBoardMessage, withoutBoardMessage } from "@/modules/whiteboards/whiteboard-comments";
 import { presentationSlides } from "@/modules/whiteboards/whiteboard-frames";
 // Workshop facilitation: private mode, planning poker, timer music, gathering.
@@ -250,11 +238,14 @@ import { applyPushedChange } from "@/modules/whiteboards/whiteboard-push";
 import { applyRackLayout, cableTypeFor, deviceOf, isCable, portAt, rackOf, remapRack, snapDevice, RACK_HEADER, RACK_U, RACK_FOOTER, RACK_MAX_U } from "@/modules/whiteboards/whiteboard-rack";
 import { DeviceCard, useDeviceCard } from "./rack-card";
 import { fitBarMenu } from "./item-tools";
+import { BarMenu, BoardPanel, useBoardSheet } from "./board-sheet";
 import { TableTools } from "./table-tools";
+import { ElementDialogs, ElementMenu, type ElementDialog } from "./element-menu";
+import { elementEntries, keepsRatio } from "@/modules/whiteboards/whiteboard-element-menu";
 import { exportWholeBoard } from "./board-export";
 import { trimFills } from "@/modules/whiteboards/whiteboard-tables";
 import { RACK_DRAG_TYPE, RackInspector, RackStyleControls, RackWorld, dropRackItem, rackItemClass, rackKey, setRackFocus } from "./rack-panels";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
 import { placeDockBar, placeStyleBar, type ScreenRect } from "@/modules/whiteboards/whiteboard-style-bar";
 import { alongElement, drawnBounds, keepOpposite, rotationOf, turnedHandle } from "@/modules/whiteboards/whiteboard-turned";
 import { BoardColors, DARK_CANVAS_CLASS } from "./board-colors";
@@ -275,8 +266,14 @@ import { NEW_TEXT_FIT, fitProps, fontSizes, hasTextFit, shownFontSize, textFitOf
 import { textMeasure } from "./text-fit-measure";
 import { boardFontClass, textArea } from "@/modules/whiteboards/whiteboard-text-style";
 import { isUndoSink } from "@/modules/ui/system-undo";
+// Keyboard and screen readers (#2026).
+import { announce } from "@/modules/ui/announce";
+import { nextMenuIndex } from "@/modules/ui/menu-keys";
+import { controlTakesKey, SURFACE_CONTROLS } from "@/modules/shared/surface-keys";
+import { itemFrame, itemKind, itemName, itemPlace, nextItem } from "@/modules/whiteboards/whiteboard-reader";
 import { useSystemUndo } from "./system-undo";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { LiveSource, refusedAccess } from "@/modules/ui/ui/live-source";
 import { keepLinkTexts } from "@/modules/editor-kit/ui/page-link-icons-store";
 
@@ -311,6 +308,13 @@ const store = (key: string, value: boolean) => {
   try {
     localStorage.setItem(key, value ? "1" : "0");
   } catch {}
+};
+// A dialog opened from the board lies outside of it, but React hands its keys,
+// its clipboard and dropped files on to the board: they are the dialog's own.
+// Delete on a button there removed the selected element.
+const fromDialog = (e: React.SyntheticEvent) => {
+  const dialog = (e.target as Element).closest?.('[role="dialog"], [role="alertdialog"]');
+  return !!dialog && !dialog.contains(e.currentTarget) && !e.currentTarget.contains(dialog);
 };
 // Which layout fits the board element: the tool dock along the bottom on
 // phones and small boards, the menu instead of the full top bar when narrow.
@@ -370,6 +374,8 @@ const TAP_MS = 500,
 // Changes after which a text is fitted to its element again (#1017).
 const FIT_KEYS: ReadonlySet<string> = new Set(["w", "h", "text", "fontSize", "textFit", "bold", "italic", "underline", "type", "lib", "font"]);
 type View = { x: number; y: number; zoom: number };
+// Tools whose element Enter puts in the middle of the view.
+const PLACED: readonly Tool[] = ["sticky", "text", "shape", "connector", "frame", "table", "comment", "stamp"];
 type Gesture =
   // `tap`: a pan of the select tool from the empty board – lifted again
   // without moving, it clears the selection like a click with the mouse.
@@ -670,6 +676,9 @@ export default function Whiteboard({
   // Own colours stay as chosen on the dark canvas (#455).
   const ownColors = ownColorSet(allItems);
   const colors = useMemo(() => withOwnColors(boardPalette(shownDark), ownColors), [shownDark, ownColors]);
+  // Letters in the board's bars, which are dark in dark mode also above a
+  // canvas that is kept light.
+  const barPalette = boardPalette(darkTheme || darkCanvas);
   // Runs `copy` while the board is drawn light: re-rendered at once and
   // back afterwards, before the browser paints (nothing flickers).
   const lightCopy = <T,>(copy: () => T): T => {
@@ -726,6 +735,8 @@ export default function Whiteboard({
     [stamp, setStamp] = useState(stampChoices[0]),
     [following, setFollowing] = useState(true),
     [arrangeOpen, setArrangeOpen] = useState(false),
+    // "Größe …", "Start …" or "Ende …" of an element (#2026, element-menu.tsx).
+    [elementDialog, setElementDialog] = useState<ElementDialog | null>(null),
     [imagesOpen, setImagesOpen] = useState(false),
     [rowCards, setRowCards] = useState<Map<string, RowCard>>(new Map()),
     [cardDb, setCardDb] = useState<{ id: string; title: string; rows: { id: string; title: string }[] | null } | null>(null),
@@ -767,12 +778,14 @@ export default function Whiteboard({
     actionsButton = useRef<HTMLButtonElement>(null),
     arrangeButton = useRef<HTMLButtonElement>(null),
     figureButton = useRef<HTMLButtonElement>(null);
+  // Phones show menus, panels and cards as sheets (board-sheet.tsx).
+  const phoneSheet = useBoardSheet();
   // The arrange menu and the shapes take the arrow keys, Home and End;
   // Escape closes them and goes back to their button (#770). The shapes
   // also open by the shortcut while drawing: they take the focus only when
   // opened from their button (figureMenuFocus), and stay open on a press on the
   // board, as the other tool options do.
-  const { ref: arrangeRef, onKeyDown: onArrangeKeyDown } = useMenuKeys<HTMLSpanElement>({ open: arrangeOpen, close: () => setArrangeOpen(false), trigger: arrangeButton, orientation: "both" });
+  const { ref: arrangeRef, onKeyDown: onArrangeKeyDown } = useMenuKeys<HTMLSpanElement>({ open: arrangeOpen && !phoneSheet, close: () => setArrangeOpen(false), trigger: arrangeButton, orientation: "both" });
   const arrangeMenuRef = (node: HTMLSpanElement | null) => {
       arrangeRef.current = node;
       fitBarMenu(node);
@@ -852,6 +865,7 @@ export default function Whiteboard({
     return () => {
       observer?.disconnect();
       phone.removeEventListener("change", measure);
+      if (!el.isConnected) clearTimeout(restTimer.current);
       container.current = null;
       setBoardElement(null);
     };
@@ -1493,6 +1507,7 @@ export default function Whiteboard({
     const rect = container.current?.getBoundingClientRect();
     if (!frame || !rect) return endPresentation();
     setPresenting(index);
+    if (index !== presenting) announce(`${t(`Rahmen ${index + 1} von ${slides.length}`, `Frame ${index + 1} of ${slides.length}`)}${shown.text ? `: ${shown.text}` : ""}`);
     setSelection(new Set());
     setEditing(null);
     const zoom = Math.min(
@@ -1667,10 +1682,11 @@ export default function Whiteboard({
     }) : null;
     return () => { if (frame !== null) cancelAnimationFrame(frame); };
   }, []);
+  const moderationMenu = moderationOpen && !phoneSheet;
   // The tool sheet, the "+" panel, the moderation menu and the actions menu
   // close on a tap elsewhere or Escape.
   useSubscription(() => {
-    const target = moreOpen || actionsOpen || plusOpen || moderationOpen ? document : null;
+    const target = moreOpen || actionsOpen || plusOpen || moderationMenu ? document : null;
     const close = () => {
       setMoreOpen(false);
       setActionsOpen(false);
@@ -1685,7 +1701,7 @@ export default function Whiteboard({
       e.stopPropagation();
       close();
       // Back to the button that opened the popover, as with menus.
-      const trigger = (plusOpen ? plusButton : moderationOpen ? moderationButton : actionsOpen ? actionsButton : moreButton).current;
+      const trigger = (plusOpen ? plusButton : moderationMenu ? moderationButton : actionsOpen ? actionsButton : moreButton).current;
       (trigger || container.current)?.focus({ preventScroll: true });
     };
     target?.addEventListener("pointerdown", down, true);
@@ -1694,22 +1710,25 @@ export default function Whiteboard({
       target?.removeEventListener("pointerdown", down, true);
       target?.removeEventListener("keydown", key, true);
     };
-  }, [moreOpen, actionsOpen, plusOpen, moderationOpen]);
-  useBackLayer(moreOpen || actionsOpen || plusOpen || moderationOpen, () => {
+  }, [moreOpen, actionsOpen, plusOpen, moderationMenu]);
+  useBackLayer(moreOpen || actionsOpen || plusOpen || moderationMenu, () => {
     setMoreOpen(false);
     setActionsOpen(false);
     setPlusOpen(false);
     setModerationOpen(false);
   });
-  // (Private mode and estimating too, modules/whiteboards/ui/facilitation.tsx.)
-  useBackLayer(!!toolPanel, () => setToolPanel(null));
+  // A tool's setup panel (private mode and estimating too, components/
+  // whiteboard/facilitation.tsx); on phones it is a sheet, which looks after
+  // Back and Escape itself.
+  const sidePanel = !!toolPanel && !phoneSheet;
+  useBackLayer(sidePanel, () => setToolPanel(null));
   // The options of the chosen tool (a sticky note's colours, the pens, the
   // stamps); the shapes' menu registers itself (useMenuKeys above).
   useBackLayer(menuFor === tool && TOOL_MENUS.has(tool) && !figureMenuOpen, () => setMenuFor(null));
   // A tool's setup panel stays open while people work on the board (votes
   // are cast with it open); Escape in it closes it, back to "Moderation".
   // Bubbling, so an open choice list (modules/ui/ui/select.tsx) closes first.
-  useEventListener(toolPanel ? globalThis.document : null, "keydown", (e) => {
+  useEventListener(sidePanel ? globalThis.document : null, "keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented || !targetElement(e.target)?.closest(".wb-panel")) return;
     e.preventDefault();
     setToolPanel(null);
@@ -1989,6 +2008,8 @@ export default function Whiteboard({
     // A pin without any message is not kept.
     if (commentOpen && item && !(item.toJSON().messages || []).length)
       change(() => itemsMap.delete(commentOpen));
+    // The keys go on from the pin.
+    if ((document.activeElement as HTMLElement | null)?.closest(".wb-comment-popover")) container.current?.focus({ preventScroll: true });
     setCommentOpen(null);
   }
   // The whole thread, with what others wrote: it can be brought back. A
@@ -2000,7 +2021,7 @@ export default function Whiteboard({
     if (guest && written && !(await confirmDanger(t("Kommentar mit allen Antworten löschen?", "Delete the comment with all its replies?"), t("Löschen", "Delete")))) return;
     undo.stopCapturing();
     change(() => itemsMap.delete(id));
-    setCommentOpen(null);
+    closeComment();
     if (was && written && !guest) mind.removedToast(1, [was], t("Kommentar gelöscht", "Comment deleted"));
   }
   // Over every element: votes inside collapsed frames count too (#892).
@@ -2030,12 +2051,14 @@ export default function Whiteboard({
     : 0;
   const rang = useRef(false);
   const checkAlarm = useEffectEvent((at = now) => {
-    if (!timer?.endsAt) {
+    if (!timer?.endsAt || remaining > 0) {
       rang.current = false;
       return;
     }
     if (timer.endsAt - at > 0 || rang.current) return;
     rang.current = true;
+    // The clock itself is no live region: it would talk every second.
+    announce(t("Zeit abgelaufen", "Time is up"));
     try {
       const audio = new AudioContext();
       const tone = audio.createOscillator(),
@@ -2118,6 +2141,9 @@ export default function Whiteboard({
     },
     [itemsMap, read],
   );
+  // A note keeps who wrote it: for "Nach Person gruppieren" and for the
+  // records made of notes. Not in private mode (modules/whiteboards/whiteboard-private-mode.ts).
+  const noteBy = userId ? { author: userId } : {};
   const selected = items.filter((i) => selection.has(i.id));
   // The card of a device (#187, rack-card.tsx): not while presenting, with
   // a tool other than selecting, while a text is edited or a menu or dialog
@@ -2253,9 +2279,10 @@ export default function Whiteboard({
     else if (action === "row") place(stackItems(list, "x"));
     else if (action === "column") place(stackItems(list, "y"));
     else {
-      const names = new Map(presence.map((p) => [p.user_id, p.name]));
-      if (userId) names.set(userId, userName || "Ich");
-      const { positions, labels } = clusterItems(list, action, (id) => names.get(id) || "Unbekannt");
+      // Not only who is here now: whoever has left the board is a member still.
+      const names = new Map([...members.map((m) => [m.id, m.name] as const), ...presence.map((p) => [p.user_id, p.name] as const)]);
+      if (userId) names.set(userId, userName || t("Ich", "Me"));
+      const { positions, labels } = clusterItems(list, action, (id) => names.get(id) || t("Unbekannt", "Unknown"));
       change(() => {
         place(positions);
         for (const label of labels)
@@ -2288,7 +2315,7 @@ export default function Whiteboard({
     change(() => {
       child =
         parent.type === "sticky"
-          ? addItem({ type: "sticky", x: parent.x + parent.w + 80, y: parent.y, w: 160, h: 120, fill: parent.fill || stickyColor, text: "" })
+          ? addItem({ type: "sticky", x: parent.x + parent.w + 80, y: parent.y, w: 160, h: 120, fill: parent.fill || stickyColor, text: "", ...noteBy })
           : addItem({
               type: "shape",
               shape: "rounded",
@@ -2335,7 +2362,7 @@ export default function Whiteboard({
     undo.stopCapturing();
     change(() => {
       // New shapes grow with their text (#1017).
-      id = addItem({ ...draft, ...box, ...(hasTextFit(draft) && !draft.textFit && { textFit: NEW_TEXT_FIT }) });
+      id = addItem({ ...draft, ...box, ...(draft.type === "sticky" && noteBy), ...(hasTextFit(draft) && !draft.textFit && { textFit: NEW_TEXT_FIT }) });
       const target: WhiteboardItem = { ...draft, ...box, id, z: 0 };
       addItem(connectingLine(source!, side, target, sideMidpoint(drop ? facingSide(target, from) : oppositeSide(side))));
     });
@@ -2540,7 +2567,7 @@ export default function Whiteboard({
       for (const i of hit) itemsMap.delete(i.id);
     });
   }
-  function create(kind: Tool, p: Point, e: ReactPointerEvent) {
+  function create(kind: Tool, p: Point, e?: ReactPointerEvent) {
     let id = "";
     change(() => {
       if (kind === "sticky")
@@ -2553,6 +2580,7 @@ export default function Whiteboard({
           fill: stickyColor,
           ownColors: ownColorsFor(stickyColor, stickyColors),
           text: "",
+          ...noteBy,
         });
       else if (kind === "text")
         id = addItem({
@@ -2671,7 +2699,7 @@ export default function Whiteboard({
     }
     if (kind === "sticky" || kind === "text") {
       // The pointer's default focus would take focus back from the textarea.
-      e.preventDefault();
+      e?.preventDefault();
       setTool("select");
       editNewItem(id);
       setGesture(null);
@@ -2685,8 +2713,8 @@ export default function Whiteboard({
       setConnectTarget(start?.id ? { connector: id, end: "from", target: start.id } : null);
     } else if (kind === "pen") {
       // A stylus stroke keeps its pressures (modules/notebooks/stylus.ts pushPressure).
-      const track: PressureTrack | null = e.pointerType === "pen" ? { pressures: [], measured: false } : null;
-      if (track) pushPressure(track, e.pressure);
+      const track: PressureTrack | null = e?.pointerType === "pen" ? { pressures: [], measured: false } : null;
+      if (track && e) pushPressure(track, e.pressure);
       setGesture({
         kind: "pen",
         id,
@@ -2970,12 +2998,7 @@ export default function Whiteboard({
         }
         return;
       }
-      const keepRatio =
-        (e.shiftKey ||
-          item?.type === "sticky" ||
-          item?.type === "image" ||
-          item?.type === "emoji") &&
-        handle.length === 2;
+      const keepRatio = (e.shiftKey || (!!item && keepsRatio(item))) && handle.length === 2;
       // The edges being dragged snap like moving does (#942): to other
       // elements' edges and centres while snapping is on, else to the grid;
       // Alt turns it off. Not for rotated elements, and not at corners that
@@ -3196,7 +3219,12 @@ export default function Whiteboard({
       setSelection(
         (s) => new Set([...(g.add ? s : []), ...extras.expand(inside.map((i) => i.id))]),
       );
-    } else if (g.kind === "create") {
+    } else finishDrawn(g);
+  }
+  // A shape, frame or line is on the board: its size after a mere click (or
+  // Enter, placeByKey), the ends of a line.
+  function finishDrawn(g: Gesture) {
+    if (g.kind === "create") {
       // Lifted before the board has re-rendered (once per frame): `byId`
       // lacks the new item after a quick tap and has it without the size
       // of a quick drag. The shared map knows both.
@@ -3251,19 +3279,43 @@ export default function Whiteboard({
       .find(Boolean)
       ?.getAttribute("data-item");
     const item = target ? byId.get(target) : undefined;
+    if (item) return openItem(item, p);
+    if (!editable) return;
+    let id = "";
+    change(() => {
+      id = addItem({
+        type: "sticky",
+        x: p.x - 100,
+        y: p.y - 100,
+        w: 200,
+        h: 200,
+        fill: stickyColor,
+        ownColors: ownColorsFor(stickyColor, stickyColors),
+        text: "",
+        ...noteBy,
+      });
+    });
+    setSelection(new Set([id]));
+    editRef.current = id;
+    setEditing(id);
+  }
+  // What a double click on an element does, and Enter on the selected one
+  // (without a point: the first cell of a table).
+  function openItem(item: WhiteboardItem, p: Point = { x: item.x, y: item.y }) {
     if (extras.onDoubleClickItem(item)) return;
-    if (item?.type === "card" && item.pageId && item.rowId) {
+    if (item.type === "card" && item.pageId && item.rowId) {
       setLocationHash(`page=${item.pageId}&row=${item.rowId}`);
       return;
     }
-    if (item?.type === "card" && item.pageId) return openBeside(item.pageId);
+    if (item.type === "card" && item.pageId) return openBeside(item.pageId);
+    if (item.type === "comment") return setCommentOpen(item.id);
     if (!editable) return;
-    if (item?.type === "timeline" && !item.locked) return setDiagram({ kind: "timeline", id: item.id });
-    if (item && (item.type === "rack" || item.type === "device" || isCable(item))) {
+    if (item.type === "timeline" && !item.locked) return setDiagram({ kind: "timeline", id: item.id });
+    if (item.type === "rack" || item.type === "device" || isCable(item)) {
       setSelection(new Set([item.id]));
       return openRackDetails();
     }
-    if (item?.type === "table" && !item.locked) {
+    if (item.type === "table" && !item.locked) {
       const cells = item.cells?.length ? item.cells : [[""]];
       const cols = Math.max(1, ...cells.map((r) => r.length));
       setSelection(new Set([item.id]));
@@ -3280,40 +3332,105 @@ export default function Whiteboard({
       });
       return;
     }
-    if (item?.type === "comment") {
-      setCommentOpen(item.id);
-      return;
-    }
     if (textEditable(item)) {
       setSelection(new Set([item.id]));
       editRef.current = item.id;
       setEditing(item.id);
-      return;
-    }
-    if (!item) {
-      let id = "";
-      change(() => {
-        id = addItem({
-          type: "sticky",
-          x: p.x - 100,
-          y: p.y - 100,
-          w: 200,
-          h: 200,
-          fill: stickyColor,
-          ownColors: ownColorsFor(stickyColor, stickyColors),
-          text: "",
-        });
-      });
-      editNewItem(id);
     }
   }
 
   // ---- keyboard, clipboard, files ----
+  // The pointer gave a control of the board its focus (modules/shared/surface-keys.ts);
+  // from the next Tab on the keyboard leads.
+  const clicked = useRef(false);
+  useSubscription(() => {
+    const tab = (e: KeyboardEvent) => {
+      if (e.key === "Tab") clicked.current = false;
+    };
+    window.addEventListener("keydown", tab, true);
+    return () => window.removeEventListener("keydown", tab, true);
+  }, []);
+  // The menu key also sends a menu event of its own a moment later.
+  const menuKey = useRef(0);
+  const say = (text: string) => announce(text, container.current);
+  // Where the arrow keys moved the selection, once they rest.
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onBoard = useLiveRef({ items, byId });
+  function sayPlace(ids: string[]) {
+    clearTimeout(restTimer.current);
+    restTimer.current = setTimeout(() => {
+      if (!onBoard.current) return;
+      const { items: now, byId: map } = onBoard.current;
+      const item = map.get(ids[0]);
+      if (!item) return;
+      if (ids.length > 1) return say(t(`${ids.length} Elemente verschoben`, `${ids.length} elements moved`));
+      const at = item.type === "device" && item.rackId ? `${t("HE", "U")} ${item.u ?? 1}` : t(`Position ${Math.round(item.x)}, ${Math.round(item.y)}`, `Position ${Math.round(item.x)}, ${Math.round(item.y)}`);
+      say([at, itemFrame(t, item, now, map)].filter(Boolean).join(", "));
+    }, 500);
+  }
+  // Ctrl/⌘ + arrow key, Home, End: one element after the other. Read out as
+  // the board's active element (its props below).
+  function selectByKey(key: string) {
+    const listed = items.filter((i) => (showComments && commentsShown) || i.type !== "comment");
+    const id = nextItem(key, selected.length === 1 ? selected[0] : undefined, listed, byId);
+    const item = id ? byId.get(id) : undefined;
+    const box = item && contentBounds([item], byId);
+    if (!item || !box) return;
+    stopFollowingRef.current?.();
+    deviceCard.dismiss();
+    extras.enterGroup(item);
+    setSelection(new Set([item.id]));
+    const { zoom } = viewRef.current ?? view,
+      seen = visibleRect(),
+      edge = 24 / zoom;
+    if (box.x >= seen.x + edge && box.y >= seen.y + edge && box.x + box.w <= seen.x + seen.w - edge && box.y + box.h <= seen.y + seen.h - edge) return;
+    // Into the middle; of what is larger than the view, its beginning.
+    moveCamera({
+      zoom,
+      x: box.x + Math.min(box.w, seen.w - 2 * edge) / 2 - seen.w / 2,
+      y: box.y + Math.min(box.h, seen.h - 2 * edge) / 2 - seen.h / 2,
+    });
+  }
+  // Enter with a tool in hand: its element in the middle of the view, a
+  // stamp or comment on the selected element.
+  function placeByKey(kind: Tool) {
+    const on = (kind === "stamp" || kind === "comment") && selected.length === 1 && selected[0].type !== "connector" ? selected[0] : null;
+    const at = on ? { x: on.x + on.w / 2, y: on.y + on.h / 2 } : center();
+    create(kind, kind === "text" ? { x: at.x - 120, y: at.y } : kind === "connector" ? { x: at.x - 80, y: at.y } : at);
+    const drawn = gesture.current;
+    gesture.current = null;
+    setConnectTarget(null);
+    if (drawn) finishDrawn(drawn);
+  }
   function onKeyDown(e: React.KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    const bar = container.current?.querySelector(".wb-style-bar");
+    // From the bar of the selection (its lists too) back to the board, a
+    // panel open in the bar first.
+    if (e.key === "Escape" && !e.defaultPrevented && !clicked.current && !editing && bar?.contains(target) && !target.closest("input, textarea")) {
+      e.preventDefault();
+      const opener = target.closest(".wb-arrange")?.querySelector<HTMLElement>("button[aria-expanded='true']");
+      opener?.click();
+      return (opener ?? container.current)?.focus({ preventScroll: true });
+    }
     if (
       e.nativeEvent.isComposing ||
       (editing && editingItem) ||
       inTextField(e.target)
+    )
+      return;
+    // A dialog or menu of the board drawn elsewhere on the page: React hands
+    // its keys up to here too.
+    if (!container.current?.contains(target)) return;
+    const nearest = target.closest(SURFACE_CONTROLS);
+    const control = container.current.contains(nearest) ? nearest : null;
+    if (
+      control &&
+      controlTakesKey(e, {
+        role: control.getAttribute("role"),
+        clicked: clicked.current || presenting !== null,
+        pans: clicked.current && presenting === null && !control.closest("[role='dialog'], [role='menu'], [role='listbox']"),
+      })
     )
       return;
     if (presenting !== null) {
@@ -3327,6 +3444,10 @@ export default function Whiteboard({
       return;
     }
     if (extras.onKeyDown(e)) return;
+    if (e.key === "Enter" && editable && PLACED.includes(tool) && !editRef.current && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      return placeByKey(tool);
+    }
     // A selected topic of a mind map: its own keys (mindmap.tsx); handled
     // keys do not reach the app's shortcuts ("?", Ctrl+/).
     if (mind.onKeyDown(e)) {
@@ -3340,7 +3461,7 @@ export default function Whiteboard({
       deviceCard.dismiss();
       return;
     }
-    if (shortcutLetter(e) === "i" && !mod && !e.altKey && selection.size === 1 && byId.get([...selection][0])?.type === "device") {
+    if (!singleKeyOff(e) && shortcutLetter(e) === "i" && !mod && !e.altKey && selection.size === 1 && byId.get([...selection][0])?.type === "device") {
       e.preventDefault();
       const id = [...selection][0];
       if (deviceCard.card?.id === id) deviceCard.dismiss();
@@ -3351,6 +3472,21 @@ export default function Whiteboard({
       setSpace(true);
       e.preventDefault();
       return;
+    }
+    if (mod && !e.altKey && !e.shiftKey && nextMenuIndex(e.key, 0, 1, "both") !== null) {
+      e.preventDefault();
+      if (control) container.current.focus({ preventScroll: true });
+      return selectByKey(e.key);
+    }
+    // To the bar of the selection, as Tab adds a connected element there;
+    // Escape leads back (above).
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      const first = bar?.querySelector<HTMLElement>("button:not(:disabled), select:not(:disabled), input:not(:disabled)");
+      if (!first) return;
+      e.preventDefault();
+      menuKey.current = Date.now();
+      clicked.current = false;
+      return first.focus({ preventScroll: true });
     }
     if (mod && shortcutLetter(e) === "z") {
       e.preventDefault();
@@ -3367,6 +3503,7 @@ export default function Whiteboard({
     if (mod && shortcutLetter(e) === "a") {
       e.preventDefault();
       setSelection(new Set(items.map((i) => i.id)));
+      say(t(`${items.length} ausgewählt`, `${items.length} selected`));
       return;
     }
     if (mod && shortcutLetter(e) === "d" && editable) {
@@ -3382,6 +3519,8 @@ export default function Whiteboard({
       selection.size
     ) {
       e.preventDefault();
+      const gone = selected.filter((i) => !i.locked);
+      if (gone.length) say(gone.length === 1 ? t(`Gelöscht: ${itemName(t, gone[0], byId, cardTitle)}`, `Deleted: ${itemName(t, gone[0], byId, cardTitle)}`) : t(`${gone.length} Elemente gelöscht`, `${gone.length} elements deleted`));
       removeSelected();
       setSelection(new Set());
       return;
@@ -3389,8 +3528,13 @@ export default function Whiteboard({
     if (e.key === "Escape") {
       if (!selection.size && tool === "select" && fullscreen)
         toggleFullscreen();
+      if (selection.size) say(t("Auswahl aufgehoben", "Selection cleared"));
       setSelection(new Set());
       setTool("select");
+      // The control that had the focus may go with the selection or the tool.
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body) container.current?.focus({ preventScroll: true });
+      });
       return;
     }
     const opening = editRef.current ? itemNow(editRef.current) : undefined;
@@ -3425,24 +3569,20 @@ export default function Whiteboard({
       only &&
       !only.locked &&
       ["sticky", "shape", "text", "card", "emoji", "image"].includes(only.type) &&
-      (e.key === "Tab" || (e.key === "Enter" && e.altKey))
+      ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && e.altKey))
     ) {
       e.preventDefault();
       addBranch(only.id, e.key === "Enter");
       return;
     }
-    if (e.key === "Enter" && selection.size === 1 && editable) {
+    if (e.key === "Enter" && selection.size === 1) {
       e.preventDefault();
-      // Racks, devices and cables: their details instead of a text (#90).
       const chosen = byId.get([...selection][0]);
-      if (chosen && (chosen.type === "rack" || chosen.type === "device" || isCable(chosen))) return openRackDetails();
-      // Locked elements and those without a text of their own stay closed,
-      // as on a double click (#891).
-      if (textEditable(chosen)) setEditing(chosen.id);
+      if (chosen) openItem(chosen);
       return;
     }
     // Devices in racks move by whole units (#90).
-    if (editable && rackKey(boardApi, e, selected)) return;
+    if (editable && rackKey(boardApi, e, selected)) return sayPlace([...selection]);
     // ⌥ + arrow key on a selected shape or note: a connected one on that
     // side, as a click on its arrow handle (#942).
     const linkSide = e.altKey && !mod && !e.shiftKey ? arrowSide(e.key) : null;
@@ -3470,6 +3610,8 @@ export default function Whiteboard({
             });
           else if (!i.locked) setProps(i.id, { x: i.x + dx, y: i.y + dy });
       });
+      const moved = selected.filter((i) => !i.locked && i.type !== "connector").map((i) => i.id);
+      if (moved.length) sayPlace(moved);
       return;
     }
     if (mod && (e.key === "=" || e.key === "+")) {
@@ -3482,6 +3624,7 @@ export default function Whiteboard({
       zoomAt(1 / 1.2);
       return;
     }
+    if (singleKeyOff(e)) return;
     if (e.shiftKey && e.key === "!") return fitToContent();
     if (e.shiftKey && e.code === "Digit2" && selection.size) {
       e.preventDefault();
@@ -3493,6 +3636,8 @@ export default function Whiteboard({
       // Handled: the key starts no global key sequence (G, then T, #967).
       e.preventDefault();
       chooseTool(next);
+      const [, name] = toolBy(next);
+      say(PLACED.includes(next) ? t(`${name}: Enter fügt in der Mitte ein`, `${name}: Enter inserts in the middle`) : name);
     }
   }
   async function upload(original: File): Promise<{ url: string; placeholder?: PlaceholderInfo }> {
@@ -3604,6 +3749,8 @@ export default function Whiteboard({
     }
   }
   function onCopy(e: React.ClipboardEvent) {
+    // Not from a dialog of the board (as for keys in onKeyDown).
+    if (!container.current?.contains(e.target as Node)) return;
     if (presenting !== null || editing || inTextField(e.target)) return;
     const copied = copyBoardItems(mind.forCopy(selected));
     if (!copied) return;
@@ -3612,6 +3759,7 @@ export default function Whiteboard({
     e.clipboardData.setData(BOARD_CLIPBOARD_TYPE, copied.token);
   }
   function onPaste(e: React.ClipboardEvent) {
+    if (!container.current?.contains(e.target as Node)) return;
     // Pasting into a field of a side panel (rack name, notes …) is the
     // field's own business – as for keys in onKeyDown (#187).
     if (!editable || editing || inTextField(e.target)) return;
@@ -3733,6 +3881,7 @@ export default function Whiteboard({
     insertDrafts,
     upload,
     onError,
+    openSize: (id) => setElementDialog({ id, entry: "size" }),
     dock: layout.dock,
     templatesOpen,
     setTemplatesOpen,
@@ -3810,6 +3959,28 @@ export default function Whiteboard({
   const frames = items.filter((i) => i.type === "frame"),
     others = items.filter((i) => i.type !== "frame");
   const single = selected.length === 1 ? selected[0] : null;
+  // Elements for screen readers: each says what it is, a comment and a line
+  // also whose and between what; the selected one is the board's active
+  // element with its text and place (topics of mind maps: mindmap.tsx).
+  const readerId = useId();
+  const cardTitle = useCallback(
+    (item: WhiteboardItem) => (item.rowId ? rowCards.get(item.rowId)?.title : cardPagesShown.find((p) => p.id === item.pageId)?.title) || "",
+    [rowCards, cardPagesShown],
+  );
+  const itemLabel = (item: WhiteboardItem) =>
+    item.type === "connector" || item.type === "comment" ? itemName(t, item, byId, cardTitle) : itemKind(t, item);
+  const active = single && !isMindTopic(single) && !editing && presenting === null ? single : null;
+  const activeLabel = active ? [itemName(t, active, byId, cardTitle), itemPlace(t, active, items, byId)].filter(Boolean).join(", ") : "";
+  if (elementDialog && (!editable || !elementEntries(byId.get(elementDialog.id)).includes(elementDialog.entry))) setElementDialog(null);
+  const readerProps = (item: WhiteboardItem) =>
+    isMindTopic(item) || isMindLine(item)
+      ? {}
+      : item === active
+        ? { id: `${readerId}-${item.id}`, role: "group", "aria-label": activeLabel }
+        : // Strokes are not worth a stop each.
+          item.type === "pen"
+          ? {}
+          : { role: "group", "aria-label": itemLabel(item) };
   // One element: its own box, turned with it (#1988); several: the box
   // around them as they are drawn.
   const selectionBox = single ? contentBounds([single], byId) : drawnBounds(selected, byId);
@@ -3862,6 +4033,7 @@ export default function Whiteboard({
         items={items}
         box={{ left: rect.left + a.x, top: rect.top + a.y, right: rect.left + b.x, bottom: rect.top + b.y }}
         focusFirst={open.via === "key"}
+        hover={open.via === "hover"}
         onPointerEnter={deviceCard.keep}
         onPointerLeave={deviceCard.leave}
         onClose={(refocus) => {
@@ -3987,11 +4159,12 @@ export default function Whiteboard({
           ref={styleBarRef}
           data-moved={dockBar === null ? undefined : ""}
           style={{ left: place.left, top: dockBar ?? place.top }}
-          onPointerDown={(e) => e.stopPropagation()}
+          // Not a press beside a sheet that a button here opened: it closes that.
+          onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
         >
           {/* Phones: one row that scrolls sideways (app/globals.css); the
               menus of its buttons hang from the bar, outside the scroller. */}
-          <div className={STYLE_SCROLL}>
+          <div className={STYLE_SCROLL} ref={fadeAtEnd}>
           {/* Topics of mind maps: the map's actions; their format after
               "Format" (mindmap.tsx, spec §5). */}
           {mind.bar(selected)}
@@ -4003,7 +4176,8 @@ export default function Whiteboard({
                 key={c}
                 className={`wb-swatch${first.fill === c ? " active" : ""}`}
                 style={{ background: c }}
-                aria-label={t(`Farbe ${c}`, `Colour ${c}`)}
+                aria-label={t(`Farbe ${colorName(c, t)}`, `Colour ${colorName(c, t)}`)}
+                aria-pressed={first.fill === c}
                 onClick={() => set({ fill: c })}
               />
             ))}
@@ -4014,7 +4188,8 @@ export default function Whiteboard({
                 key={c}
                 className={`wb-swatch${first.fill === c ? " active" : ""}${c === "transparent" ? " none" : ""}`}
                 style={{ background: c }}
-                aria-label={t(`Füllung ${c}`, `Fill ${c}`)}
+                aria-label={t(`Füllung ${colorName(c, t)}`, `Fill ${colorName(c, t)}`)}
+                aria-pressed={first.fill === c}
                 onClick={() => set({ fill: c })}
               />
             ))}
@@ -4029,7 +4204,8 @@ export default function Whiteboard({
                   key={c}
                   className={`wb-swatch line${first.stroke === c ? " active" : ""}`}
                   style={{ borderColor: c }}
-                  aria-label={t(`Linienfarbe ${c}`, `Line colour ${c}`)}
+                  aria-label={t(`Linienfarbe ${colorName(c, t)}`, `Line colour ${colorName(c, t)}`)}
+                  aria-pressed={first.stroke === c}
                   onClick={() => set({ stroke: c })}
                 />
               ))}
@@ -4092,7 +4268,7 @@ export default function Whiteboard({
                 aria-label={t("Fett", "Bold")}
                 onClick={() => set({ bold: !first.bold })}
               >
-                <strong>F</strong>
+                <TextB size={16} />
               </button>
               <Select
                 aria-label={t("Ausrichtung", "Alignment")}
@@ -4112,8 +4288,9 @@ export default function Whiteboard({
                 <button
                   key={`text-${c}`}
                   className={`wb-text-swatch${(first.textColor || "#1f2937") === c ? " active" : ""}`}
-                  style={{ color: c }}
-                  aria-label={t(`Textfarbe ${c}`, `Text colour ${c}`)}
+                  style={{ color: barPalette.text(c) }}
+                  aria-label={t(`Textfarbe ${colorName(c, t)}`, `Text colour ${colorName(c, t)}`)}
+                  aria-pressed={(first.textColor || "#1f2937") === c}
                   onClick={() => set({ textColor: c })}
                 >
                   A
@@ -4268,7 +4445,7 @@ export default function Whiteboard({
                   <Rows size={16} /> {t("Anordnen", "Arrange")}
                 </button>
                 {arrangeOpen && (
-                  <span ref={arrangeMenuRef} className={ARRANGE_MENU} role="menu" aria-label={t("Anordnen", "Arrange")} onKeyDown={onArrangeKeyDown}>
+                  <BarMenu role="menu" className={ARRANGE_MENU} panel={{ ref: arrangeMenuRef, onKeyDown: onArrangeKeyDown }} label={t("Anordnen", "Arrange")} onClose={() => setArrangeOpen(false)}>
                     <small>{t("Ausrichten", "Align")}</small>
                     <span className={ARRANGE_ROW}>
                       <button role="menuitem" title={t("Links", "Left")} aria-label={t("Links ausrichten", "Align left")} onClick={() => arrange("left")}><AlignLeft size={16} /></button>
@@ -4288,7 +4465,7 @@ export default function Whiteboard({
                     <button role="menuitem" onClick={() => arrange("votes")}>{t("Nach Stimmen sortieren", "Sort by votes")}</button>
                     <button role="menuitem" onClick={() => arrange("grid")}>{t("Als Raster anordnen", "Arrange as a grid")}</button>
                     {boardAi.arrangeItem(selected, () => setArrangeOpen(false))}
-                  </span>
+                  </BarMenu>
                 )}
               </span>
             </>
@@ -4297,7 +4474,7 @@ export default function Whiteboard({
             treeEdges().some((e) => e.from === first.id || e.to === first.id) && (
               <>
                 <span className="wb-sep" />
-                <button aria-label={t("Mindmap anordnen", "Arrange mind map")} title={t("Mindmap anordnen (Tab: neuer Zweig, ⌥Enter: Geschwister)", "Arrange mind map (Tab: new branch, ⌥Enter: sibling)")} onClick={() => layoutMindmap(first.id)}>
+                <button aria-label={t("Mindmap anordnen", "Arrange mind map")} title={keyHints.visible ? t(`Mindmap anordnen (Tab: neuer Zweig, ${keyHints.keys("Alt+Enter")}: Geschwister)`, `Arrange mind map (Tab: new branch, ${keyHints.keys("Alt+Enter")}: sibling)`) : t("Mindmap anordnen", "Arrange mind map")} onClick={() => layoutMindmap(first.id)}>
                   <TreeStructure size={16} />
                 </button>
               </>
@@ -4315,6 +4492,10 @@ export default function Whiteboard({
           <span className="wb-sep" />
           {boardAi.pictureButton(selected)}
           {boardAi.recordsButton(selected)}
+          {/* Elements with text have it in their "Mehr" (item-tools.tsx). */}
+          {single && !["sticky", "text", "shape"].includes(single.type) && elementEntries(single).length > 0 && (
+            <ElementMenu key={single.id} item={single} onOpen={setElementDialog} />
+          )}
           <button
             aria-label={t("Nach vorne", "Bring forward")}
             title={t("Nach vorne", "Bring forward")}
@@ -4347,7 +4528,6 @@ export default function Whiteboard({
                   : t("Verdecken – Inhalt für alle ausblenden", "Hide – conceal the content for everyone")
               }
               className={first.covered ? "active" : ""}
-              aria-pressed={!!first.covered}
               onClick={() =>
                 change(() =>
                   selected
@@ -4491,6 +4671,11 @@ export default function Whiteboard({
         />
       );
     })();
+  // What a vote button is for: the element's own words, else what it is.
+  const votedName = (item: WhiteboardItem) => {
+    const kinds = { sticky: t("Notizzettel", "Sticky note"), shape: t("Form", "Shape"), card: t("Karte", "Card"), text: t("Text", "Text"), image: t("Bild", "Image"), table: t("Tabelle", "Table"), emoji: t("Emoji", "Emoji") };
+    return item.text?.trim() || item.emoji || rowCards.get(item.rowId || "")?.title || (Object.entries(kinds).find(([key]) => key === item.type)?.[1] || item.type);
+  };
   type ToolDef = [Tool, string, React.ReactNode, string];
   const tools: ToolDef[] = [
     ["select", t("Auswählen", "Select"), <Cursor key="s" size={18} />, "V"],
@@ -4560,7 +4745,7 @@ export default function Whiteboard({
           aria-pressed={active}
           aria-expanded={active && toolMenu}
           aria-label={t("Zeichnen", "Draw")}
-          title={t("Zeichnen: Stift (P), Radierer (X), Laserpointer (K)", "Draw: pen (P), eraser (X), laser pointer (K)")}
+          title={t(`Zeichnen: Stift${keyHints.suffix("P")}, Radierer${keyHints.suffix("X")}, Laserpointer${keyHints.suffix("K")}`, `Draw: pen${keyHints.suffix("P")}, eraser${keyHints.suffix("X")}, laser pointer${keyHints.suffix("K")}`)}
           onClick={() => pickTool(shownDraw)}
         >
           {toolBy(shownDraw)[2]}
@@ -4577,7 +4762,7 @@ export default function Whiteboard({
         aria-haspopup={key === "shape" && editable ? "menu" : undefined}
         aria-expanded={TOOL_MENUS.has(key) ? tool === key && toolMenu : undefined}
         aria-label={label}
-        title={`${label} (${shortcut})`}
+        title={label + keyHints.suffix(shortcut)}
         onClick={() => {
           if (key === "shape") figureMenuFocus.current = true;
           pickTool(key);
@@ -4602,7 +4787,7 @@ export default function Whiteboard({
   // them the menu grew half as wide again over the board.
   const drawChoices: { key: string; label: string; title: string; icon: React.ReactNode; pressed: boolean; run: () => void }[] = drawKeys.flatMap((key) => {
     const [, label, icon, shortcut] = toolBy(key);
-    const choice = { key, label, title: `${label} (${shortcut})`, icon, pressed: tool === key, run: () => chooseTool(key) };
+    const choice = { key, label, title: label + keyHints.suffix(shortcut), icon, pressed: tool === key, run: () => chooseTool(key) };
     if (key !== "pen") return [choice];
     const highlighter = penSettings.mode === "highlighter";
     const marker = t("Textmarker", "Highlighter");
@@ -4626,7 +4811,7 @@ export default function Whiteboard({
   const action = (key: string, label: string, title: string, icon: React.ReactNode, run: () => void, active?: boolean): PanelItem => ({ key, label, title, icon, run, active });
   const toolItem = (key: Tool): PanelItem => {
     const [, label, icon, shortcut] = toolBy(key);
-    return { key: `tool-${key}`, tool: key, label, title: `${label} (${shortcut})`, icon, shortcut, active: tool === key, pressed: tool === key, run: () => pickTool(key) };
+    return { key: `tool-${key}`, tool: key, label, title: label + keyHints.suffix(shortcut), icon, shortcut, active: tool === key, pressed: tool === key, run: () => pickTool(key) };
   };
   // One definition for the "+" panel next to the rail and the sheet behind
   // "Weitere Werkzeuge" on phones: sections, searchable by name.
@@ -4663,7 +4848,7 @@ export default function Whiteboard({
           key: "library",
           title: t("Vorlagen & Bibliothek", "Templates & library"),
           items: [
-            action("templates", t("Vorlagen", "Templates"), t("Vorlagen: Galerie und eigene Vorlagen", "Templates: gallery and own templates"), <SquaresFour size={18} />, () => setTemplatesOpen(true)),
+            action("templates", t("Vorlagen", "Templates"), t("Vorlagen: Galerie und eigene Vorlagen", "Templates: gallery and your templates"), <SquaresFour size={18} />, () => setTemplatesOpen(true)),
             action("library", t("Formenbibliothek", "Shape library"), t("Formenbibliothek: Flussdiagramm, BPMN, UML, ER, Organigramm, Netzwerk, Cloud, Wireframes", "Shape library: flowchart, BPMN, UML, ER, org chart, network, cloud, wireframes"), <Books size={18} />, () => setDiagram((d) => (d?.kind === "library" ? null : { kind: "library" })), diagram?.kind === "library"),
             action("racks", t("Racks", "Racks"), t("Racks und Geräte: Server-Racks planen und verkabeln", "Racks and devices: plan and cable server racks"), <HardDrives size={18} />, () => setDiagram((d) => (d?.kind === "racks" ? null : { kind: "racks" })), diagram?.kind === "racks"),
           ],
@@ -4716,14 +4901,16 @@ export default function Whiteboard({
       ]
     : [];
   const moderationActive = meetingActions.some((a) => a.active);
+  const altKey = keyHints.mac ? "⌥" : "Alt";
+  // A word for screen readers, which read "⌘" as "place of interest".
+  const modKey = keyHints.mac ? "Cmd" : "Ctrl";
+  const offWhileHeld = keyHints.visible ? t(` (${altKey} beim Ziehen schaltet es kurz ab)`, ` (${altKey} while dragging turns it off for a moment)`) : "";
   const viewActions: BoardAction[] = [
     {
       key: "snapping",
       label: t("Einrasten", "Snapping"),
-      title: t(
-        "Einrasten: Kanten und Mitten rasten beim Verschieben und beim Ändern der Größe an anderen Elementen ein (⌥ gedrückt halten schaltet es kurz ab)",
-        "Snapping: edges and centres snap to other elements while moving and resizing (hold ⌥ to turn it off for a moment)",
-      ),
+      title:
+        t("Einrasten: Kanten und Mitten rasten beim Verschieben und beim Ändern der Größe an anderen Elementen ein", "Snapping: edges and centres snap to other elements while moving and resizing") + offWhileHeld,
       icon: <Magnet size={16} />,
       active: snapping,
       pressed: snapping,
@@ -4736,7 +4923,7 @@ export default function Whiteboard({
     {
       key: "snap",
       label: t("Am Raster ausrichten", "Snap to grid"),
-      title: t("Am Raster ausrichten (⌥ beim Ziehen schaltet es kurz ab)", "Snap to grid (⌥ while dragging turns it off for a moment)"),
+      title: t("Am Raster ausrichten", "Snap to grid") + offWhileHeld,
       icon: <GridFour size={16} />,
       active: snapGrid,
       pressed: snapGrid,
@@ -4816,7 +5003,7 @@ export default function Whiteboard({
       label: fullscreen ? t("Vollbild beenden", "Exit full screen") : t("Vollbild", "Full screen"),
       title: fullscreen ? t("Vollbild beenden", "Exit full screen") + keyHints.suffix("Escape") : t("Vollbild", "Full screen"),
       icon: fullscreen ? <CornersIn size={16} /> : <CornersOut size={16} />,
-      pressed: fullscreen,
+      active: fullscreen,
       run: toggleFullscreen,
     },
     ...(commentsShown
@@ -4826,7 +5013,7 @@ export default function Whiteboard({
             label: showComments ? t("Kommentare ausblenden", "Hide comments") : t("Kommentare anzeigen", "Show comments"),
             title: showComments ? t("Kommentare ausblenden", "Hide comments") : t("Kommentare anzeigen", "Show comments"),
             icon: <ChatCircle size={16} weight={showComments ? "fill" : "regular"} />,
-            pressed: showComments,
+            active: showComments,
             keepOpen: true,
             run: () => setShowComments((v) => !v),
           },
@@ -5021,8 +5208,8 @@ export default function Whiteboard({
   // The menu takes the keyboard when it opens; so do the view and actions,
   // which stand before their button in the document.
   useLayoutSync(() => {
-    if (moderationOpen) container.current?.querySelector<HTMLButtonElement>(".wb-moderation > button")?.focus({ preventScroll: true });
-  }, [moderationOpen]);
+    if (moderationMenu) container.current?.querySelector<HTMLButtonElement>(".wb-moderation > button")?.focus({ preventScroll: true });
+  }, [moderationMenu]);
   useLayoutSync(() => {
     if (actionsOpen) container.current?.querySelector<HTMLButtonElement>(".wb-actions button:not(:disabled)")?.focus({ preventScroll: true });
   }, [actionsOpen]);
@@ -5084,20 +5271,25 @@ export default function Whiteboard({
       role="region"
       tabIndex={0}
       aria-label={t("Whiteboard", "Whiteboard")}
+      aria-describedby={`${readerId}-help`}
+      {...(active ? { role: "application", "aria-activedescendant": `${readerId}-${active.id}` } : {})}
       {...mind.boardProps}
       // Each press and each command key begins an undo step of its own:
       // changes merge (captureTimeout) only within one gesture, a held key
       // or a stretch of typing. An insert, a drag, a lock or a duplicate
       // made right after another is still undone alone.
-      onPointerDownCapture={(e) => mind.keepsStep(e) || undo.stopCapturing()}
-      onContextMenu={(e) => mind.onContextMenu(e)}
+      onPointerDownCapture={(e) => {
+        clicked.current = true;
+        if (!mind.keepsStep(e)) undo.stopCapturing();
+      }}
+      onContextMenu={(e) => (Date.now() - menuKey.current < 600 ? e.preventDefault() : mind.onContextMenu(e))}
       onKeyDownCapture={(e) => {
         const target = e.target;
         if (!e.repeat && (isUndoSink(target) || !(target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))))) undo.stopCapturing();
       }}
       onKeyDown={onKeyDown}
       onKeyUp={(e) => {
-        if (e.key !== " ") return;
+        if (e.key !== " " || fromDialog(e)) return;
         setSpace(false);
         mind.onKeyUp(e);
       }}
@@ -5107,6 +5299,7 @@ export default function Whiteboard({
         editable && (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE) || e.dataTransfer.types.includes(RACK_DRAG_TYPE)) && e.preventDefault()
       }
       onDrop={(e) => {
+        if (fromDialog(e)) return;
         if (editable && dropLibraryShape(boardApi, e, toWorld(e.clientX, e.clientY), t)) return;
         if (editable && dropRackItem(boardApi, e, toWorld(e.clientX, e.clientY), t)) return;
         const files = [...e.dataTransfer.files];
@@ -5149,11 +5342,18 @@ export default function Whiteboard({
       }}
     >
       {systemUndo.element}
+      <p id={`${readerId}-help`} hidden>
+        {t(
+          `${modKey} mit einer Pfeiltaste wählt ein Element, Enter öffnet es, Umschalt+F10 führt zu seinen Werkzeugen. Escape hebt die Auswahl auf, dann führt Tab weiter.`,
+          `${modKey} with an arrow key selects an element, Enter opens it, Shift+F10 leads to its tools. Escape clears the selection, then Tab moves on.`,
+        )}
+      </p>
       <svg
         ref={bindCanvas}
         className={panning ? "wb-canvas wb-panning" : "wb-canvas"}
         style={{ cursor: cursorStyle }}
         onPointerDownCapture={onDownCapture}
+        onClick={extras.onClick}
         onPointerDown={onBackgroundDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -5181,6 +5381,7 @@ export default function Whiteboard({
                 data-item={isMindLine(item) ? undefined : item.id}
                 className={`wb-item wb-${item.type}${isMindLine(item) ? " wb-mind-line" : ""}${selection.has(item.id) ? " selected" : ""}${item.locked ? " locked" : ""}${extras.itemClass(item)}${rackItemClass(item)}${mind.itemClass(item)}`}
                 onPointerDown={isMindLine(item) ? undefined : (e) => onItemDown(e, item)}
+                {...readerProps(item)}
                 {...mind.itemProps(item)}
               >
                 <WhiteboardItemView
@@ -5238,9 +5439,7 @@ export default function Whiteboard({
                 {handle(single, "ne", single.x + single.w, single.y)}
                 {handle(single, "sw", single.x, single.y + single.h)}
                 {handle(single, "se", single.x + single.w, single.y + single.h)}
-                {single.type !== "sticky" &&
-                  single.type !== "image" &&
-                  single.type !== "emoji" && (
+                {!keepsRatio(single) && (
                     <>
                       {handle(single, "n", single.x + single.w / 2, single.y)}
                       {handle(
@@ -5609,7 +5808,7 @@ export default function Whiteboard({
                 key={`vote-${item.id}`}
                 className={`wb-vote${mine ? " mine" : ""}`}
                 style={{ left: s.x - 18, top: s.y - 14 }}
-                aria-label={t(`Stimme für ${item.text || item.type}: ${count}`, `Votes for ${item.text || item.type}: ${count}`)}
+                aria-label={t(`Stimme für ${votedName(item)}: ${count}`, `Votes for ${votedName(item)}: ${count}`)}
                 aria-pressed={mine}
                 disabled={!meta.voting?.active || !editable}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -5739,7 +5938,7 @@ export default function Whiteboard({
                     )
                   }
                 >
-                  +1 Min
+                  {t("+1 Min", "+1 min")}
                 </button>
                 <button
                   aria-label={t("Timer beenden", "Stop timer")}
@@ -5755,18 +5954,12 @@ export default function Whiteboard({
       </div>
       {facilitation.overlay}
       {toolPanel === "vote" && editable && (
-        <div
-          className="wb-panel"
-          role="dialog"
-          aria-label={t("Abstimmung", "Vote||noun")}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <strong>{t("Abstimmung", "Vote||noun")}</strong>
+        <BoardPanel label={t("Abstimmung", "Vote||noun")} onClose={() => setToolPanel(null)}>
           {meta.voting?.active ? (
             <>
               <p>
                 {t("Du hast noch", "You have")}{" "}{Math.max(0, meta.voting.max - myVotes)} {t("von", "of")}{" "}
-                {meta.voting.max} {t("Stimmen. Klicke auf 👍 an Zetteln, Formen oder Karten.", "votes left. Click 👍 on notes, shapes or cards.")}
+                {meta.voting.max} {t("Stimmen. Wähle 👍 an Zetteln, Formen oder Karten.", "votes left. Choose 👍 on notes, shapes or cards.")}
               </p>
               <button
                 className="button"
@@ -5787,6 +5980,8 @@ export default function Whiteboard({
                 const max = Number(limit.value) || 3;
                 const hidden = visibility.checked;
                 setMetaValue("voting", { active: true, max, hidden });
+                // Votes are cast on the board, which the sheet covers.
+                if (phoneSheet) setToolPanel(null);
               }}
             >
               <label>
@@ -5842,16 +6037,10 @@ export default function Whiteboard({
               </button>
             </>
           )}
-        </div>
+        </BoardPanel>
       )}
       {toolPanel === "timer" && editable && (
-        <div
-          className="wb-panel"
-          role="dialog"
-          aria-label={t("Timer einstellen", "Set timer")}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <strong>{t("Timer", "Timer")}</strong>
+        <BoardPanel label={t("Timer einstellen", "Set timer")} heading={t("Timer", "Timer")} onClose={() => setToolPanel(null)}>
           <div className="wb-timer-presets">
             {[1, 3, 5, 10, 15].map((m) => (
               <button
@@ -5893,10 +6082,20 @@ export default function Whiteboard({
             {facilitation.timerSettings}
             <button className="button primary">{t("Starten", "Start||action")}</button>
           </form>
-        </div>
+        </BoardPanel>
       )}
       {stylePanel}
       {extras.overlays}
+      {elementDialog && (
+        <ElementDialogs
+          board={boardApi}
+          dialog={elementDialog}
+          card={cardTitle}
+          comments={showComments && commentsShown}
+          onClose={() => setElementDialog(null)}
+          returnFocus={() => container.current?.focus({ preventScroll: true })}
+        />
+      )}
       <div
         className={`wb-toolbar${layout.dock ? " wb-dock" : ""}`}
         role="toolbar"
@@ -5980,7 +6179,7 @@ export default function Whiteboard({
           {moderationToggle}
         </div>
       )}
-      {moderationOpen && (
+      {moderationMenu && (
         <div
           className="wb-actions wb-moderation"
           role="dialog"
@@ -6014,7 +6213,13 @@ export default function Whiteboard({
           aria-label={t("Weitere Werkzeuge", "More tools")}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className={SHEET_HANDLE} aria-hidden />
+          <SheetHeader
+            title={t("Weitere Werkzeuge", "More tools")}
+            onClose={() => {
+              closeMore();
+              moreButton.current?.focus({ preventScroll: true });
+            }}
+          />
           {panelBody(true)}
         </div>
       )}
@@ -6098,7 +6303,8 @@ export default function Whiteboard({
               key={c}
               className={`wb-swatch${stickyColor === c ? " active" : ""}`}
               style={{ background: c }}
-              aria-label={t(`Zettelfarbe ${c}`, `Note colour ${c}`)}
+              aria-label={t(`Zettelfarbe ${colorName(c, t)}`, `Note colour ${colorName(c, t)}`)}
+              aria-pressed={stickyColor === c}
               onClick={() => setStickyColor(c)}
             />
           ))}
@@ -6118,7 +6324,7 @@ export default function Whiteboard({
               {c}
             </button>
           ))}
-          <span className="wb-menu-hint">{t("Auf Elemente klicken", "Click on elements")}</span>
+          <span className="wb-menu-hint">{t("Elemente wählen", "Choose elements")}</span>
         </div>
       )}
       {editable && tool === "pen" && toolMenu && (
@@ -6270,7 +6476,7 @@ export default function Whiteboard({
       {boardAi.dialogs}
       {/* Phones: once a tool is chosen its options take the hint's place. */}
       {!items.length && !(layout.dock && tool !== "select" && tool !== "hand") && (
-        <div className="wb-empty" aria-hidden="true">
+        <div className="wb-empty">
           {editable ? (
             <>
               {/* Phones: the tools sit at the bottom. */}
@@ -6476,7 +6682,7 @@ export default function Whiteboard({
                   }
                 }}
               >
-                {t("Eintrag aus „", "Record from “")}{p.title || t("Ohne Titel", "Untitled")}“ …
+                {t(`Eintrag aus „${p.title || t("Ohne Titel", "Untitled")}“ …`, `Record from “${p.title || t("Ohne Titel", "Untitled")}” …`)}
                 <small>{t("Datenbankeintrag als Karte", "Database record as a card")}</small>
               </button>
             ))}
@@ -6487,6 +6693,14 @@ export default function Whiteboard({
       <RackInspector board={boardApi} beside={diagram?.kind === "library" || diagram?.kind === "racks"} />
       {deviceCardView()}
     </div>
+    {/* Beside the board, whose keys (space, arrows) are not the sheet's. */}
+    {moderationOpen && phoneSheet && (
+      <ContextMenuSheet
+        title={t("Moderation", "Facilitation")}
+        items={meetingActions.map(({ icon, label, active, run }) => ({ icon, label, run, ...(active && { checked: true, checkbox: true }) }))}
+        onClose={() => setModerationOpen(false)}
+      />
+    )}
     </BoardColors>
     </VocabularyPage.Provider>
     </BoardContext.Provider>

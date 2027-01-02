@@ -48,6 +48,10 @@ function useMatch(children: ReactNode) {
   return `${textOf(children)} ${sub}`.toLowerCase().includes(query);
 }
 
+// Closes the menu, dropdown or sheet, for an entry that kept it open first
+// (SwitchItem).
+const CloseMenu = createContext<(() => void) | undefined>(undefined);
+
 // The level a sheet shows: null the first one, else the label of the Sub or
 // More that is open. Not set in the dropdown.
 const Levels = createContext<{ level: string | null; open: (level: string | null) => void } | null>(null);
@@ -62,11 +66,13 @@ function useLevels(sheet: boolean) {
 
 // The content of a menu opened by a right click or a long press (the page
 // tree): Radix's, with the levels while it is a sheet.
-export function Content({ sheet, children, ...props }: { sheet: boolean } & Omit<ComponentPropsWithoutRef<typeof MenuContent>, "sheetTitle">) {
+export function Content({ sheet, onClose, children, ...props }: { sheet: boolean; onClose?: () => void } & Omit<ComponentPropsWithoutRef<typeof MenuContent>, "sheetTitle">) {
   const levels = useLevels(sheet);
   return (
     <MenuContent {...props} sheetTitle={levels.level ?? undefined}>
-      <Levels.Provider value={levels.value}>{children}</Levels.Provider>
+      <CloseMenu.Provider value={onClose}>
+        <Levels.Provider value={levels.value}>{children}</Levels.Provider>
+      </CloseMenu.Provider>
     </MenuContent>
   );
 }
@@ -96,17 +102,19 @@ export function Root({
   };
   if (!sheet)
     return (
-      <Dropdown.Root onOpenChange={(next) => next || setQuery("")}>
+      <Dropdown.Root open={open} onOpenChange={setOpen}>
         <Dropdown.Trigger className="icon-button" aria-label={label}>
           {icon}
         </Dropdown.Trigger>
         <Dropdown.Portal>
           <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown page-menu" align="end" sideOffset={4}>
+            <CloseMenu.Provider value={close}>
             <SearchField query={query} onQuery={setQuery} />
             <Query.Provider value={query}>
               {children}
               {!query.trim() && footer}
             </Query.Provider>
+            </CloseMenu.Provider>
           </MenuContent>
         </Dropdown.Portal>
       </Dropdown.Root>
@@ -142,12 +150,14 @@ export function Root({
         }}
       >
         <SheetMenu.Provider value={close}>
+          <CloseMenu.Provider value={close}>
           <Levels.Provider value={levels.value}>
             <div className="page-menu-sheet-list display-grid gap-fixed-2 m-[0_calc(-1*theme(--spacing-fixed-12))]" role="menu" aria-label={label} onKeyDown={moveFocus}>
               {children}
               {levels.level === null && footer}
             </div>
           </Levels.Provider>
+          </CloseMenu.Provider>
         </SheetMenu.Provider>
       </Modal>
     </>
@@ -299,7 +309,8 @@ export function CheckboxItem({ checked, ...props }: ItemProps & { checked: boole
 
 // A row with a switch at its end (Appearance & layout, Lock page): it keeps
 // the menu open, so the change shows.
-export function SwitchItem({ checked, onChange, children, ...props }: Omit<ItemProps, "onSelect" | "shortcut"> & { checked: boolean; onChange: (checked: boolean) => void }) {
+export function SwitchItem<Result>({ checked, onChange, children, ...props }: Omit<ItemProps, "onSelect" | "shortcut"> & { checked: boolean; onChange: (checked: boolean) => Result }) {
+  const close = useContext(CloseMenu);
   return (
     <CheckboxItem
       {...props}
@@ -307,7 +318,7 @@ export function SwitchItem({ checked, onChange, children, ...props }: Omit<ItemP
       checked={checked}
       onSelect={(event) => {
         event.preventDefault();
-        onChange(!checked);
+        Promise.resolve(onChange(!checked)).then((done) => { if (done === false) close?.(); }).catch(console.error);
       }}
     >
       {children}

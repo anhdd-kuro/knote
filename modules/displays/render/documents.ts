@@ -141,7 +141,7 @@ class Converter {
   }
   private unsupported(out: Block[], kind: string, name = "") {
     const own = line(name, 120);
-    this.push(out, { type: "unsupported", label: own && own !== kind ? `${kind}: ${own}` : kind });
+    this.push(out, { type: "unsupported", label: `${own && own !== kind ? `${kind}: ${own}` : kind} (${this.t("nur in Flowplan", "only in Flowplan")})` });
   }
   private take(text: string) {
     const left = Math.max(0, this.state.text);
@@ -346,7 +346,7 @@ class Converter {
       case "mermaidBlock":
         return this.unsupported(out, t("Diagramm", "Diagram"));
       case "functionPlot":
-        return this.unsupported(out, t("Funktionsgraph (nur in K-Note)", "Function plot (only in K-Note)"));
+        return this.unsupported(out, t("Funktionsgraph", "Function graph"));
       case "metricBlock": {
         const spans = this.state.sources-- > 0 ? await metricText(this.reader, String(a.metric || "")) : null;
         if (spans) this.push(out, { type: "paragraph", spans });

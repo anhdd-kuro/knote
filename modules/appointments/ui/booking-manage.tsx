@@ -7,6 +7,8 @@ import type { PublicBooking } from "@/modules/appointments/book";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { errorText } from "@/modules/platform/error-message";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { formatWhen } from "@/modules/ui/ui/meeting-format";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { AfterBooking } from "./after-booking";
@@ -25,16 +27,34 @@ export function BookingManage({ token }: { token: string }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);
+  // The time that was taken meanwhile: the picker opens on its day again.
+  const [taken, setTaken] = useState<number | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
+  const [reload, setReload] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Moving and cancelling take the place of the buttons: the new part starts
+  // at its heading, and "Zurück" or "Behalten" at the button that opened it.
+  const part = useRef<HTMLHeadingElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const before = useRef(mode);
+  useLayoutSync(() => {
+    const was = before.current;
+    before.current = mode;
+    if (was === mode) return;
+    if (mode !== "view") part.current?.focus();
+    else if (document.activeElement === document.body) actions.current?.querySelector<HTMLElement>(`[data-opens="${was}"]`)?.focus();
+  }, [mode]);
   const open = useCallback((signal: AbortSignal) => ask<PublicBooking>(`booking?t=${encodeURIComponent(token)}`, undefined, signal), [token]);
   useAbortableTask(open, {
+    reload,
+    onStart: () => setFailed(null),
     onSuccess: (booking) => {
       setB(booking);
       setZone(booking.timeZone);
     },
-    onError: (e) => setError(e.message),
+    onError: setFailed,
   });
   const load = useCallback(async (from: number, to: number, signal?: AbortSignal) => (await ask<{ starts: number[] }>(`move-slots?t=${encodeURIComponent(token)}&from=${from}&to=${to}`, undefined, signal)).starts, [token]);
   const change = async (path: "confirm" | "move" | "cancel", body: { start?: number | null; reason?: string }, text: string) => {
@@ -46,15 +66,21 @@ export function BookingManage({ token }: { token: string }) {
       setDone(text);
       setMode("view");
       setStart(null);
+      setTaken(null);
       setReason("");
       heading.current?.focus();
     } catch (e) {
       setError(errorText(e));
       if (e instanceof AskError && e.status === 409 && path === "move") {
+        setTaken(start);
         setStart(null);
         setRound((n) => n + 1);
+        part.current?.focus();
       }
-      if (e instanceof AskError && e.status === 410) setB((x) => (x ? { ...x, state: "expired" } : x));
+      if (e instanceof AskError && e.status === 410) {
+        setB((x) => (x ? { ...x, state: "expired" } : x));
+        heading.current?.focus();
+      }
     } finally {
       setBusy(false);
     }
@@ -63,9 +89,9 @@ export function BookingManage({ token }: { token: string }) {
     return (
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className={BOOKING_TITLE}>{t("Dein Termin", "Your appointment")}</h1>
-        <p role={error ? "alert" : "status"} className={error ? PROBLEM : BOOKING_QUIET}>
-          {error ?? t("Lädt …", "Loading …")}
-        </p>
+        <LoadState size="sm" error={failed} onRetry={() => setReload((n) => n + 1)}>
+          <p role="status" className={BOOKING_QUIET}>{t("Wird geladen …", "Loading …")}</p>
+        </LoadState>
       </div>
     );
   const minutes = Math.round((b.end - b.start) / 60_000);
@@ -123,20 +149,20 @@ export function BookingManage({ token }: { token: string }) {
           </div>
         )}
         {b.state === "confirmed" && mode === "view" && (
-          <div className={ACTIONS}>
+          <div ref={actions} className={ACTIONS}>
             {b.canMove && (
-              <button type="button" className="button hover-none:min-h-11" onClick={() => setMode("move")}>
+              <button type="button" className="button hover-none:min-h-11" data-opens="move" onClick={() => setMode("move")}>
                 {t("Verschieben", "Move||appointment")}
               </button>
             )}
-            <button type="button" className="button hover-none:min-h-11" onClick={() => setMode("cancel")}>
+            <button type="button" className="button hover-none:min-h-11" data-opens="cancel" onClick={() => setMode("cancel")}>
               {t("Absagen", "Cancel appointment")}
             </button>
           </div>
         )}
         {b.state === "confirmed" && mode === "cancel" && (
           <div className={BOOKING_FORM}>
-            <h3 className="m-0 text-md font-semibold">{t("Termin wirklich absagen?", "Really cancel the appointment?")}</h3>
+            <h3 ref={part} tabIndex={-1} className="m-0 text-md font-semibold">{t("Termin wirklich absagen?", "Really cancel the appointment?")}</h3>
             {reasonField}
             <div className={ACTIONS}>
               <button type="button" className="button danger-solid hover-none:min-h-11" disabled={busy} onClick={() => change("cancel", { reason }, t(`${b.host} bekommt Bescheid.`, `${b.host} will be told.`))}>
@@ -150,7 +176,8 @@ export function BookingManage({ token }: { token: string }) {
         )}
         {b.state === "confirmed" && mode === "move" && (
           <>
-            <SlotPicker key={round} load={load} zone={zone} onZone={setZone} lastDay={b.lastDay} start={start} onPick={setStart} />
+            <h3 ref={part} tabIndex={-1} className="sr-only">{t("Neue Zeit wählen", "Choose a new time")}</h3>
+            <SlotPicker key={round} load={load} zone={zone} onZone={setZone} lastDay={b.lastDay} start={start} back={start ?? taken} onPick={setStart} />
             <div className={BOOKING_FORM}>
               {start !== null && (
                 <>

@@ -13,6 +13,7 @@ import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { redactSecrets } from "@/modules/platform/redact";
 import { classifyError, describeError, type Translate } from "@/modules/shared/error-kinds";
 import { api, ApiError } from "@/modules/ui/ui/ui";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { when } from "@/modules/settings/ui/admin/format";
@@ -75,10 +76,10 @@ export function useDirectory(onError: (message: string) => void) {
 
 export function AdminDirectory({ directory }: { directory: Awaited<ReturnType<typeof useDirectory>> }) {
   const t = useT();
-  const { data, busy, act, onError } = directory;
+  const { data, error, busy, act, reload, onError } = directory;
   const [created, setCreated] = useState("");
   const [name, setName] = useState("");
-  if (!data) return directory.error ? <p role="alert">{directory.error}</p> : null;
+  if (!data) return error === null ? null : <LoadFailed size="sm" error={error} name="SCIM · LDAP" onRetry={reload} />;
   const { scim, ldap } = data;
   const ldapTone = !ldap.configured ? "off" : ldap.lastSync && !ldap.lastSync.ok ? "error" : ldap.lastTest && !ldap.lastTest.ok ? "error" : "ok";
   return (
@@ -200,7 +201,7 @@ export function AdminDirectory({ directory }: { directory: Awaited<ReturnType<ty
         </div>
         {scim.requests.length > 0 && (
           <details className="setting-row wide admin-details">
-            <summary>{t(`Letzte SCIM-Anfragen (${scim.requests.length})`, `Last SCIM requests (${scim.requests.length})`)}</summary>
+            <summary className="fold-summary">{t(`Letzte SCIM-Anfragen (${scim.requests.length})`, `Last SCIM requests (${scim.requests.length})`)}</summary>
             <ResponsiveTable
               label={t("Letzte SCIM-Anfragen", "Last SCIM requests")}
               rows={scim.requests}

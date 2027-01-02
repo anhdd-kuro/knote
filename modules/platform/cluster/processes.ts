@@ -90,13 +90,10 @@ type State = {
   calls: Map<number, PendingCall<unknown>>;
   answers: Map<string, PeerHandler<unknown>>;
   sequence: number;
-  sent: number;
-  received: number;
-  failed: number;
 };
 const holder: typeof globalThis & { flowplanProcesses?: State } = globalThis;
 const state = (): State =>
-  (holder.flowplanProcesses ??= { listening: false, handlers: new Map(), calls: new Map(), answers: new Map(), sequence: 0, sent: 0, received: 0, failed: 0 });
+  (holder.flowplanProcesses ??= { listening: false, handlers: new Map(), calls: new Map(), answers: new Map(), sequence: 0 });
 
 function listen() {
   const s = state();
@@ -104,7 +101,6 @@ function listen() {
   s.listening = true;
   process.on("message", (message: Message) => {
     if (!(z.util.isObject(message) || Array.isArray(message)) || !messageKind.safeParse(message.fp).success) return;
-    s.received++;
     if (message.fp === "reply") {
       const call = s.calls.get(Number(message.id));
       if (!call) return;
@@ -116,7 +112,7 @@ function listen() {
     }
     if (message.fp === "ask") {
       answer(message).catch(() => {
-        s.failed++;
+        console.error("Processes: peer response failed");
       });
       return;
     }
@@ -132,16 +128,12 @@ function listen() {
 // Sends to the supervisor (fire and forget). False when there is no channel.
 export function sendIpc(message: Message): boolean {
   if (!hasSend(process.send) || !process.connected) return false;
-  const s = state();
   listen();
   try {
-    process.send(message, undefined, {}, (error) => {
-      if (error) s.failed++;
-    });
-    s.sent++;
+    // With a callback, a failed send does not raise "error" on the process.
+    process.send(message, undefined, {}, () => {});
     return true;
   } catch {
-    s.failed++;
     return false;
   }
 }
@@ -229,9 +221,4 @@ export async function processTable(): Promise<ProcessRow[] | null> {
   } catch {
     return null;
   }
-}
-
-export function ipcStats() {
-  const s = state();
-  return { sent: s.sent, received: s.received, failed: s.failed, pending: s.calls.size };
 }

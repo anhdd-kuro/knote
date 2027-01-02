@@ -1,7 +1,7 @@
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
 import { openRecord } from "./record-open";
-import { addViewOfType } from "./database-controls";
+import { addViewOfType, openEmbedAdvancedFilter } from "./database-controls";
 import { startWriting, arrived, press } from "./phone-bar";
 async function fixture(page: Page, suffix: string) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
@@ -77,15 +77,16 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
       name: "Datenbank verknüpfen",
       exact: true,
     });
-    // The search is as wide as the list below it: both measured at the same
-    // moment, the dialog grows while it opens.
-    const search = picker.getByLabel("Datenquelle suchen", { exact: true });
-    await expect(picker.locator(".linked-source-list")).toBeVisible();
-    const apart = await search.evaluate((el) => {
-      const width = (x: Element) => x.getBoundingClientRect().width;
-      return Math.abs(width(el) - width(el.closest("[role=dialog]")!.querySelector(".linked-source-list")!));
-    });
-    expect(apart).toBeLessThanOrEqual(1);
+    // The search is as wide as the list below it.
+    // (Both in one go, and polled: while the picker opens it still grows.)
+    await expect
+      .poll(() =>
+        picker.evaluate((el) => {
+          const width = (x: Element | null) => x!.getBoundingClientRect().width;
+          return Math.abs(width(el.querySelector('[aria-label="Datenquelle suchen"]')) - width(el.querySelector(".linked-source-list")));
+        }),
+      )
+      .toBeLessThanOrEqual(1);
     await picker
       .getByLabel("Datenquelle suchen", { exact: true })
       .fill(f.source.title || "Linked source");
@@ -121,8 +122,7 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
   ]);
   const first = embeds.first(),
     second = embeds.nth(1);
-  await first.getByRole("button", { name: /^Filtern/ }).click();
-  await press(await arrived(first.getByRole("button", { name: "Erweitert …", exact: true })));
+  await openEmbedAdvancedFilter(page, first);
   const filter = page.getByRole("dialog", {
     name: "Filter bearbeiten",
     exact: true,
@@ -250,8 +250,7 @@ test("linked configuration conflicts retain drafts, source locks enforce rights 
   const embed = page.locator(".linked-database");
   // The database view loads its code on demand (slow after a load).
   await expect(embed.locator(".title-cell")).toHaveCount(3, { timeout: 30_000 });
-  await embed.getByRole("button", { name: /^Filtern/ }).click();
-  await press(await arrived(embed.getByRole("button", { name: "Erweitert …", exact: true })));
+  await openEmbedAdvancedFilter(page, embed);
   const filter = page.getByRole("dialog", {
     name: "Filter bearbeiten",
     exact: true,

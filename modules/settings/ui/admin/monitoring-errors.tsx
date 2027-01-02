@@ -138,7 +138,7 @@ export function ErrorDetailsCard({ range, refreshKey, slot, onSlot }: { range: R
       </header>
       <div className={monitoringCardBody}>
         {!data ? (
-          failed ? <p className="muted">{failed}</p> : <p className="muted">{t("Lädt …", "Loading …")}</p>
+          failed ? <p className="muted">{failed}</p> : <p className="muted">{t("Wird geladen …", "Loading …")}</p>
         ) : !data.groups.length ? (
           <EmptyState icon={<CheckCircle size={20} />} title={t("Keine Fehler in den letzten 14 Tagen.", "No errors in the last 14 days.")}>
             {t("Sobald der Server mit 500–599 antwortet, steht hier, wo es passiert ist.", "As soon as the server answers with 500–599, this shows where it happened.")}
@@ -154,17 +154,17 @@ export function ErrorDetailsCard({ range, refreshKey, slot, onSlot }: { range: R
                   </button>
                 </span>
               ) : (
-                <span className="muted">{t("Tipp: Ein Klick ins Fehlerdiagramm zeigt nur diesen Zeitraum.", "Tip: a click into the error chart shows only that time slot.")}</span>
+                <span className="muted">{t("Tipp: Wähle einen Zeitraum im Fehlerdiagramm, um nur ihn zu sehen.", "Tip: choose a time slot in the error chart to see only that one.")}</span>
               )}
               <label className={monitoringRange}>
                 <span>{t("Sortieren", "Sort")}</span>
-                <select value={sort} onChange={(e) => {
+                <Select value={sort} onChange={(e) => {
                   const { value } = e.target;
                   if (isOneOf(["last", "count"], value)) setSort(value);
                 }}>
                   <option value="last">{t("zuletzt aufgetreten", "last seen")}</option>
                   <option value="count">{t("Anzahl", "count")}</option>
-                </select>
+                </Select>
               </label>
             </div>
             {!groups.length ? (
@@ -344,7 +344,7 @@ function ErrorGroup({
           </p>
           <div className={disclosure.actions}>
             <button type="button" className="button compact primary" onClick={() => setDialog("issue")}>
-              <GithubLogo size={15} aria-hidden /> {t("GitHub-Issue öffnen", "Open GitHub issue")}
+              <GithubLogo size={15} aria-hidden /> {t("GitHub-Issue öffnen …", "Open GitHub issue …")}
             </button>
             <a className="button compact" href={githubSearchUrl(g.signature)} target="_blank" rel="noopener noreferrer">
               <MagnifyingGlass size={15} aria-hidden /> {t("Schon gemeldet?", "Already reported?")}
@@ -355,7 +355,7 @@ function ErrorGroup({
               </button>
             ) : (
               <button type="button" className="button compact" disabled={busy} onClick={() => setDialog("reported")}>
-                {t("Als gemeldet markieren", "Mark as reported")}
+                {t("Als gemeldet markieren …", "Mark as reported …")}
               </button>
             )}
             {muted ? (
@@ -452,7 +452,7 @@ export function UpstreamFailuresCard({ range, refreshKey }: { range: Range; refr
       </header>
       <div className={monitoringCardBody}>
         {!data ? (
-          failed ? <p className="muted">{failed}</p> : <p className="muted">{t("Lädt …", "Loading …")}</p>
+          failed ? <p className="muted">{failed}</p> : <p className="muted">{t("Wird geladen …", "Loading …")}</p>
         ) : !data.items.length ? (
           <EmptyState icon={<CheckCircle size={20} />} title={t("Keine Fehler bei Fremddiensten in den letzten 14 Tagen.", "No errors from external services in the last 14 days.")} />
         ) : (

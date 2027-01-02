@@ -1,4 +1,5 @@
-// Numbers, sizes and times as the monitoring shows them (reader's locale).
+// Numbers, sizes and times as the monitoring shows them (reader's locale). A
+// value never breaks before its unit, nor a time before AM/PM (narrow tables).
 import { displayTime, displayDateTime, displayWeekdayDate } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 
@@ -8,14 +9,14 @@ export const num = (n: number, digits = 0) => n.toLocaleString(LOCALE_TAG, { max
 // 1 234 → "1,2 Tsd." / "1.2k"; small numbers as they are.
 export const compact = (n: number) => new Intl.NumberFormat(LOCALE_TAG, { notation: "compact", maximumFractionDigits: n >= 1000 && n < 10_000 ? 1 : 0 }).format(n);
 export const bytes = (n: number) => {
-  if (n >= 1024 ** 4) return `${num(n / 1024 ** 4, 1)} TB`;
-  if (n >= 1024 ** 3) return `${num(n / 1024 ** 3, 1)} GB`;
-  if (n >= 1024 ** 2) return `${num(n / 1024 ** 2, n < 10 * 1024 ** 2 ? 1 : 0)} MB`;
-  if (n >= 1024) return `${num(n / 1024, 0)} kB`;
-  return `${num(n)} B`;
+  if (n >= 1024 ** 4) return `${num(n / 1024 ** 4, 1)}\u00a0TB`;
+  if (n >= 1024 ** 3) return `${num(n / 1024 ** 3, 1)}\u00a0GB`;
+  if (n >= 1024 ** 2) return `${num(n / 1024 ** 2, n < 10 * 1024 ** 2 ? 1 : 0)}\u00a0MB`;
+  if (n >= 1024) return `${num(n / 1024, 0)}\u00a0kB`;
+  return `${num(n)}\u00a0B`;
 };
-export const percent = (share: number) => `${num(share * 100, share > 0 && share < 0.1 ? 1 : 0)} %`;
-export const ms = (n: number | null) => (n === null ? "–" : n >= 1000 ? `${num(n / 1000, 1)} s` : `${num(n)} ms`);
+export const percent = (share: number) => `${num(share * 100, share > 0 && share < 0.1 ? 1 : 0)}\u00a0%`;
+export const ms = (n: number | null) => (n === null ? "–" : n >= 1000 ? `${num(n / 1000, 1)}\u00a0s` : `${num(n)}\u00a0ms`);
 export const clock = (at: number) => displayTime(at);
 export const weekday = (at: number) => new Date(at).toLocaleDateString(LOCALE_TAG, { weekday: "short" });
 export const dateTime = (at: number) => displayDateTime(at);

@@ -1570,6 +1570,26 @@
         "combos": [
           "G I"
         ]
+      },
+      {
+        "id": "callAccept",
+        "name": [
+          "Eingehenden Anruf annehmen",
+          "Accept an incoming call"
+        ],
+        "combos": [
+          "Mod+Alt+Shift+A"
+        ]
+      },
+      {
+        "id": "callDecline",
+        "name": [
+          "Eingehenden Anruf ablehnen",
+          "Decline an incoming call"
+        ],
+        "combos": [
+          "Mod+Alt+Shift+D"
+        ]
       }
     ],
     "editor": [
@@ -1919,6 +1939,18 @@
         ]
       },
       {
+        "type": "trigger.record.button",
+        "category": "trigger",
+        "name": [
+          "Knopf gedrückt",
+          "Button pressed"
+        ],
+        "description": [
+          "Jemand drückt in einem Eintrag einen Knopf (eine Eigenschaft der Datenbank).",
+          "Someone presses a button in a record (a property of the database)."
+        ]
+      },
+      {
         "type": "trigger.form.submitted",
         "category": "trigger",
         "name": [
@@ -1938,8 +1970,8 @@
           "Schedule"
         ],
         "description": [
-          "Täglich, wöchentlich oder monatlich zu einer Uhrzeit.",
-          "Daily, weekly or monthly at a time."
+          "Alle N Stunden zu einer Minute; täglich, wöchentlich oder monatlich zu einer Uhrzeit.",
+          "Every N hours at a minute; daily, weekly or monthly at a time."
         ]
       },
       {

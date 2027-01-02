@@ -18,9 +18,9 @@ export async function shareAccess(token: string, pageId: string, rowId?: string 
   // A shared record (modules/publishing/record-share.ts): only its own record.
   const record = await recordScope(token);
   if (record && record.page.id === pageId) {
-    if (record.row.id !== rowId) throw new HttpError(404, "Datensatz nicht gefunden.");
+    if (record.row.id !== rowId) throw new HttpError(404, "Eintrag nicht gefunden.");
     if (record.role !== "editor") throw new HttpError(403, "Dieser Link erlaubt keine Live-Bearbeitung.");
-    if (record.row.access === "readonly") throw new HttpError(404, "Datensatz nicht gefunden.");
+    if (record.row.access === "readonly") throw new HttpError(404, "Eintrag nicht gefunden.");
     return record.page;
   }
   const { page, role } = await publicPage(token, pageId);
@@ -35,7 +35,7 @@ export async function shareAccess(token: string, pageId: string, rowId?: string 
         .limit(1)
     ).length
   )
-    throw new HttpError(404, "Datensatz nicht gefunden.");
+    throw new HttpError(404, "Eintrag nicht gefunden.");
   return page;
 }
 

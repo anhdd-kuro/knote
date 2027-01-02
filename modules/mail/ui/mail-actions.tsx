@@ -2,7 +2,7 @@
 // A mail handed to Flowplan or to the AI (docs/specs/mail.md, part 3) –
 // both only on a click, and each dialog says what goes to the server:
 // "Als Aufgabe" (a task in My tasks with the subject), "Als Seite" (a page
-// with the text quoted), "Zu Datensatz" (that page as a record of a
+// with the text quoted), "Als Eintrag" (that page as a record of a
 // database), "In Seite einfügen" (a mail card in a page, or copied to
 // paste: docs/specs/mail.md "Mail cards"), and the AI's
 // summary, task suggestions and reply drafts after the notice "Diese Mail
@@ -14,6 +14,7 @@ import { aiMailText, mailAsMarkdown, taskTextOf } from "@/modules/mail/mail-app/
 import { mailCardDate, mailCardFor, mailCardHtml, mailExcerpt, type MailCardAttrs } from "@/modules/document-model/mail-card";
 import { aiNoticeNeeded } from "@/modules/mail/mail-app/prefs";
 import { envelopeKey, type ListedEnvelope } from "@/modules/mail/mail-app/inbox";
+import { formatDateTime } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
@@ -120,7 +121,7 @@ export function MailCardDialog({ envelope, mail, onClose }: { envelope: ListedEn
         </p>
         <div className="mail-card mail-card-preview" aria-label={t("Vorschau", "Preview")}>
           <strong>{mail.subject || t("(ohne Betreff)", "(no subject)")}</strong>
-          <span>{[fromText(mail), (mail.date ?? new Date(envelope.date)).toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })].filter(Boolean).join(" · ")}</span>
+          <span>{[fromText(mail), formatDateTime(mail.date ?? new Date(envelope.date), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })].filter(Boolean).join(" · ")}</span>
           {withExcerpt && excerpt && <p>{excerpt}</p>}
         </div>
         <label className="checkbox-label mail-check">
@@ -174,8 +175,8 @@ export function MailLinkDialog({ action, envelope, mail, onClose }: { action: Ex
   const [database, setDatabase] = useState(ctx.databases[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const date = (mail.date ?? new Date(envelope.date)).toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" });
-  const heading = action === "task" ? t("Als Aufgabe", "As a task") : action === "page" ? t("Als Seite", "As a page") : t("Zu Datensatz", "To a record");
+  const date = formatDateTime(mail.date ?? new Date(envelope.date), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" });
+  const heading = action === "task" ? t("Als Aufgabe", "As a task") : action === "page" ? t("Als Seite", "As a page") : t("Als Eintrag", "As a record");
   const markdown = () => mailAsMarkdown({ subject: mail.subject, from: fromText(mail), date, text: mailPlainText(mail) }, { from: t("Von", "From"), date: t("Datum", "Date") });
   const submit = async () => {
     setBusy(true);
@@ -265,7 +266,7 @@ export function MailLinkDialog({ action, envelope, mail, onClose }: { action: Ex
             {error}
           </p>
         )}
-        <div className="mail-actions-row">
+        <div className="modal-actions">
           <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={noDatabase || (action !== "task" && !space)}>
             {action === "task" ? t("Aufgabe erstellen", "Create task") : action === "page" ? t("Seite erstellen", "Create page") : t("Eintrag erstellen", "Create record")}
@@ -300,7 +301,25 @@ export function AiNotice({ onConfirm, onClose }: { onConfirm: () => void; onClos
   const { runtime } = useMail();
   const [skip, setSkip] = useState(false);
   return (
-    <Modal open onClose={onClose} title={t("KI für Mail", "AI for mail")}>
+    <Modal
+      open
+      onClose={onClose}
+      title={t("KI für Mail", "AI for mail")}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              if (skip) runtime.updateSettings({ aiNoticeSkip: true }).catch((e) => ctx.notifyError(mailErrorText(e, t)));
+              onConfirm();
+            }}
+          >
+            {t("Senden", "Send")}
+          </Button>
+        </>
+      }
+    >
       <div className="mail-form">
         <p className="mail-note">
           <Sparkle size={16} aria-hidden="true" />
@@ -316,18 +335,6 @@ export function AiNotice({ onConfirm, onClose }: { onConfirm: () => void; onClos
           <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
           {t("Nicht mehr fragen", "Don't ask again")}
         </label>
-        <div className="mail-actions-row">
-          <Button onClick={onClose}>{t("Abbrechen", "Cancel")}</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (skip) runtime.updateSettings({ aiNoticeSkip: true }).catch((e) => ctx.notifyError(mailErrorText(e, t)));
-              onConfirm();
-            }}
-          >
-            {t("Senden", "Send")}
-          </Button>
-        </div>
       </div>
     </Modal>
   );

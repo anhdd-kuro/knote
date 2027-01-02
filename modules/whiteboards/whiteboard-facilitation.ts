@@ -350,7 +350,7 @@ export async function facilitate(user: Identity, pageId: string, raw: Parameters
         const item = items.find((i) => i.id === key);
         return item && (item.type === "sticky" || (item.type === "card" && !!item.rowId));
       });
-      if (!keys.length) throw new HttpError(400, "Wähle Zettel oder Datensatzkarten zum Schätzen aus.");
+      if (!keys.length) throw new HttpError(400, "Wähle Zettel oder Eintragskarten zum Schätzen aus.");
       await transaction(async () => {
         const previous = await estimation(page.id);
         if (previous) await orm.delete(whiteboardEstimateVotesTable).where(eq(whiteboardEstimateVotesTable.page_id, page.id));
@@ -432,7 +432,7 @@ export async function facilitate(user: Identity, pageId: string, raw: Parameters
       if (body.record) {
         const card = await boardItem(page, body.item);
         if (card?.type !== "card" || card.pageId !== body.record.pageId || card.rowId !== body.record.rowId)
-          throw new HttpError(400, "Diese Karte zeigt einen anderen Datensatz.");
+          throw new HttpError(400, "Diese Karte zeigt einen anderen Eintrag.");
         await writeEstimate(user, body.record, body.value);
       }
       await transaction(async () => {
@@ -561,6 +561,6 @@ async function writeEstimate(user: Identity, ref: { pageId: string; rowId: strin
     .from(rowsTable)
     .where(and(eq(rowsTable.id, ref.rowId), eq(rowsTable.page_id, ref.pageId)))
     .limit(1);
-  if (!row) throw new HttpError(404, "Datensatz fehlt.");
+  if (!row) throw new HttpError(404, "Eintrag fehlt.");
   await registeredCommandRunner()(user, { action: "row.update", pageId: ref.pageId, rowId: ref.rowId, version: row.version!, cells: { [field.id]: cell } });
 }

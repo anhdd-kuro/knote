@@ -13,6 +13,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
 import { NativeUndo } from "@/modules/document-model/native-undo";
@@ -32,6 +33,7 @@ import {
   TextUnderline,
   TextStrikethrough,
   Code,
+  CodeBlock,
   ListBullets,
   ListNumbers,
   Quotes,
@@ -189,6 +191,7 @@ export function CommentComposer({
   placeholder?: string;
 }) {
   const t = useT();
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   const keyHints = useKeyboardHints();
   const [formatting, setFormatting] = useState(false);
   const listId = useId();
@@ -702,7 +705,7 @@ export function CommentComposer({
         },
         {
           name: t("Codeblock", "Code block"),
-          icon: Code,
+          icon: CodeBlock,
           active: editor.isActive("codeBlock"),
           run: () => editor.chain().focus().toggleCodeBlock().run(),
         },
@@ -781,13 +784,14 @@ export function CommentComposer({
   return (
     <fieldset
       ref={field}
-      className={compact ? `comment-composer compact${body.length || files.length || uploading.length ? " filled" : ""}` : "comment-composer"}
+      className={compact ? `comment-composer relative compact${body.length || files.length || uploading.length ? " filled" : ""}` : "comment-composer relative"}
       style={compact && placeholder ? ({ "--comment-placeholder": JSON.stringify(placeholder) } as React.CSSProperties) : undefined}
       disabled={disabled}
     >
       <span className={compact ? "sr-only" : "comment-input-label block p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)_theme(--spacing-fixed-4)] [font-size:var(--text-sm)] [font-weight:600]"}>{label}</span>
       {(!compact || formatting) && (
       <div
+        ref={toolbarKeys}
         className="comment-format-tools flex flex-wrap gap-(--action-gap) p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-8)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]"
         role="toolbar"
         aria-label={`${label}: Formatierung`}
@@ -900,7 +904,7 @@ export function CommentComposer({
       {previews.length > 0 && <CommentPreviews previews={previews} onRemove={disabled ? undefined : removePreview} />}
       {/* Sending waits for the uploads: the form does not submit meanwhile. */}
       <input
-        className="sr-only"
+        className="sr-only left-0 w-px"
         tabIndex={-1}
         aria-hidden="true"
         value=""
@@ -1030,10 +1034,14 @@ export function CommentComposer({
           {trailing}
         </div>
       )}
-      <small className={compact && body.length < 4500 ? "sr-only" : "comment-input-hint p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-12)_theme(--spacing-fixed-10)] text-secondary-text"}>
-        {body.length.toLocaleString(LOCALE_TAG)} / 5.000
-        {!compact && keyHints.visible && ` · ${t(`${keyHints.keys("Mod+Enter")} zum Senden`, `${keyHints.keys("Mod+Enter")} to send`)}`}
-      </small>
+      {/* Compact: the count only near the limit, no key hint (the send
+          button's title has it). */}
+      {(!compact || body.length > 4500) && (
+        <small className="comment-input-hint p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-12)_theme(--spacing-fixed-10)] text-secondary-text">
+          {body.length.toLocaleString(LOCALE_TAG)} / {(5000).toLocaleString(LOCALE_TAG)}
+          {!compact && keyHints.visible && ` · ${t(`${keyHints.keys("Mod+Enter")} zum Senden`, `${keyHints.keys("Mod+Enter")} to send`)}`}
+        </small>
+      )}
     </fieldset>
   );
 }

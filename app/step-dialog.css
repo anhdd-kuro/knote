@@ -33,6 +33,8 @@
   padding: 6px 8px 8px;
   border: 0;
   border-bottom: 2px solid var(--border);
+  /* The line below stays straight to its ends. */
+  border-radius: 0;
   background: none;
   color: var(--muted);
   font: inherit;
@@ -40,9 +42,11 @@
   text-align: left;
   cursor: pointer;
 }
+/* A step still to come cannot be opened yet, but its name says what the
+   dialog will ask: grey, not faded. */
 .step-dialog-steps button:disabled {
   cursor: default;
-  opacity: var(--disabled-opacity);
+  opacity: 1;
 }
 @media (hover: hover) {
   .step-dialog-steps button:not(:disabled):hover {
@@ -156,7 +160,10 @@
   .step-dialog-body {
     flex: 1 1 auto;
   }
-  .step-dialog-steps li:not([aria-current="step"]) .step-dialog-label {
+  /* From seven steps on there is no room for the name of the current one
+     either; it stands below as the title. */
+  .step-dialog-steps li:not([aria-current="step"]) .step-dialog-label,
+  .step-dialog-steps:has(> li:nth-child(7)) .step-dialog-label {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -20,17 +20,10 @@
 .sh-root svg {
   flex-shrink: 0;
 }
-/* The same width for every field; no pale, half-transparent primary
-   buttons while they wait for input. */
+/* The same width for every field. */
 .sh-root :is(input:not([type="color"], [type="checkbox"], [type="radio"]), .fp-select) {
   width: 100%;
   min-width: 0;
-}
-.sh-root .button.primary:disabled {
-  opacity: 1;
-  background: var(--hover);
-  border-color: var(--border);
-  color: var(--muted);
 }
 
 /* Summary line right below the title. */
@@ -290,6 +283,8 @@
   height: 16px;
 }
 .sh-badges .tag {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
   padding: 0 6px;
 }
@@ -388,6 +383,8 @@
 }
 .sh-url .button {
   flex: none;
+  /* As high as the address beside it. */
+  align-self: stretch;
   gap: 6px;
 }
 .sh-url .button svg {
@@ -413,6 +410,11 @@
   border-bottom: 1px solid var(--border);
 }
 /* Running text: a wrapped label keeps its (i) at the end of the last line. */
+/* A choice beside it takes what is left, not the label's room. */
+.sh-opt > .sh-opt-label:has(+ .fp-select) {
+  flex-shrink: 0;
+  max-width: 60%;
+}
 .sh-opt-label .sh-hint {
   margin-inline-start: 2px;
   vertical-align: -5px;
@@ -822,7 +824,8 @@ button.sh-access {
 
 /* The way to the links that only take files (#1661), under the others. */
 .sh-collect {
-  margin-top: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding-inline: 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
   border-radius: 0;

@@ -167,9 +167,7 @@ export const QUESTIONS: readonly Question[] = [
 ];
 
 const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
-export const question = (id: QuestionId): Question => byId.get(id)!;
 export const answerOf = (id: QuestionId, answer: string): Answer | undefined => byId.get(id)?.answers.find((a) => a.id === answer);
-export const QUESTION_IDS = QUESTIONS.map((q) => q.id);
 
 // Whether a question is skipped with these answers (its `skipIf`).
 export const isSkipped = (q: Pick<Question, "skipIf">, answers: Partial<Record<QuestionId, readonly string[]>>): boolean =>

@@ -17,7 +17,7 @@ const win = new Window({
       requests.push(url.pathname);
       if (url.pathname === "/api/meet/invite") {
         if (token === "previous") await previous.promise;
-        if (token === "broken") return Promise.reject({ message: "private participant" });
+        if (token === "broken" && requests.length === 3) return Promise.reject({ message: "private participant" });
         return window.Response.json({
           title: token, agenda: "", organizer: "", startsAt: 1_800_000_000_000, duration: 30,
           timeZone: "UTC", status: token === "poll" ? "poll" : "scheduled", response: "needs", poll: token === "poll" ? [slot] : null,
@@ -50,6 +50,7 @@ const win = new Window({
 win.document.documentElement.lang = "en";
 for (const [key, value] of Object.entries({
   window: win, document: win.document, fetch: win.fetch.bind(win), IS_REACT_ACT_ENVIRONMENT: true,
+  MutationObserver: win.MutationObserver, EventTarget: win.EventTarget,
   location: win.location, Event: win.Event, CustomEvent: win.CustomEvent, HTMLElement: win.HTMLElement, Element: win.Element, Node: win.Node,
 })) {
   const original = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -83,9 +84,15 @@ test("switching invitation tokens isolates the current participant from late rep
   await act(async () => previous.resolve());
   assert.equal(document.querySelector("h1")?.textContent, "current");
   await render("broken");
-  assert.equal(document.querySelector("button")?.textContent, undefined);
-  assert.equal(document.querySelector('[role="alert"]')?.textContent, "Unknown error.");
-  assert.deepEqual(requests, Array(3).fill("/api/meet/invite"));
+  const retry = document.querySelector<HTMLButtonElement>('[role="alert"] button');
+  assert.ok(retry);
+  assert.equal(retry.textContent.trim(), "Try again");
+  assert.equal(document.querySelectorAll("button").length, 1);
+  assert.doesNotMatch(document.body.textContent, /private participant|current/);
+  await act(async () => retry.click());
+  assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.equal(document.querySelector("h1")?.textContent, "broken");
+  assert.deepEqual(requests, Array(4).fill("/api/meet/invite"));
 });
 
 test("invitation answers keep refusal details and replace stale success or error messages", async (t) => {

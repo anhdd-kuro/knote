@@ -10,7 +10,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { useBrand } from "@/modules/ui/ui/brand-logo";
 import { formReturnPath, loginReturnPath } from "@/modules/ui/page-location";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/browser";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { lazy, Suspense, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowRight, ArrowSquareOut, EnvelopeSimple, Fingerprint, ShieldCheck, SpinnerGap } from "@phosphor-icons/react";
@@ -19,11 +19,14 @@ import type { LoginOptions } from "@/modules/auth/local-auth";
 import { joinRefusalText } from "@/modules/workspaces/ui/join-refusal";
 import type { LegalLinks } from "@/modules/platform/legal-links";
 import { GITHUB_URL } from "@/modules/instance/about";
+import { tr } from "@/modules/i18n/locale-tag";
+import { jsonPost, serverFetch, unreachableText } from "@/modules/platform/server-fetch";
 import { AppProfilesLink } from "./app-profiles-link";
 import { startAppSignIn } from "@/modules/auth/app-sign-in";
 import { appDeviceKey, desktopOnMac, desktopPasskeySignIn, markSignedIn } from "@/modules/ui/native-app";
 import { AuthLayout } from "./auth-layout";
 import { AuthFooter } from "./auth-screen";
+import { useFocusOnChange } from "@/modules/ui/ui/keep-focus";
 import {
   availableSignInWays,
   chooseSignInWays,
@@ -34,6 +37,7 @@ import {
   type PasskeyPlace,
   type SignInWay,
 } from "@/modules/auth/sign-in-ways";
+import { NoScriptNote } from "@/modules/ui/ui/no-script-note";
 import { PasswordInput } from "@/modules/ui/ui/password-input";
 import { isAccountTabKey } from "@/modules/shared/tab-storage";
 
@@ -106,10 +110,9 @@ type LoginFields =
 async function post(path: string, body?: LoginFields) {
   const device = DEVICE_PATHS.has(path) ? appDeviceKey() : null;
   const payload = device && body && (z.util.isObject(body) || Array.isArray(body)) ? { ...body, device } : body;
-  const response = await fetch(`/api/auth/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: payload === undefined ? undefined : JSON.stringify(payload),
+  const response = await serverFetch(tr, `/api/auth/${path}`, jsonPost(payload)).catch((error) => {
+    if (error instanceof TypeError) throw new AuthNotice(unreachableText(tr));
+    throw error;
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -227,6 +230,7 @@ export default function Login({
   const [ready, setReady] = useState(false);
   const [lastWay, setLastWay] = useState<SignInWay | null>(null);
   const usedWay = useRef<SignInWay | null>(null);
+  const focusEmail = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
   // The form stands elsewhere on the page in every other mode and is built
   // anew there: the address typed comes along (an invitation's stays put).
@@ -289,6 +293,12 @@ export default function Login({
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, [initialError, invitedPage]);
+  useLayoutSync(() => {
+    if (mode === "signin" || !focusEmail.current) return;
+    focusEmail.current = false;
+    emailRef.current?.form?.querySelector<HTMLInputElement>("input:not([readonly]):not([type=hidden])")?.focus();
+  }, [mode]);
+  const heading = useFocusOnChange<HTMLHeadingElement>(restoring ? "restore" : mode, true);
   // Signed in: back to where the visitor wanted to go. A new account keeps
   // the invitation link it came with: signed in, the page takes the
   // invitation over (app/page.tsx), as the address is not confirmed yet.
@@ -446,6 +456,7 @@ export default function Login({
     if (how === "bridge") event.preventDefault();
   };
   const switchTo = (next: Mode) => {
+    focusEmail.current = next === "register" || next === "forgot";
     keepEmail();
     setMode(next);
     setMessage("");
@@ -692,7 +703,7 @@ export default function Login({
           <p className="sr-only" role="status" aria-live="polite">
             {entering ? (busy === "register" ? t("Konto wird erstellt …", "Creating account …") : t("Anmeldung läuft …", "Signing in …")) : ""}
           </p>
-          <h1 className="auth-login-heading">{title.join(" ")}</h1>
+          <h1 className="auth-login-heading" ref={heading} tabIndex={-1}>{title.join(" ")}</h1>
           {(brandName || instanceName || !firstAccount) && <p className="login-instance auth-login-subheading">{brandName || instanceName || "K-Note"}</p>}
           {restoring ? null : mode === "register" && firstAccount ? (
             <p>
@@ -714,6 +725,7 @@ export default function Login({
           ) : null}
         </header>
         <div className="login-body display-grid gap-fixed-10 pt-fixed-28">
+          <NoScriptNote />
           {message && (
             <div role="alert" className="error">
               {message}

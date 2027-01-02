@@ -620,7 +620,6 @@ export async function serverSeries(range: ServerRange = "24h", now = Date.now())
   }
   return { range, bucketMs, points };
 }
-export type ServerSeries = Awaited<ReturnType<typeof serverSeries>>;
 
 // CPU per area over the range (µs), from the rows and what was charged
 // since the last one.
@@ -940,7 +939,6 @@ export async function serverNow(now = Date.now()) {
     hosts,
   };
 }
-export type ServerNow = Awaited<ReturnType<typeof serverNow>>;
 
 // Daily figures of the last `days` for the recommendations
 // (modules/admin/recommendations.ts): per day the CPU and memory share at the busiest

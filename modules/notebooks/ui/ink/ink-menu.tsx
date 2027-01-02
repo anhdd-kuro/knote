@@ -1,23 +1,34 @@
 "use client";
 // A hand-made menu (.ink-menu, role="menu") under the button before it, as in
 // the notebook's bar and the PDF's versions: placed by menu-placement.ts, its
-// keys and closing are modules/ui/ui/menu-keys.ts. Mounted while it is open.
-import { useRef, type ReactNode } from "react";
+// keys and closing are modules/ui/ui/menu-keys.ts. Mounted while it is open. On
+// phones a bottom sheet (ink-sheet.tsx).
+// `opener`: what opened it, where that can be something else than the button.
+import { useRef, type ReactNode, type RefObject } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import type { MenuOrientation } from "@/modules/ui/menu-keys";
 import { menuItems, useMenuKeys } from "@/modules/ui/ui/menu-keys";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { InkSheet } from "./ink-sheet";
 import { useMenuPlacement } from "./menu-placement";
 
-export function InkMenu({ label, className = "", align, orientation, close, children }: { label: string; className?: string; align?: "start" | "end"; orientation?: MenuOrientation; close: () => void; children: ReactNode }) {
-  const place = useMenuPlacement(align);
+type Props = { label: string; className?: string; orientation?: MenuOrientation; opener?: RefObject<HTMLElement | null>; close: () => void; children: ReactNode };
+
+export function InkMenu({ opener, ...menu }: Props) {
+  return useMedia(SHEET_MEDIA) ? <InkSheet menu {...menu} /> : <FloatingMenu opener={opener} {...menu} />;
+}
+
+function FloatingMenu({ label, className = "", orientation, opener, close, children }: Props) {
+  const place = useMenuPlacement();
   const trigger = useRef<HTMLElement | null>(null);
   const keys = useMenuKeys<HTMLDivElement>({ open: true, close, trigger, orientation });
   const menu = keys.ref;
   useLayoutSync(() => {
     const el = menu.current;
-    trigger.current = el?.parentElement?.querySelector<HTMLElement>(":scope > button") ?? null;
+    trigger.current = opener?.current ?? el?.parentElement?.querySelector<HTMLElement>(":scope > button") ?? null;
     return place(el);
-  }, [menu, place]);
+  }, [menu, opener, place]);
   useSubscription(() => {
     // Nothing to choose from yet: Escape still belongs to the menu.
     if (menu.current && !menuItems(menu.current).length) menu.current.focus({ preventScroll: true });

@@ -5,6 +5,7 @@ import { one } from "@/modules/platform/db";
 import { HttpError } from "@/modules/platform/http-error";
 import { settingsSchema, type Automation, type DatabaseSettings, type TaskAction } from "@/modules/database-model/database-settings-schema";
 import { requirePage } from "@/modules/workspaces/permissions";
+import { isButton } from "@/modules/shared/record-button";
 import { validZone } from "@/modules/shared/date-values";
 import { assertFieldsWritable, hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { validateCellPatch } from "./cell-patch";
@@ -109,7 +110,9 @@ export async function updateDatabaseSettings(user: Identity, page: Page, fields:
       targets.forEach(readable);
       await assertFieldsWritable(user, page, fields, targets);
     }
-    if (a.trigger.type === "changed" || a.trigger.type === "overdue") check(a.trigger.field);
+    if (a.trigger.type === "changed" || a.trigger.type === "overdue" || a.trigger.type === "button") check(a.trigger.field);
+    const pressed = a.trigger.type === "button" ? a.trigger.field : undefined;
+    if (pressed && !isButton(fields.find((f) => f.id === pressed))) throw new HttpError(400, "Der Auslöser „Knopf gedrückt“ braucht eine Knopf-Eigenschaft.");
     for (const c of a.conditions) check(c.field);
     const scheduled = a.trigger.type === "schedule";
     if (a.trigger.type === "schedule") {
@@ -119,13 +122,13 @@ export async function updateDatabaseSettings(user: Identity, page: Page, fields:
     for (const action of a.actions)
       if (action.type === "task") await checkTaskAction(user, page, fields, action, scheduled);
       else if ((action.type === "create") !== scheduled)
-        throw new HttpError(400, "Geplante Regeln erstellen nur Datensätze oder Aufgaben; Datensätze erstellen nur geplante Regeln.");
+        throw new HttpError(400, "Geplante Regeln erstellen nur Einträge oder Aufgaben; Einträge erstellen nur geplante Regeln.");
       else if (action.type === "template") {
         if (!(await one("SELECT 1 FROM row_templates WHERE id=? AND page_id=?", action.template, pageId)))
-          throw new HttpError(400, "Datensatzvorlage nicht gefunden.");
+          throw new HttpError(400, "Eintragsvorlage nicht gefunden.");
       } else if (action.type === "create") {
         if (action.template && !(await one("SELECT 1 FROM row_templates WHERE id=? AND page_id=?", action.template, pageId)))
-          throw new HttpError(400, "Datensatzvorlage nicht gefunden.");
+          throw new HttpError(400, "Eintragsvorlage nicht gefunden.");
         for (const fieldId of Object.keys(action.dates))
           if (fields.find((f) => f.id === fieldId)?.type !== "date")
             throw new HttpError(400, "Einstellung verweist auf eine unbekannte Eigenschaft.");
@@ -139,6 +142,8 @@ export async function updateDatabaseSettings(user: Identity, page: Page, fields:
           }
       } else if (action.type === "set") {
         check(action.field);
+        // A button never has a value (#2087).
+        if (isButton(fields.find((f) => f.id === action.field))) throw new HttpError(400, "Eine Regel setzt einen Wert, der nicht zur Eigenschaft passt.");
         // A fixed value must be one the property accepts.
         if (changed && !(isCellText(action.value) && TOKENS.has(action.value)) && action.value !== "" && action.value !== null)
           try {

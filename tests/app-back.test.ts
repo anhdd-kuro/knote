@@ -64,6 +64,7 @@ test("in the page: drawer, then dialogs, then the route; the app hears whether b
   const states: boolean[] = [];
   const globals = {
     window: win,
+    EventTarget: win.EventTarget,
     document: win.document,
     location: win.location,
     KeyboardEvent: win.KeyboardEvent,

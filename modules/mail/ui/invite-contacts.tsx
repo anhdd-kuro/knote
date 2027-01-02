@@ -2,7 +2,7 @@
 // The people of an invitation in "In Kalender übernehmen" (#1445,
 // modules/mail/mail-app/invite-contacts.ts): the contacts database chosen once (kept
 // in the mail settings), the organizer and attendees matched with its
-// records by e-mail and ticked to be linked, "Als Kontakt anlegen" for an
+// records by e-mail and ticked to be linked, "Als Kontakt hinzufügen" for an
 // unknown person, and the calendar database's relation property to the
 // contacts – offered as a new property "Kontakte" when there is none.
 import { useCallback, useImperativeHandle, useMemo, useState, type Ref } from "react";
@@ -149,7 +149,7 @@ export default function InviteContacts({
               <Button size="sm" loading={busy === "relation"} disabled={database.version === undefined} onClick={() => {
                 addRelation().catch(warnFailure("Mail: relation not added"));
               }}>
-                {t("Eigenschaft „Kontakte“ anlegen", "Add a “Contacts” property")}
+                {t("Eigenschaft „Kontakte“ erstellen", "Add a “Contacts” property")}
               </Button>
             </div>
           )}
@@ -188,7 +188,7 @@ export default function InviteContacts({
                         <Button size="sm" variant="ghost" icon={<UserPlus size={14} />} loading={busy === person.email} onClick={() => {
                           addContact(person).catch(warnFailure("Mail: contact not added"));
                         }}>
-                          {t("Als Kontakt anlegen", "Add as contact")}
+                          {t("Als Kontakt hinzufügen", "Add as contact")}
                         </Button>
                       )}
                     </>

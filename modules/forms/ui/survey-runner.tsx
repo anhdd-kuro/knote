@@ -6,10 +6,13 @@ import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { ArrowDown, ArrowRight, ArrowUp, Star } from "@phosphor-icons/react";
 import { useT, useLocale } from "@/modules/i18n/ui/i18n";
-import { FormFiles } from "./form-questions";
+import { Select } from "@/modules/ui/ui/select";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
+import { useAfterMove } from "@/modules/ui/ui/focus-after";
+import { describedBy, FormFiles, QuestionLegend } from "./form-questions";
 import { NumberTextInput } from "@/modules/database-model/ui/number-text-input";
 import { FormText } from "@/modules/ui/ui/inline-text";
-import { FlowNav, FlowProgress, FormThanks, useFocusFirstError, usePageFlow } from "./form-flow";
+import { FlowNav, FlowProgress, FormThanks, useFocusFirstError, usePageFlow, PageHeading, usePageHeading } from "./form-flow";
 import type { Draft } from "./form-draft";
 import { isQuestion, questionFields, range, surveyLogic, surveyPages, validateSurvey, type Survey, type SurveyItem, type SurveyQuestion } from "@/modules/database-model/survey";
 import { surveyRequired } from "@/modules/database-model/form-settings";
@@ -29,8 +32,6 @@ import {
   PRIMARY,
   QUESTION,
   QUESTION_DESCRIPTION,
-  QUESTION_LEGEND,
-  REQUIRED,
   SCALE_LABELS,
   SURVEY_TEXT,
   SURVEY_TEXT_BODY,
@@ -127,6 +128,7 @@ export function SurveyRunner({
   const pages = surveyPages(survey, values);
   const { at, last, progress, go } = usePageFlow(pages, initial?.page);
   const current = pages[at];
+  const pageHeading = usePageHeading(current?.key ?? "");
   const set = (field: string, value: Row["cells"][string]) => {
     setValues((v) => ({ ...v, [field]: value }));
     setErrors((e) => ({ ...e, [field]: "" }));
@@ -191,12 +193,13 @@ export function SurveyRunner({
             </SurveyTitle>
           )}
           {survey.progress && pages.length > 1 && <FlowProgress progress={progress} />}
-          {current?.title && <h2 className="m-0 text-[1.1875rem]">{current.title}</h2>}
+          <PageHeading ref={pageHeading} title={current?.title} at={at} count={pages.length} />
           <form
             className="display-grid gap-5.5"
             ref={invalidRoot}
-            method={hydrated ? undefined : "dialog"}
             aria-busy={!hydrated || busy}
+            method="post"
+            action="/api/auth/no-script"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
@@ -205,7 +208,7 @@ export function SurveyRunner({
             }}
           >
             {(current?.items || []).map((item) => (
-              <Item key={item.id} item={item} fields={fields} values={values} errors={errors} seed={seed} disabled={!hydrated || busy} onChange={set} />
+              <Item key={item.id} own={titled} item={item} fields={fields} values={values} errors={errors} seed={seed} disabled={!hydrated || busy} onChange={set} />
             ))}
             {error && (
               <p className="error" role="alert">
@@ -250,8 +253,11 @@ function Item({
   errors,
   seed,
   disabled,
+  own,
   onChange,
 }: {
+  // The public page: visitors answer about themselves.
+  own: boolean;
   item: SurveyItem;
   fields: Field[];
   values: Row["cells"];
@@ -273,14 +279,13 @@ function Item({
   const errorIds = item.type === "matrix" ? item.rows.map((r) => r.field) : [item.field];
   const message = errorIds.map((id) => errors[id]).find(Boolean);
   const id = `q-${item.id}`;
+  const limits = item.type === "multiple" && !!(item.minChoices || item.maxChoices);
+  const described = describedBy(item.description && `${id}-text`, limits && `${id}-limits`, message && `${id}-error`);
   return (
-    <fieldset className={QUESTION} aria-describedby={message ? `${id}-error` : undefined} aria-invalid={!!message}>
-      <legend className={QUESTION_LEGEND}>
-        {title}
-        {item.required && <span className={cn(REQUIRED, "text-signal")} aria-hidden> *</span>}
-      </legend>
-      {item.description && <p className={QUESTION_DESCRIPTION}><FormText value={item.description} /></p>}
-      <Answer q={item} field={field} values={values} seed={seed} disabled={disabled} onChange={onChange} label={title} />
+    <fieldset className={QUESTION} aria-describedby={described} aria-invalid={!!message}>
+      <QuestionLegend title={title} required={!!item.required} />
+      {item.description && <p className={QUESTION_DESCRIPTION} id={`${id}-text`}><FormText value={item.description} /></p>}
+      <Answer q={item} field={field} values={values} seed={seed} disabled={disabled} own={own} onChange={onChange} label={title} describedBy={described} limitsId={`${id}-limits`} />
       {message && (
         <p className="error field-error" id={`${id}-error`} role="alert">
           {message}
@@ -296,9 +301,15 @@ function Answer({
   values,
   seed,
   disabled,
+  own,
   label,
+  describedBy: described,
+  limitsId,
   onChange,
 }: {
+  own: boolean;
+  describedBy?: string;
+  limitsId: string;
   q: SurveyQuestion;
   field?: Field;
   values: Row["cells"];
@@ -308,6 +319,7 @@ function Answer({
   onChange: (field: string, value: Row["cells"][string]) => void;
 }) {
   const t = useT();
+  const moved = useAfterMove();
   const value = values[q.field];
   const set = (v: Row["cells"][string]) => onChange(q.field, v);
   const options = q.randomize ? shuffled(field?.options || [], `${seed}${q.id}`) : field?.options || [];
@@ -316,7 +328,7 @@ function Answer({
   const r = range(q);
   switch (q.type) {
     case "long":
-      return <textarea className={FIELD_WIDTH} aria-label={label} rows={5} maxLength={10000} placeholder={q.placeholder} disabled={disabled} value={isCellText(value) ? value : ""} onChange={(e) => set(e.target.value)} />;
+      return <textarea className={FIELD_WIDTH} aria-label={label} aria-describedby={described} rows={5} maxLength={10000} placeholder={q.placeholder} disabled={disabled} value={isCellText(value) ? value : ""} onChange={(e) => set(e.target.value)} />;
     case "short":
     case "email":
     case "phone":
@@ -327,6 +339,8 @@ function Answer({
         <input
           className={FIELD_WIDTH}
           aria-label={label}
+          aria-describedby={described}
+          autoComplete={own ? { email: "email", phone: "tel" }[q.type as string] : undefined}
           type={{ short: "text", email: "email", phone: "tel", url: "url", date: "date", time: "time" }[q.type]}
           placeholder={q.placeholder || (q.type === "url" ? "https://" : "")}
           disabled={disabled}
@@ -337,7 +351,7 @@ function Answer({
     // Typed as text, as in the app: a number field dropped or misread
     // "1.234,56" without a word (modules/database-model/number-input.ts).
     case "number":
-      return <NumberTextInput className={FIELD_WIDTH} aria-label={label} placeholder={q.placeholder || undefined} disabled={disabled} value={value} onValue={set} onUnreadable={set} />;
+      return <NumberTextInput className={FIELD_WIDTH} aria-label={label} aria-describedby={described} placeholder={q.placeholder || undefined} disabled={disabled} value={value} onValue={set} onUnreadable={set} />;
     case "single":
     case "yesno":
       return (
@@ -360,7 +374,7 @@ function Answer({
     case "dropdown":
       return (
         <div className="display-grid gap-1.5">
-          <select className={DROPDOWN} aria-label={label} disabled={disabled} value={otherOn ? "@other" : isCellText(value) ? value : ""} onChange={(e) => (e.target.value === "@other" ? (setOtherOn(true), set("")) : (setOtherOn(false), set(e.target.value)))}>
+          <Select className={DROPDOWN} aria-label={label} aria-describedby={described} disabled={disabled} value={otherOn ? "@other" : isCellText(value) ? value : ""} onChange={(e) => (e.target.value === "@other" ? (setOtherOn(true), set("")) : (setOtherOn(false), set(e.target.value)))}>
             <option value="">{t("Bitte wählen …", "Please choose …")}</option>
             {options.map((o) => (
               <option key={o} value={o}>
@@ -368,7 +382,7 @@ function Answer({
               </option>
             ))}
             {q.other && <option value="@other">{t("Andere …", "Other …")}</option>}
-          </select>
+          </Select>
           {otherOn && <input className={DROPDOWN} aria-label={t(`${label}: andere Antwort`, `${label}: other answer`)} maxLength={300} disabled={disabled} value={otherValue} onChange={(e) => set(e.target.value)} />}
         </div>
       );
@@ -408,7 +422,7 @@ function Answer({
             </label>
           )}
           {(q.minChoices || q.maxChoices) && (
-            <small className="muted">
+            <small className="muted" id={limitsId}>
               {q.minChoices && q.maxChoices
                 ? t(`${q.minChoices} bis ${q.maxChoices} auswählen`, `Choose ${q.minChoices} to ${q.maxChoices}`)
                 : q.maxChoices
@@ -421,13 +435,14 @@ function Answer({
     }
     case "rating":
       return (
-        <div className="flex gap-1" role="radiogroup" aria-label={label}>
-          {Array.from({ length: r.max! }, (_, i) => i + 1).map((n) => (
+        <div className="flex gap-1" role="radiogroup" aria-label={label} onKeyDown={choiceKeys}>
+          {Array.from({ length: r.max! }, (_, i) => i + 1).map((n, i, all) => (
             <button
               key={n}
               type="button"
               role="radio"
               aria-checked={value === n}
+              tabIndex={tabStop(i, all.indexOf(value as number))}
               aria-label={t(`${n} von ${r.max} Sternen`, `${n} of ${r.max} stars`)}
               className={cn(STAR, isCellNumber(value) && n <= value && "text-star")}
               disabled={disabled}
@@ -453,14 +468,15 @@ function Answer({
             data-survey-scale={q.type}
             role="radiogroup"
             aria-label={label}
-            style={columns}
+            style={columns} onKeyDown={choiceKeys}
           >
-            {numbers.map((n) => (
+            {numbers.map((n, i) => (
               <button
                 key={n}
                 type="button"
                 role="radio"
                 aria-checked={value === n}
+                tabIndex={tabStop(i, numbers.indexOf(value as number))}
                 aria-label={`${label}: ${n}`}
                 data-band={q.type === "nps" ? (n <= 6 ? "low" : n <= 8 ? "mid" : "high") : undefined}
                 className={cn(SCALE_BUTTON, value === n && "border-survey [background:var(--survey)] text-background")}
@@ -488,6 +504,18 @@ function Answer({
             className="accent-survey"
             type="range"
             aria-label={label}
+            aria-describedby={described}
+            // Not answered yet: the thumb in the middle is paler, and a click
+            // on it, Enter or Space takes the value it stands on (a range
+            // input reports only changes).
+            aria-valuetext={current === null ? t("noch keine Antwort", "no answer yet") : undefined}
+            data-empty={current === null || undefined}
+            onClick={(e) => current === null && set(Number(e.currentTarget.value))}
+            onKeyDown={(e) => {
+              if (current !== null || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              set(Number(e.currentTarget.value));
+            }}
             min={r.min}
             max={r.max}
             step={r.step}
@@ -507,10 +535,11 @@ function Answer({
     }
     case "ranking": {
       const order: string[] = Array.isArray(value) && value.length === options.length ? value : options;
-      const move = (i: number, d: number) => {
+      const move = (i: number, d: -1 | 1, pressed: Element) => {
         const next = [...order];
         [next[i], next[i + d]] = [next[i + d], next[i]];
         set(next);
+        moved(pressed, order[i], i + d, order.length);
       };
       return (
         <ol className="m-0 display-grid max-w-130 list-none gap-1 p-0" aria-label={label}>
@@ -518,10 +547,10 @@ function Answer({
             <li key={o} className={RANK_ROW}>
               <span className="survey-rank display-grid size-6 place-items-center rounded-[50%] bg-survey-soft text-sm font-bold text-survey">{i + 1}</span>
               <span>{o}</span>
-              <button type="button" className="icon-button" aria-label={t(`${o} nach oben`, `${o} up`)} disabled={disabled || i === 0} onClick={() => move(i, -1)}>
+              <button type="button" className="icon-button" aria-label={t(`${o} nach oben`, `${o} up`)} disabled={disabled || i === 0} onClick={(e) => move(i, -1, e.currentTarget)}>
                 <ArrowUp />
               </button>
-              <button type="button" className="icon-button" aria-label={t(`${o} nach unten`, `${o} down`)} disabled={disabled || i === order.length - 1} onClick={() => move(i, 1)}>
+              <button type="button" className="icon-button" aria-label={t(`${o} nach unten`, `${o} down`)} disabled={disabled || i === order.length - 1} onClick={(e) => move(i, 1, e.currentTarget)}>
                 <ArrowDown />
               </button>
             </li>

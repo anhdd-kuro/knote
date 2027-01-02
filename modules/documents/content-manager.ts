@@ -24,7 +24,6 @@ import { canManageSpace } from "@/modules/workspaces/space-manage";
 import type { Identity, Page, Space } from "@/modules/shared/types";
 
 export const CONTENT_FILTERS = ["stale", "unowned", "overdue", "archived"] as const;
-export type ContentFilter = (typeof CONTENT_FILTERS)[number];
 // At most this many candidates are looked at per request; the list is
 // paginated over the readable ones among them.
 const CANDIDATES = 5000;
@@ -76,7 +75,7 @@ async function requireAccess(user: Identity, q: ContentQuery) {
     if (!(await canManageSpace(user, space))) throw new HttpError(403, "Nur wer den Bereich verwaltet, sieht seine Inhaltspflege.");
     return;
   }
-  if (role !== "owner") throw new HttpError(403, "Nur Besitzer des Arbeitsbereichs sehen die Inhaltspflege des ganzen Arbeitsbereichs.");
+  if (role !== "owner") throw new HttpError(403, "Nur Eigentümer des Arbeitsbereichs sehen die Inhaltspflege des ganzen Arbeitsbereichs.");
 }
 
 type Row = Page & { owner_name: string | null; owner_active: number | null; archived_by_name: string | null };

@@ -63,7 +63,7 @@ async function openMeeting(page: Page, options: Options = {}) {
     ["s3", 31, "Untertitel im Auftrag des ZDF", true],
   ] as const;
   const html =
-    `<div data-meeting="${meetingId}" data-meeting-title="Wochentermin" data-meeting-date="${date}" data-meeting-attendees='[{"name":"Gast Grace"}]' data-meeting-instructions="auto" class="meeting-block"><p class="meeting-title">Wochentermin</p><div class="meeting-parts">` +
+    `<p>Davor</p><div data-meeting="${meetingId}" data-meeting-title="Wochentermin" data-meeting-date="${date}" data-meeting-attendees='[{"name":"Gast Grace"}]' data-meeting-instructions="auto" class="meeting-block"><p class="meeting-title">Wochentermin</p><div class="meeting-parts">` +
     `<div data-meeting-part="summary"><h3>Aufgaben</h3><ul><li><p>Budget umsetzen <sup data-meeting-cite="s2" data-n="1">①</sup> <sup data-meeting-cite="s1" data-n="2" data-cite-start="3">00:03</sup> <sup data-meeting-cite="gone" data-n="3" data-cite-start="3725">1:02:05</sup></p></li></ul></div>` +
     `<div data-meeting-part="agenda"><p>Budget</p></div><div data-meeting-part="transcript">` +
     segments
@@ -114,8 +114,8 @@ test("the settings menu opens anchored below the gear and closes with Escape, no
   // A second level, then back with Escape, then closed.
   await menu.getByRole("menuitem", { name: /^Anweisungen/ }).click();
   await expect(page.getByRole("menuitemradio", { name: "Automatisch" })).toHaveAttribute("aria-checked", "true");
-  // (The level's list has the level's name.)
   await expect(page.getByRole("menuitemradio").first()).toBeFocused();
+  await expect(page.getByRole("menuitemradio", { name: "Automatisch" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu.getByRole("menuitem", { name: /^Anweisungen/ })).toBeVisible();
   await expect(items.first()).toBeFocused();
@@ -305,7 +305,13 @@ test("notes keep their place as a tab and stay editable after the recording", as
   test.skip(testInfo.project.name !== "desktop", "One run covers it.");
   const { block } = await openMeeting(page);
   await expect(block.getByRole("tab", { name: "Agenda" })).toHaveCount(0);
-  await block.getByRole("tab", { name: "Notizen" }).click();
+  // With the arrow key; the tab names the part below it (#2024).
+  await block.getByRole("tab", { name: "Zusammenfassung" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(block.getByRole("tab", { name: "Notizen" })).toBeFocused();
+  await expect(block.getByRole("tab", { name: "Notizen" })).toHaveAttribute("aria-selected", "true");
+  await expect(block.getByRole("tablist").getByRole("button")).toHaveCount(0);
+  await expect(block.getByRole("tabpanel", { name: "Notizen" })).toBeVisible();
   const notes = block.locator('[data-meeting-part="agenda"]');
   await expect(notes).toBeVisible();
   await notes.locator("p").first().click();
@@ -384,6 +390,10 @@ test("a recording to upload waits for the consent, then uploads; no recording st
   await expect(upload).toBeDisabled();
   await expectButtonsFree(dialog);
   expect(sent).toEqual([]);
+  // Inside the dialog, and not over its close button.
+  const [area, button, close] = [(await dialog.boundingBox())!, (await upload.boundingBox())!, (await dialog.getByRole("button", { name: "Schließen" }).boundingBox())!];
+  expect(button.x + button.width).toBeLessThanOrEqual(area.x + area.width);
+  expect(button.x + button.width <= close.x || button.y >= close.y + close.height).toBe(true);
   await dialog.getByRole("checkbox").check();
   await upload.click();
   await expect(dialog).toHaveCount(0);
@@ -402,13 +412,116 @@ test("the consent's “Aufnahme starten” is whole and beside the close button 
 
 test("phones: the settings menu is a bottom sheet", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "Phones only.");
-  const { block } = await openMeeting(page);
+  const { block } = await openMeeting(page, { status: { audio: [{ session: 1, track: "me", url: "/api/files/x" }] } });
+  // The player holds the recording before a time chip is tapped.
+  await expect(block.locator(".meeting-audio")).toHaveAttribute("src", "/api/files/x");
+  // The tabs and the question button beside them on one line, inside the block.
+  const ask = (await block.getByRole("button", { name: "Frag diese Besprechung" }).boundingBox())!;
+  const tabs = (await block.getByRole("tablist").boundingBox())!;
+  const around = (await block.boundingBox())!;
+  expect(Math.abs(ask.y + ask.height / 2 - tabs.y - tabs.height / 2)).toBeLessThan(6);
+  expect(ask.x + ask.width).toBeLessThanOrEqual(around.x + around.width);
   await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
   const sheet = page.getByRole("dialog", { name: "Besprechung" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("menuitem", { name: "Weiter aufnehmen" })).toBeVisible();
   const box = (await sheet.boundingBox())!;
   expect(box.y + box.height).toBeGreaterThan(page.viewportSize()!.height - 4);
+  // It stays open (the editor drew the block anew and closed it) and leads on.
+  await sheet.getByRole("menuitem", { name: "Audio jetzt löschen …" }).click();
+  const asked = page.getByRole("alertdialog", { name: /^Audio jetzt löschen\?/ });
+  await asked.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(asked).toHaveCount(0);
+  await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
+  await expect(sheet).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
+});
+
+test("a meeting as a full page: “Zurück” at the top left, Escape and back make it small again, Tab stays in it", async ({ page }, testInfo) => {
+  const { block } = await openMeeting(page);
+  const size = block.getByRole("button", { name: "Als ganze Seite", exact: true });
+  const back = block.getByRole("button", { name: "Zurück", exact: true });
+  await expect(back).toHaveCount(0);
+  await size.click();
+  await expect(block).toHaveClass(/meeting-expanded/);
+  // One way back, at the top left and with its name on it (#2099): the
+  // symbol at the right is gone, the focus is on the button.
+  await expect(size).toHaveCount(0);
+  await expect(back).toBeFocused();
+  await expect(back).toHaveText("Zurück");
+  const around = (await block.boundingBox())!;
+  const button = (await back.boundingBox())!;
+  expect(button.x - around.x).toBeLessThan(20);
+  expect(button.y - around.y).toBeLessThan(20);
+  expect(button.y + button.height).toBeLessThanOrEqual((await block.getByLabel("Titel der Besprechung").boundingBox())!.y);
+  // Nothing moves sideways, and the handles of the page's blocks do not look
+  // out beside it.
+  expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.locator(".document-block-handle").filter({ visible: true })).toHaveCount(0);
+  // It stays there over a long meeting scrolled down.
+  await page.addStyleTag({ content: ".meeting-expanded .meeting-content { min-height: 3000px; }" });
+  expect(await block.evaluate((el) => (el.scrollTop = 900) && el.scrollTop)).toBe(900);
+  await expect.poll(async () => Math.round((await back.boundingBox())!.y)).toBe(Math.round(button.y));
+  await back.click();
+  await expect(block).not.toHaveClass(/meeting-expanded/);
+  await expect(back).toHaveCount(0);
+  await expect(size).toBeFocused();
+  await size.click();
+  await expect(back).toBeFocused();
+  if (testInfo.project.name === "mobile") {
+    await page.goBack();
+    await expect(block).not.toHaveClass(/meeting-expanded/);
+    await expect(block).toBeVisible();
+    await expect(size).toBeVisible();
+    return;
+  }
+  const inside = () => block.evaluate((el) => el.contains(document.activeElement));
+  for (const key of ["Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Tab"]) {
+    await page.keyboard.press(key);
+    expect(await inside()).toBe(true);
+  }
+  // Its menu closes first.
+  await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(block).toHaveClass(/meeting-expanded/);
+  await page.keyboard.press("Escape");
+  await expect(block).not.toHaveClass(/meeting-expanded/);
+  await expect(size).toBeFocused();
+  // From its text as well; the caret stays there.
+  await size.click();
+  await block.getByText("Budget umsetzen").click();
+  await page.keyboard.press("Escape");
+  await expect(block).not.toHaveClass(/meeting-expanded/);
+});
+
+test("asking the meeting shows that it reads, and never the last answer below a new question", async ({ page }) => {
+  const { block } = await openMeeting(page);
+  let asked = 0,
+    release = () => {};
+  const answers = ["Das Budget ist **freigegeben** [S1].", "Herr Mayr."];
+  await page.route("**/api/meetings/*/ask", async (route) => {
+    asked++;
+    await new Promise<void>((done) => (release = done));
+    await route.fulfill({ contentType: "text/plain; charset=utf-8", headers: { "X-Flowplan-Segments": Buffer.from('["s2"]').toString("base64") }, body: answers.shift()! });
+  });
+  await block.getByRole("button", { name: "Frag diese Besprechung" }).click();
+  const field = block.getByRole("textbox", { name: "Frage zur Besprechung" });
+  const thinking = block.getByText("Liest das Transkript …");
+  await field.fill("Was ist mit dem Budget?");
+  await field.press("Enter");
+  await expect(thinking).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  release();
+  const answer = block.locator(".meeting-answer");
+  await expect(answer).toContainText("Das Budget ist freigegeben");
+  await expect(thinking).toHaveCount(0);
+  await field.fill("Wer war dabei?");
+  await field.press("Enter");
+  await expect(thinking).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await expect.poll(() => asked).toBe(2);
+  release();
+  await expect(answer).toHaveText("Herr Mayr.");
 });

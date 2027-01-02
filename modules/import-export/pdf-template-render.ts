@@ -35,6 +35,7 @@ import { readFileSync } from "node:fs";
 import { offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { database } from "@/modules/databases/database-row";
 import { readableDatabase } from "@/modules/database-model/visible-fields";
+import { withoutButtons } from "@/modules/shared/record-button";
 import type { Field, Identity } from "@/modules/shared/types";
 
 export const TEMPLATE_SCHEMA = 1;
@@ -376,7 +377,7 @@ function sampleValue(field: Pick<Field, "type" | "name" | "options">, n: number)
 // workspace (a few made-up ones): three records with a short text.
 export function sampleData(input: { author: string; workspace: string; logo: string | null; database: { id: string; title: string; fields: Field[] } | null }) {
   const fields = input.database?.fields.length
-    ? input.database.fields
+    ? withoutButtons(input.database.fields)
     : ([
         { id: "title", name: ct("Name", "Name"), type: "text" },
         { id: "status", name: ct("Status", "Status"), type: "select", options: [ct("Offen", "Open||task status")] },

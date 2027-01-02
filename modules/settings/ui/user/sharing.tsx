@@ -7,7 +7,7 @@
 // between "Nur meine" and "Alle" (every share of the instance;
 // #settings/sharing/all opens it there, the link of Offene Zugänge).
 // Anchor: #settings/sharing/shares.
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowSquareOut, ClipboardText, EnvelopeSimple, Globe, Link as LinkIcon, MagnifyingGlass, TrayArrowDown, ShareNetwork, User, UsersThree } from "@phosphor-icons/react";
 import type { ShareRole, SharingItem, SharingOverview, SharingRow, SharingScope } from "@/modules/workspaces/sharing-overview";
 import { pageLocationHash } from "@/modules/ui/page-location";
@@ -17,12 +17,13 @@ import { displayDate } from "@/modules/shared/display-date";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { Select } from "@/modules/ui/ui/select";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { settingsError, useUserSettings, type SettingsCommand } from "../user-context";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { AdminLoading } from "../shell";
 
 type T = (de: string, en: string) => string;
@@ -46,28 +47,13 @@ export default function SharingSection() {
   const { boot, mutate, onError } = useUserSettings();
   const admin = !!boot.user.isAdmin;
   const [scope, setScope] = useState<SharingScope>(() => (admin ? readScope() : "mine"));
-  const [data, setData] = useState<SharingOverview | null>(null);
+  const { data, error, reload: load } = useLoad(() => api<SharingOverview>(`/api/sharing?scope=${scope}`), { key: scope, onError });
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
   const [place, setPlace] = useState("all");
   const [right, setRight] = useState<RightFilter>("all");
   const [sort, setSort] = useState<Sort>("date");
-  // Only a list of the scope on screen, and never an older one over a newer:
-  // a reload that ends after a switch of "Nur meine"/"Alle", or after a later
-  // request's answer, is dropped.
-  const scopeRef = useLiveRef(scope);
-  const requests = useRef({ sent: 0, shown: 0 });
-  const fetchList = useCallback(async (which: SharingScope, signal?: AbortSignal) => {
-    const request = ++requests.current.sent;
-    const answer = await api<SharingOverview>(`/api/sharing?scope=${which}`, undefined, {}, signal);
-    if (signal?.aborted || request < requests.current.shown || scopeRef.current !== which) return;
-    requests.current.shown = request;
-    setData(answer);
-  }, [scopeRef]);
-  const load = useCallback((signal: AbortSignal) => fetchList(scope, signal), [fetchList, scope]);
-  // A new scope starts from loading: an earlier list of it is never shown in its place.
-  useAbortableTask(load, { onStart: () => setData(null), onError: (cause) => onError(settingsError(cause)) });
   // Only the list of the scope on screen: after a switch, loading until it arrives.
   const current = data?.scope === scope ? data : null;
   // The address of Offene Zugänge (#settings/sharing/all) while open.
@@ -85,7 +71,7 @@ export default function SharingSection() {
       if (asAdmin) await api("/api/admin/security", body);
       else await mutate(body);
       // The list on screen now, which may be the other scope than where the action started.
-      await fetchList(scopeRef.current ?? scope);
+      await load();
     } finally {
       setBusy(false);
     }
@@ -139,7 +125,9 @@ export default function SharingSection() {
         }
       >
         {!current ? (
-          <AdminLoading />
+          <LoadState size="sm" error={error} onRetry={load}>
+            <AdminLoading />
+          </LoadState>
         ) : !rows.length ? (
           <EmptyState icon={<ShareNetwork size={20} />} title={scope === "all" ? t("Nichts geteilt", "Nothing shared") : t("Du hast nichts geteilt", "You have not shared anything")}>
             {scope === "all"
@@ -211,7 +199,7 @@ function Toolbar(props: {
         <MagnifyingGlass size={16} aria-hidden />
         <input type="search" aria-label={t("Nach Seitentitel suchen", "Search by page title")} placeholder={t("Seite suchen …", "Search page …")} value={props.query} onChange={(e) => props.setQuery(e.target.value)} />
       </span>
-      <div className="admin-user-filters gap-fixed-6 [overflow:auto_hidden] overscroll-x-contain scrollbar-none p-[theme(--spacing-fixed-3)_theme(--spacing-fixed-2)] m-[calc(-1*theme(--spacing-fixed-3))_calc(-1*theme(--spacing-fixed-2))]" role="group" aria-label={t("Nach Art filtern", "Filter by kind")}>
+      <div ref={fadeAtEnd} className="admin-user-filters gap-fixed-6 [overflow:auto_hidden] overscroll-x-contain scrollbar-none p-[theme(--spacing-fixed-3)_theme(--spacing-fixed-2)] m-[calc(-1*theme(--spacing-fixed-3))_calc(-1*theme(--spacing-fixed-2))]" role="group" aria-label={t("Nach Art filtern", "Filter by kind")}>
         {kinds
           .filter(([key]) => key === "all" || props.counts[key])
           .map(([key, label]) => (
@@ -264,7 +252,7 @@ const itemKey = (s: SharingItem, i: number) =>
   `${s.kind}:${s.kind === "link" || s.kind === "collect" ? s.id : s.kind === "person" ? s.userId : s.kind === "group" ? s.groupId : s.kind === "invitation" ? s.email : s.kind === "web" ? s.rowId || "page" : i}`;
 
 function roleName(role: string, t: T) {
-  return role === "editor" ? t("bearbeiten", "edit") : role === "commenter" ? t("kommentieren", "comment") : t("ansehen", "view");
+  return role === "editor" ? t("Bearbeiten", "Edit") : role === "commenter" ? t("Kommentieren", "Comment") : t("Ansehen", "View||role");
 }
 
 function ShareRow({ row, all, act, busy }: { row: SharingRow; all: boolean; act: Act; busy: boolean }) {
@@ -327,7 +315,7 @@ function ShareItem({ row, share: s, all, act, busy }: { row: SharingRow; share: 
     case "web": {
       icon = <Globe size={18} aria-hidden />;
       label = s.rowId ? t("Ein Eintrag ist im Web veröffentlicht", "A record is published on the web") : t("Im Web veröffentlicht", "Published on the web");
-      details = [s.domain ? t(`eigene Domain ${s.domain}`, `own domain ${s.domain}`) : "", ...protection(s.password, s.expiresAt), s.since ? t(`seit ${day(s.since)}`, `since ${day(s.since)}`) : "", s.by ? t(`von ${s.by}`, `by ${s.by}`) : ""];
+      details = [s.domain ? t(`eigene Domain ${s.domain}`, `custom domain ${s.domain}`) : "", ...protection(s.password, s.expiresAt), s.since ? t(`seit ${day(s.since)}`, `since ${day(s.since)}`) : "", s.by ? t(`von ${s.by}`, `by ${s.by}`) : ""];
       const question = { text: t(`„${title}“ nicht mehr veröffentlichen? Die öffentliche Adresse funktioniert dann nicht mehr.`, `Stop publishing “${title}”? The public address stops working.`), confirm: t("Nicht mehr veröffentlichen", "Stop publishing") };
       if (row.can.write) action = button(t("Veröffentlichung beenden", "Stop publishing"), () => act(s.rowId ? { action: "record.publish", pageId, rowId: s.rowId, enabled: false } : { action: "page.publish", pageId, enabled: false }, question));
       else if (adminFallback) action = button(t("Veröffentlichung beenden", "Stop publishing"), () => act(s.rowId ? { action: "share.revoke", id: s.id } : { action: "publication.end", pageId }, question, true));

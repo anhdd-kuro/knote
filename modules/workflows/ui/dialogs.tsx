@@ -9,7 +9,7 @@ import { useLocale } from "@/modules/i18n/ui/i18n";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingsBlock, SettingsDisclosure, SettingsGroup, SettingsRow, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
-import { isTrigger, nodeSpec } from "@/modules/workflows/catalog";
+import { isTrigger } from "@/modules/workflows/catalog";
 import { nodePorts, outgoing, type WorkflowGraph } from "@/modules/workflows/graph";
 import { displayContext, nodeSummary, portLabel, typeName, type Issue, type Person, type Workspace, useStableT } from "./model";
 import { Palette } from "./palette";
@@ -75,7 +75,8 @@ export function ActivateDialog({
   flush: () => Promise<void>;
   onClose: () => void;
   onDone: () => void;
-  onPick: (nodeId: string) => void;
+  // Opens the node a problem names (none where there is no editor).
+  onPick?: (nodeId: string) => void;
   onError: WorkflowErrorHandler;
 }) {
   const t = useStableT();
@@ -118,7 +119,7 @@ export function ActivateDialog({
         ) : errors.length ? (
           <>
             <p>{t("Vor dem Aktivieren ist noch etwas zu tun:", "Something needs fixing before activating:")}</p>
-            <IssueList issues={issues} labels={labels} onPick={(id) => (onPick(id), onClose())} />
+            <IssueList issues={issues} labels={labels} onPick={onPick && ((id) => (onPick(id), onClose()))} />
           </>
         ) : (
           <>
@@ -176,7 +177,7 @@ export function ActivateDialog({
             {issues.length > 0 && (
               <>
                 <h3>{t("Hinweise", "Notes||hints")}</h3>
-                <IssueList issues={issues} labels={labels} onPick={(id) => (onPick(id), onClose())} />
+                <IssueList issues={issues} labels={labels} onPick={onPick && ((id) => (onPick(id), onClose()))} />
               </>
             )}
             <div className={FIELD}>
@@ -293,7 +294,7 @@ function TestRunForm({ open, mode, pageId, graph, ws, databases, flush, onClose,
             },
           };
         else if (type === "trigger.webhook") data = { kind: "custom", output: { body: JSON.parse(json || "null"), query: {}, headers: {}, receivedAt: new Date().toISOString() } };
-        else if (type === "trigger.schedule") data = { kind: "custom", output: { slot: { date: form.date || new Date().toISOString().slice(0, 10), time: String(trigger!.config.time || "09:00") } } };
+        else if (type === "trigger.schedule") data = { kind: "custom", output: { slot: { date: form.date || new Date().toISOString().slice(0, 10), time: trigger!.config.freq === "hourly" ? `${String(new Date().getHours()).padStart(2, "0")}:${String(trigger!.config.minute ?? 0).padStart(2, "0")}` : String(trigger!.config.time || "09:00") } } };
         else data = { kind: "custom", output: JSON.parse(json) };
       } catch {
         setIssues([{ level: "error", code: "json", message: t("Kein gültiges JSON.", "Not valid JSON.") }]);
@@ -342,7 +343,7 @@ function TestRunForm({ open, mode, pageId, graph, ws, databases, flush, onClose,
                 <option value="last">{t("Letztes echtes Ereignis", "Last real event")}</option>
                 {pageTrigger && <option value="page">{t("Seite wählen …", "Choose a page …")}</option>}
                 {recordTrigger && <option value="record">{t("Eintrag wählen …", "Choose a record …")}</option>}
-                <option value="custom">{["trigger.manual", "trigger.mail.received", "trigger.schedule"].includes(trigger?.type || "") ? t("Eigene Werte", "Own values") : t("Eigene Werte (JSON)", "Own values (JSON)")}</option>
+                <option value="custom">{["trigger.manual", "trigger.mail.received", "trigger.schedule"].includes(trigger?.type || "") ? t("Eigene Werte", "Custom values") : t("Eigene Werte (JSON)", "Custom values (JSON)")}</option>
               </Select>
             </div>
             {source === "page" && (
@@ -462,8 +463,6 @@ export function AppendDialog({ open, title, triggers, onPick, onClose }: { open:
     </Modal>
   );
 }
-
-export const writesData = (type: string) => !!nodeSpec(type) && (type.startsWith("action.") || type.startsWith("notify."));
 
 // The trigger's own form for "own values" of a test run.
 function CustomValues({ trigger, form, setForm, json, setJson, jsonId, t }: { trigger: WorkflowGraph["nodes"][number]; form: Record<string, string>; setForm: (f: Record<string, string>) => void; json: string; setJson: (v: string) => void; jsonId: string; t: (de: string, en: string) => string }) {

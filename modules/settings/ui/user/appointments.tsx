@@ -5,7 +5,7 @@
 // (modules/appointments/ui/type-editor.tsx), a team's page (#1656) in place
 // of one's own (modules/appointments/ui/team-page.tsx). What is booked is a meeting
 // like any other and is moved and cancelled there.
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { WarningCircle } from "@phosphor-icons/react";
 import type { OwnAppointments } from "@/modules/appointments/manage";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
@@ -25,11 +25,11 @@ import { HiddenFeatureHint } from "@/modules/feature-modules/ui/hidden-feature-h
 import { useT } from "@/modules/i18n/ui/i18n";
 import { browserZone, formatWhen } from "@/modules/ui/ui/meeting-format";
 import { meetingHash } from "@/modules/shared/meeting-rules";
-import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
+import { GroupLoading, SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { api } from "@/modules/ui/ui/ui";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { settingsError, useUserSettings } from "../user-context";
+import { useUserSettings } from "../user-context";
+import { useLoad } from "@/modules/ui/ui/use-load";
 
 export default function AppointmentsSection() {
   const shown = moduleShownIn(useHiddenModules(), "appointments");
@@ -41,21 +41,11 @@ function OwnPage() {
   const t = useT();
   const { boot, onError } = useUserSettings();
   const workspaceId = boot.workspace.id;
-  const [data, setData] = useState<OwnAppointments | null>(null);
+  const { data, error, reload: load } = useLoad(() => api<OwnAppointments>(`/api/scheduling/appointments?workspace=${encodeURIComponent(workspaceId)}`), { key: workspaceId, onError });
   const [editing, setEditing] = useState<{ id: string; fresh?: boolean } | null>(null);
   const [team, setTeam] = useState<string | null>(null);
-  const fetchPage = useCallback((signal?: AbortSignal) => api<OwnAppointments>(`/api/scheduling/appointments?workspace=${encodeURIComponent(workspaceId)}`, undefined, {}, signal), [workspaceId]);
-  const failed = (e: Parameters<typeof settingsError>[0]) => onError(settingsError(e));
-  useAbortableTask(fetchPage, { onSuccess: setData, onError: failed });
-  const load = async () => {
-    try {
-      setData(await fetchPage());
-    } catch (e) {
-      failed(e);
-    }
-  };
-  if (!data) return <p className="setting-note">{t("Lädt …", "Loading …")}</p>;
-  if (team) return <TeamPage key={team} id={team} me={boot.user.id} workspaceId={workspaceId} onBack={() => { setTeam(null); load().catch(failed); }} onError={onError} />;
+  if (!data) return <GroupLoading error={error} onRetry={load} />;
+  if (team) return <TeamPage key={team} id={team} me={boot.user.id} workspaceId={workspaceId} onBack={() => { setTeam(null); load().catch(console.error); }} onError={onError} />;
   // A question to this person comes first.
   const teams = <TeamList data={data} workspaceId={workspaceId} onOpen={setTeam} onChanged={load} />;
   const asked = data.teams.some((x) => x.asked);
@@ -64,7 +54,8 @@ function OwnPage() {
     <>
       {!data.mail && (
         <p className="setting-note flex items-start gap-2 text-warn" role="note">
-          <WarningCircle size={16} className="mt-1 flex-none" aria-hidden /> {t("Diese Instanz kann noch keine E-Mails verschicken. Ohne sie lassen sich keine Termine bestätigen, deshalb bleibt deine Seite aus. Eine Verwaltung richtet den Mailversand ein.", "This instance can't send e-mail yet. Without it no appointment can be confirmed, so your page stays off. An administrator sets up sending e-mail.")}
+          <WarningCircle size={16} className="mt-1 flex-none" aria-hidden />
+          <span>{t("Diese Instanz kann noch keine E-Mails verschicken. Ohne sie lassen sich keine Termine bestätigen, deshalb bleibt deine Seite aus. Eine Verwaltung richtet den Mailversand ein.", "This instance can't send e-mail yet. Without it no appointment can be confirmed, so your page stays off. An administrator sets up sending e-mail.")}</span>
         </p>
       )}
       {asked && teams}

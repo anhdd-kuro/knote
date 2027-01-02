@@ -15,9 +15,10 @@ import { shownDevice } from "@/modules/shared/device-name";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSettingsResource } from "../panel-resource";
 import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable, StatusBadge } from "@/modules/ui/ui/form-primitives";
-import { settingsHandler, settingsError, useUserSettings, type SettingsCommand } from "../user-context";
+import { settingsHandler, useUserSettings, type SettingsCommand } from "../user-context";
 import { AdminLoading } from "../shell";
 import { ago, dateTime } from "../admin/monitoring-format";
 
@@ -27,7 +28,6 @@ const sharing = settingsHash({ area: "settings", section: "sharing" });
 
 export default function SecuritySection() {
   const { mutate, onError } = useUserSettings();
-  const t = useT();
   const { query } = useSettingsResource<MySecurity>("/api/security");
   const { data } = query;
   const [busy, setBusy] = useState(false);
@@ -42,13 +42,13 @@ export default function SecuritySection() {
       setBusy(false);
     }
   }, onError);
-  if (query.isError) return (
-    <p role="alert">
-      {settingsError(query.error)}{" "}
-      <button type="button" className="text-button" onClick={settingsHandler(() => query.refetch(), onError)}>{t("Erneut versuchen", "Try again")}</button>
-    </p>
-  );
-  if (!data) return <AdminLoading />;
+  const { error, refetch: load } = query;
+  if (!data)
+    return (
+      <LoadState error={error} onRetry={load}>
+        <AdminLoading />
+      </LoadState>
+    );
   return (
     <div className="my-security" aria-busy={busy}>
       <Checks data={data} />
@@ -152,7 +152,7 @@ function checkText(c: SecurityCheck, t: T): CheckText {
       return c.state === "ok"
         ? { title: t("API-Tokens sind aufgeräumt", "API tokens are tidy"), text: t("Alle haben ein Ablaufdatum und werden benutzt.", "All have an end date and are in use.") }
         : {
-            title: t(`${n} API-Tokens ohne Ablauf oder ungenutzt`, `${n} API tokens without end or unused`),
+            title: n === 1 ? t("1 API-Token ohne Ablauf oder ungenutzt", "1 API token without end or unused") : t(`${n} API-Tokens ohne Ablauf oder ungenutzt`, `${n} API tokens without end or unused`),
             text: t("Tokens ohne Ablaufdatum oder seit drei Monaten ungenutzt besser widerrufen.", "Better revoke tokens without an end date or unused for three months."),
             link: [settingsHash({ area: "settings", section: "api" }), t("Tokens ansehen", "See tokens")],
           };

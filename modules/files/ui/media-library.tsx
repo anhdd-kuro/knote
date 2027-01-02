@@ -4,6 +4,7 @@ import { displayDate } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
 import { FileThumb, fileViewerProps } from "./file-thumb";
 import { fileMenu, readableFile } from "./file-menu";
@@ -292,12 +293,13 @@ export function MediaLibrary({
         )}
       </div>
       <div className="media-filters flex flex-wrap items-center justify-between gap-fixed-8 mb-fixed-16">
-        <div role="radiogroup" aria-label={t("Medientyp", "Media type")}>
-          {kinds.map(([id, de, en]) => (
+        <div role="radiogroup" aria-label={t("Medientyp", "Media type")} onKeyDown={choiceKeys}>
+          {kinds.map(([id, de, en], i) => (
             <button
               key={id}
               role="radio"
               aria-checked={kind === id}
+              tabIndex={tabStop(i, kinds.findIndex(([x]) => x === kind))}
               className={`chip${kind === id ? " active" : ""}`}
               onClick={() => setKind(id)}
             >
@@ -314,10 +316,11 @@ export function MediaLibrary({
         />
       </div>
       <div className="media-usage flex flex-wrap items-center justify-between gap-fixed-8 m-[calc(-1*theme(--spacing-fixed-8))_0_theme(--spacing-fixed-16)]">
-        <div role="radiogroup" aria-label={t("Verwendung", "Usage||whether files are used")}>
+        <div role="radiogroup" aria-label={t("Verwendung", "Usage||whether files are used")} onKeyDown={choiceKeys}>
           <button
             role="radio"
             aria-checked={usage === "all"}
+            tabIndex={usage === "all" ? 0 : -1}
             className={`chip${usage === "all" ? " active" : ""}`}
             onClick={() => setUsage("all")}
           >
@@ -326,6 +329,7 @@ export function MediaLibrary({
           <button
             role="radio"
             aria-checked={usage === "unused"}
+            tabIndex={usage === "unused" ? 0 : -1}
             className={`chip${usage === "unused" ? " active" : ""}`}
             onClick={() => setUsage("unused")}
           >
@@ -334,6 +338,7 @@ export function MediaLibrary({
           <button
             role="radio"
             aria-checked={usage === "duplicates"}
+            tabIndex={usage === "duplicates" ? 0 : -1}
             className={`chip${usage === "duplicates" ? " active" : ""}`}
             onClick={() => setUsage("duplicates")}
           >
@@ -343,7 +348,7 @@ export function MediaLibrary({
         {usage === "unused" && unusedDeletable > 0 && (
           <button className="button danger compact" disabled={busy} onClick={() => setConfirmUnused(true)}>
             <Trash />
-            {t("Alle unbenutzten löschen", "Delete all unused")}
+            {t("Alle unbenutzten in den Papierkorb …", "Move all unused to the trash …")}
           </button>
         )}
       </div>
@@ -589,7 +594,7 @@ export function MediaLibrary({
       <Modal sheet
         open={confirmUnused}
         onClose={() => !busy && setConfirmUnused(false)}
-        title={t("Alle unbenutzten löschen", "Delete all unused")}
+        title={t("Alle unbenutzten in den Papierkorb", "Move all unused to the trash")}
       >
         <p>
           {unusedDeletable === 1

@@ -31,7 +31,7 @@ export type ApplyMode = (typeof APPLY_MODES)[number];
 // Properties a template cannot carry: computed or kept by the system (record
 // templates, modules/databases/record-template-apply.ts; database templates,
 // modules/templates/page-templates.ts).
-export const TEMPLATE_UNCARRIED_TYPES = new Set(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "time", "sla", "last_contact", "next_step"]);
+export const TEMPLATE_UNCARRIED_TYPES = new Set(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "time", "sla", "last_contact", "next_step", "button"]);
 
 export type Builtin = "title" | "today" | "now" | "creator" | "me" | "database" | "space";
 // Every name a built-in answers to (German, English, French, Russian, Korean).

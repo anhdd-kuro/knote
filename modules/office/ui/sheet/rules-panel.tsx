@@ -5,6 +5,7 @@ import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowUp, Plus, TextB, TextItalic, TextStrikethrough, Trash } from "@phosphor-icons/react";
 import type { CfRuleInput, Color, Dxf, PeriodType } from "@ironcalc/wasm";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { colorName } from "@/modules/shared/color-names";
 import { Select } from "@/modules/ui/ui/select";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
 import { holds, newId } from "./own";
@@ -367,7 +368,7 @@ function Form({ view, rule, start, terms, hex, back, close }: { view: SheetView;
           <>
             <div className={CHOICES} role="group" aria-label={t("Farbe der Balken", "Colour of the bars")}>
               {BARS.map((one) => (
-                <button key={one} type="button" className={CHOICE} aria-label={t(`Farbe ${one}`, `Colour ${one}`)} aria-pressed={one === draft.bar} ref={barred(one)} onClick={() => set({ bar: one })} />
+                <button key={one} type="button" className={CHOICE} aria-label={t(`Farbe ${colorName(one, t)}`, `Colour ${colorName(one, t)}`)} aria-pressed={one === draft.bar} ref={barred(one)} onClick={() => set({ bar: one })} />
               ))}
             </div>
             {color(t("Andere Farbe", "Other colour"), draft.bar, t("Blau", "Blue"), (next) => set({ bar: next || BARS[0] }))}
@@ -405,8 +406,10 @@ function Form({ view, rule, start, terms, hex, back, close }: { view: SheetView;
               <IconButton size="sm" className="tasks-field-touch:size-11" icon={<TextB />} label={t("Fett", "Bold")} pressed={!!look.font?.b} onClick={() => letters({ b: look.font?.b ? undefined : true })} />
               <IconButton size="sm" className="tasks-field-touch:size-11" icon={<TextItalic />} label={t("Kursiv", "Italic")} pressed={!!look.font?.i} onClick={() => letters({ i: look.font?.i ? undefined : true })} />
               <IconButton size="sm" className="tasks-field-touch:size-11" icon={<TextStrikethrough />} label={t("Durchgestrichen", "Strikethrough")} pressed={!!look.font?.strike} onClick={() => letters({ strike: look.font?.strike ? undefined : true })} />
-              {color(t("Text", "Text"), hex(look.font?.color), t("Automatisch", "Automatic"), (next) => letters({ color: next || undefined }))}
-              {color(t("Füllfarbe", "Fill colour"), hex(look.fill?.color), t("Keine Füllung", "No fill"), (next) => set({ look: { ...look, fill: next ? { color: next } : undefined } }))}
+              <span className="flex flex-wrap items-center gap-1">
+                {color(t("Text", "Text"), hex(look.font?.color), t("Automatisch", "Automatic"), (next) => letters({ color: next || undefined }))}
+                {color(t("Füllfarbe", "Fill colour"), hex(look.fill?.color), t("Keine Füllung", "No fill"), (next) => set({ look: { ...look, fill: next ? { color: next } : undefined } }))}
+              </span>
             </div>
             <p className="m-0 flex items-center gap-3 text-sm text-secondary-text">
               {t("Vorschau", "Preview")}

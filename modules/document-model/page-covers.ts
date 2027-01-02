@@ -4,7 +4,7 @@ import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { fileCreditsTable } from "@/modules/files/db-schema/file-credits";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { HttpError } from "@/modules/platform/http-error";
 import { creditOf } from "@/modules/ui/cover-credit";
 import {

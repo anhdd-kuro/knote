@@ -3,12 +3,15 @@ import { reportDatabaseError } from "./database-action";
 import { ArrowsClockwise as RecurrenceIcon } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { parseRecurrence, recurrenceLabels, recurrenceText, type Recurrence } from "@/modules/shared/recurrence";
+import { NumberInput } from "@/modules/ui/ui/number-field";
+import { SkipOccurrence } from "@/modules/ui/ui/skip-occurrence";
 import type { Row } from "@/modules/shared/types";
 import { Select } from "@/modules/ui/ui/select";
 import { RecordPropertyValue } from "./record-property-value";
 
-export function RecordRecurrence({ row, editable, autoOpen, act }: {
+export function RecordRecurrence({ row, seriesStart, editable, autoOpen, act }: {
   row: Pick<Row, "id" | "version" | "recurrence">;
+  seriesStart?: string;
   editable: boolean;
   autoOpen: boolean;
   act: Parameters<Hosts["databaseView"]["default"]>[0]["mutate"];
@@ -63,20 +66,13 @@ export function RecordRecurrence({ row, editable, autoOpen, act }: {
                   <>
                     <label>
                       {t("Alle", "Every")}
-                      <input
-                        type="number"
+                      <NumberInput
                         min={1}
                         max={99}
                         aria-label={t("Wiederholungsintervall", "Recurrence interval")}
                         disabled={!editable}
-                        defaultValue={rule.interval}
-                        onBlur={(e) => {
-                          const interval = Math.min(
-                            99,
-                            Math.max(1, Math.round(Number(e.target.value) || 1)),
-                          );
-                          if (interval !== rule.interval) return save({ ...rule, interval });
-                        }}
+                        value={rule.interval}
+                        onValue={(interval) => save({ ...rule, interval })}
                       />
                       {t(recurrenceLabels[rule.freq][1])}
                     </label>
@@ -95,14 +91,12 @@ export function RecordRecurrence({ row, editable, autoOpen, act }: {
                     </label>
                     <label>
                       {t("Termin auslassen", "Skip occurrence")}
-                      <input
-                        type="date"
-                        aria-label={t("Termin auslassen am", "Skip occurrence on")}
+                      <SkipOccurrence
+                        label={t("Termin auslassen am", "Skip occurrence on")}
                         disabled={!editable}
-                        onChange={(e) => {
-                          const date = e.target.value;
-                          e.target.value = "";
-                          if (date && !rule.exclude?.includes(date))
+                        start={seriesStart}
+                        onSkip={(date) => {
+                          if (!rule.exclude?.includes(date))
                             return save({
                               ...rule,
                               exclude: [...(rule.exclude || []), date].sort(),

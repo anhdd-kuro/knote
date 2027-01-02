@@ -49,7 +49,7 @@ import { typeOfOption, type CardType, type StudySettings } from "@/modules/share
 import { estimateTokens } from "@/modules/platform/metrics";
 import type { Field, Identity, Page } from "@/modules/shared/types";
 import { mapAsync, mapLimited } from "@/modules/shared/each-async";
-import { AI_BLOCKED_MESSAGE, aiMayRead, requireAiRead } from "./access";
+import { aiMayRead, requireAiRead } from "./access";
 import { aiPageMarkdown } from "./content";
 import { aiJson } from "./json";
 import { chunkText, fence, guessLanguage, type TextLanguage } from "./prompts";
@@ -82,7 +82,7 @@ export const FLASHCARD_LIMITS = {
   focus: 500,
 } as const;
 
-export { AI_CARD_TYPES, type AiCardType, type CardSuggestion, type ProposeCardsResult } from "@/modules/shared/flashcards-shared";
+export type { AiCardType, CardSuggestion, ProposeCardsResult } from "@/modules/shared/flashcards-shared";
 
 const uuid = z.uuid();
 const sourceSchema = z.discriminatedUnion("kind", [
@@ -137,7 +137,7 @@ async function loadSource(user: Identity, workspaceId: string, source: Flashcard
           .from(rowsTable)
           .where(and(eq(rowsTable.id, source.rowId), eq(rowsTable.page_id, page.id)))
           .limit(1);
-        if (!row || !(await rowRoleResolver(user, page))(row)) throw new HttpError(404, "Datensatz fehlt.");
+        if (!row || !(await rowRoleResolver(user, page))(row)) throw new HttpError(404, "Eintrag fehlt.");
       }
       // aiPageMarkdown checks the AI read access itself.
       return { text: await aiPageMarkdown(user, page, source.rowId), title: page.title, options: { workspaceId, pageId: page.id, rowId: source.rowId } };
@@ -446,6 +446,3 @@ export async function addFlashcards(user: Identity, raw: Parameters<typeof addCa
   await audit(user.id, "ai.cards", deck.page.id, String(rows.length));
   return { deckId: deck.page.id, title: deck.page.title, added: rows.length };
 }
-
-// Why a source may not reach the AI (for the dialog's hint).
-export { AI_BLOCKED_MESSAGE };

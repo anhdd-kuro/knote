@@ -1,4 +1,5 @@
 import { aiFilter } from "@/modules/ai/access";
+import { withoutButtons } from "@/modules/shared/record-button";
 import { expandQueryBlocks } from "@/modules/documents/query-block-export";
 import { exportedFiles, sizeText } from "@/modules/folders/folder-export";
 import { expandFlowletSnapshots } from "@/modules/flowlets/flowlet-snapshots";
@@ -374,14 +375,15 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
       .filter((page) => page.kind === "database"), async (page) => [
         page.id,
         {
-          // Properties hidden from this person are left out (modules/record-access/field-access.ts).
-          schema: await readableDatabase(user, page, await database(page.id)),
+          // Properties hidden from this person are left out
+          // (modules/record-access/field-access.ts), buttons as well: they have no value.
+          schema: await readableDatabase(user, page, await database(page.id)).then((d) => ({ ...d, fields: withoutButtons(d.fields) })),
           rows: windowed(page, (await visibleRows(user, page, await rows(page.id))).filter((row) => !options.rowId || row.id === options.rowId)),
           ...(await relatedFor(page)),
         },
       ]),
   );
-  if (options.rowId && !dbs.get(root!.id)?.rows.length) throw new HttpError(404, "Datensatz fehlt.");
+  if (options.rowId && !dbs.get(root!.id)?.rows.length) throw new HttpError(404, "Eintrag fehlt.");
   let rowCount = 0;
   const rowPaths = new Map<string, string>();
   for (const [pageId, data] of dbs)
@@ -389,7 +391,7 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
       if (++rowCount > MAX_MARKDOWN_EXPORT_RECORDS)
         throw new HttpError(
           413,
-          `Bitte höchstens ${MAX_MARKDOWN_EXPORT_RECORDS.toLocaleString("de-DE")} Datensätze je Markdown-Export auswählen.`,
+          `Bitte höchstens ${MAX_MARKDOWN_EXPORT_RECORDS.toLocaleString("de-DE")} Einträge je Markdown-Export auswählen.`,
         );
       rowPaths.set(
         row.id,
@@ -1286,7 +1288,7 @@ async function markdownHere(
       ct("K-Note Markdown-Export\n\n", "K-Note Markdown export\n\n") +
         spaceNote +
         ct(
-          "Öffne index.md. Unterseiten liegen unter pages/, die Tage eines Journals in seinem Ordner unter <Jahr>/<Monat>/<Datum>.md, Datensatzdokumente unter records/, Tabellen zusätzlich als CSV unter tables/ und lokale Anhänge unter assets/ – dort liegen auch Whiteboards als SVG-Bild. Links innerhalb dieses Exports sind relativ. Andere Seitenlinks benötigen weiterhin eine Anmeldung bei K-Note. Externe Medien werden als Links exportiert und nicht heruntergeladen.\n\nJeder Datensatz unter records/ beginnt mit seinen Eigenschaften als YAML-Frontmatter (wie in Obsidian); berechnete Werte wie Formeln und Zeitstempel stehen unter \"flowplan:\". Eine Datenbank liest solche Dateien über „Markdown importieren“ wieder ein.\n\nDie Datenbankausgabe enthält alle Datensätze und Eigenschaften, unabhängig von Ansichtfiltern. Markdown stellt Spalten nacheinander dar und normalisiert verbundene Tabellenzellen. Formeln verwenden math-Codezäune, Diagramme mermaid-Codezäune. Textwerte in CSV, die wie Tabellenkalkulationsformeln beginnen, erhalten ein führendes Apostroph.\n\nDies ist ein portables Inhaltsformat, kein K-Note-Wiederherstellungsarchiv. ",
+          "Öffne index.md. Unterseiten liegen unter pages/, die Tage eines Journals in seinem Ordner unter <Jahr>/<Monat>/<Datum>.md, Eintragsdokumente unter records/, Tabellen zusätzlich als CSV unter tables/ und lokale Anhänge unter assets/ – dort liegen auch Whiteboards als SVG-Bild. Links innerhalb dieses Exports sind relativ. Andere Seitenlinks benötigen weiterhin eine Anmeldung bei K-Note. Externe Medien werden als Links exportiert und nicht heruntergeladen.\n\nJeder Eintrag unter records/ beginnt mit seinen Eigenschaften als YAML-Frontmatter (wie in Obsidian); berechnete Werte wie Formeln und Zeitstempel stehen unter \"flowplan:\". Eine Datenbank liest solche Dateien über „Markdown importieren“ wieder ein.\n\nDie Datenbankausgabe enthält alle Einträge und Eigenschaften, unabhängig von Ansichtfiltern. Markdown stellt Spalten nacheinander dar und normalisiert verbundene Tabellenzellen. Formeln verwenden math-Codezäune, Diagramme mermaid-Codezäune. Textwerte in CSV, die wie Tabellenkalkulationsformeln beginnen, erhalten ein führendes Apostroph.\n\nDies ist ein portables Inhaltsformat, kein K-Note-Wiederherstellungsarchiv. ",
           "Open index.md. Sub-pages are in pages/, the days of a journal in its folder under <year>/<month>/<date>.md, record documents in records/, tables also as CSV in tables/ and local attachments in assets/ – where whiteboards are too, as SVG images. Links within this export are relative. Other page links still need a K-Note sign-in. External media are exported as links and not downloaded.\n\nEvery record in records/ starts with its properties as YAML frontmatter (as in Obsidian); computed values such as formulas and timestamps are below \"flowplan:\". A database reads such files back with \"Import Markdown\".\n\nThe database output contains all records and properties, regardless of view filters. Markdown shows columns one after another and normalises merged table cells. Formulas use math code fences, diagrams mermaid code fences. Text values in CSV that start like spreadsheet formulas get a leading apostrophe.\n\nThis is a portable content format, not a K-Note restore archive. ",
         ) +
         // Archived pages (#806) come along, marked.

@@ -310,7 +310,7 @@ test("a refused AI access switch reports the reason, stays unchanged and can be 
   const render = mount(t);
   let changes = 0;
   replies.push(refused, async () => Response.json({}));
-  await render(h(AiUserSwitch, { userId: "u", name: "Sam", allowed: false, onChange: () => { changes++; } }));
+  await render(h(AiUserSwitch, { userId: "u", name: "Sam", allowed: false, onError: assert.fail, onChange: () => { changes++; } }));
   await click("AI for Sam");
   assert.match(text(), /Access refused/);
   assert.equal(button("AI for Sam").getAttribute("aria-checked"), "false");

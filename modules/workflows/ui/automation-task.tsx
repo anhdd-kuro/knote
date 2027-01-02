@@ -11,6 +11,7 @@ import { Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { api } from "@/modules/ui/ui/ui";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { Select } from "@/modules/ui/ui/select";
 import { DatabaseOptions, useDatabaseGroups } from "@/modules/database-model/ui/database-picker";
 import { RuleTextInput } from "./rule-text-input";
@@ -23,11 +24,6 @@ import { RULE_CREATE, RULE_CREATE_HINT, RULE_CREATE_ROW, RULE_CREATE_TEXT, RULE_
 export type DatabaseRef = { id: string; title: string; space_id?: string | null; parent_id?: string | null };
 type T = (de: string, en: string) => string;
 type TaskSchema = { fields: Field[]; settings?: DatabaseSettings; problem?: string };
-
-const whole = (value: string) => {
-  const n = Math.round(Number(value));
-  return Number.isFinite(n) ? Math.min(3650, Math.max(-3650, n)) : 0;
-};
 
 // A new task: in the record's document (scheduled rules: into a database),
 // for the record's person if there is one, due three days later.
@@ -200,15 +196,7 @@ export function TaskActionFields({
       </label>
       <label className={RULE_CREATE_ROW}>
         <span className={RULE_CREATE_TEXT}>{t("Fällig", "Due")}</span>
-        <input
-          aria-label={t("Fällig in Tagen", "Due in days")}
-          type="number"
-          min={-3650}
-          max={3650}
-          placeholder={t("ohne Fälligkeit", "no due date")}
-          value={action.due ?? ""}
-          onChange={(e) => onChange({ ...action, due: e.target.value === "" ? null : whole(e.target.value) })}
-        />
+        <NumberInput aria-label={t("Fällig in Tagen", "Due in days")} min={-3650} max={3650} placeholder={t("ohne Fälligkeit", "no due date")} value={action.due} empty onValue={(due) => onChange({ ...action, due })} />
         <small className={cn("muted", RULE_CREATE_HINT)}>{scheduled ? t("Tage nach dem Termin (0 = am Tag selbst)", "days after the run (0 = the same day)") : t("Tage nach dem Auslösen (0 = am selben Tag)", "days after it triggers (0 = the same day)")}</small>
       </label>
       {!intoDatabase ? (

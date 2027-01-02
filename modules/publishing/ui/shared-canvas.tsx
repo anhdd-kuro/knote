@@ -11,6 +11,7 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { PencilSimple } from "@phosphor-icons/react";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useFocusOnChange } from "@/modules/ui/ui/focus-after";
 import { api } from "@/modules/ui/ui/ui";
 import { shareBoardUrl, shareNotebookUrl, type ShareGuest } from "./share-guest";
 import type { NotebookPayload } from "@/modules/document-model/notebook-types";
@@ -61,9 +62,11 @@ function Canvas({ token, pageId, kind, title, pages, children }: CanvasProps) {
     finish(signal);
   };
   const editing = !!board || !!notebook;
+  // The editor takes the button's place, and the focus.
+  const section = useFocusOnChange<HTMLElement>(editing);
   const onError = (message: string) => setError(serverMessage(message));
   return (
-    <section className={`shared-canvas${editing ? " is-editing" : ""}`}>
+    <section ref={section} tabIndex={-1} aria-label={title} className={`shared-canvas${editing ? " is-editing" : ""}`}>
       {!editing && (
         <div className="shared-canvas-start flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] mb-fixed-12">
           <button type="button" className="button primary" disabled={!hydrated || busy} onClick={load}>

@@ -4,6 +4,7 @@
 // /api/files/<id> – with the same rights as the Markdown export
 // (modules/import-export/markdown-export.ts): readable pages only, PIN-locked journals and
 // hidden records stay out.
+import { withoutButtons } from "@/modules/shared/record-button";
 import { folderExportHtml } from "@/modules/folders/folder-export";
 import { linksFromChips } from "@/modules/document-model/page-chip";
 import { withLookups, type Awaitable } from "@/modules/shared/resolve-ahead";
@@ -513,7 +514,8 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
     // A database: its records as a table, then every record's document.
     // Properties hidden from this person are left out (modules/record-access/field-access.ts).
     const schema = await readableDatabase(user, page, await database(page.id)),
-      fields = schema.fields,
+      // Buttons have no value (#2087).
+      fields = withoutButtons(schema.fields),
       related = await relatedData(user, page),
       readableRecords = await visibleRows(user, page, await rows(page.id));
     // Only the chosen records, in the chosen order; records the person
@@ -524,9 +526,9 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
       : chosenRows && page.id === root?.id
         ? [...new Set(chosenRows)].flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
         : readableRecords;
-    if (options.rowId && !visibleRecords.length) throw new HttpError(404, "Datensatz fehlt.");
+    if (options.rowId && !visibleRecords.length) throw new HttpError(404, "Eintrag fehlt.");
     rowCount += visibleRecords.length;
-    if (rowCount > MAX_ROWS) throw new HttpError(413, `Bitte höchstens ${MAX_ROWS.toLocaleString("de-DE")} Datensätze je ${options.format}-Export auswählen.`);
+    if (rowCount > MAX_ROWS) throw new HttpError(413, `Bitte höchstens ${MAX_ROWS.toLocaleString("de-DE")} Einträge je ${options.format}-Export auswählen.`);
     const records = await mapAsync(visibleRecords, async (row) => {
       const computed = computedCells(row, fields, related.related, related.relatedSchemas);
       const title = cellText(computed[fields[0].id]) || recordWord();

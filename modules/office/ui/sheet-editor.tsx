@@ -12,6 +12,7 @@ import "@/modules/office/ui/office-sheet.css";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Clipboard, ClipboardText, Copy, Eraser, EyeSlash, Eye, Info, Scissors, Snowflake, Trash, X } from "@phosphor-icons/react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import type { OfficePeer } from "@/modules/office/office-channel";
+import { shownFocusable } from "@/modules/databases/ui/cell-popover";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
@@ -32,6 +33,7 @@ import { ListArrow } from "./sheet/list-arrow";
 import { ListPanel } from "./sheet/list-panel";
 import { RulesPanel } from "./sheet/rules-panel";
 import { Session } from "./sheet/session";
+import { placeName, Spoken } from "./sheet/spoken";
 import { Tabs } from "./sheet/tabs";
 import { gatherHandles } from "./sheet/handles";
 import { notePen } from "./sheet/pen";
@@ -270,6 +272,14 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
     const name = t("Inhalt der Zelle", "Cell content");
     const label = () => {
       for (const field of host.querySelectorAll(".ic-editor-container textarea")) if (field.getAttribute("aria-label") !== name) field.setAttribute("aria-label", name);
+      const root = host.querySelector(".ic-workbook-container");
+      if (root && !root.hasAttribute("role")) {
+        root.setAttribute("role", "application");
+        root.setAttribute("aria-label", t("Tabelle", "Spreadsheet"));
+      }
+      // With a mouse the focus is in the field of the cell (typing.ts).
+      for (const el of [root, host.querySelector(".ic-worksheet-editor-wrapper textarea")])
+        if (el && !el.hasAttribute("aria-description")) el.setAttribute("aria-description", t("Escape, dann Tab verlässt die Tabelle.", "Escape, then Tab leaves the grid."));
     };
     const watch = new MutationObserver(label);
     watch.observe(host, { childList: true, subtree: true });
@@ -395,6 +405,17 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
 
   // ---- Keys ----
 
+  // Tab goes from cell to cell; after Escape it leaves the grid, also for who
+  // only reads. The library's own fields come next in the page, so the focus
+  // is placed: on the sheet tabs, or with Shift on the name of the cell.
+  const escaped = useRef(false);
+  const leave = (back: boolean) => {
+    const editor = host?.closest<HTMLElement>(".sheet-editor");
+    if (!host || !editor) return;
+    const side = back ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    const stops = shownFocusable(editor).filter((el) => el.tabIndex >= 0 && !host.contains(el) && host.compareDocumentPosition(el) & side);
+    (back ? stops.at(-1) : stops[0])?.focus();
+  };
   const keys = (event: KeyboardEvent) => {
     if (view.still || inCell(event.target)) return;
     const mod = event.ctrlKey || event.metaKey,
@@ -403,7 +424,12 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
       event.preventDefault();
       event.stopPropagation();
     };
-    if (mod && !event.altKey && key === "a") {
+    const out = escaped.current && event.key === "Tab" && !mod && !event.altKey;
+    if (!/^(Control|Shift|Alt|AltGraph|Meta|CapsLock)$/.test(event.key)) escaped.current = event.key === "Escape";
+    if (out) {
+      mine();
+      leave(event.shiftKey);
+    } else if (mod && !event.altKey && key === "a") {
       mine();
       // What there is; once more: everything.
       const { s, a } = view.selection(),
@@ -482,6 +508,7 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
   };
   const pressed = (event: PointerEvent) => {
     release();
+    escaped.current = false;
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     press.current = { x: event.clientX, y: event.clientY, since: event.timeStamp };
   };
@@ -586,6 +613,7 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
             </div>
           )}
           <Overlay view={view} peers={peers} />
+          <Spoken view={view} host={host} />
           {!readOnly && (
             <div className="ic-border-picker contents font-inherit">
               <ListArrow view={view} grid={grid} />
@@ -646,24 +674,23 @@ function CellMenu({ view, readOnly, command, paste }: { view: SheetView; readOnl
     [columns, rows] = [columnsOnly(a), rowsOnly(a)],
     n = a[2] - a[0] + 1,
     m = a[3] - a[1] + 1,
-    ice = frozen(view),
-    modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : t("Strg+", "Ctrl+");
+    ice = frozen(view);
   const later = (what: () => void) => () => setTimeout(what);
   if (readOnly)
     return (
-      <Item icon={<Copy />} hint={`${modifier}C`} onSelect={later(() => command("copy"))}>
+      <Item icon={<Copy />} shortcut="Mod+C" onSelect={later(() => command("copy"))}>
         {t("Kopieren", "Copy")}
       </Item>
     );
   return (
     <>
-      <Item icon={<Scissors />} hint={`${modifier}X`} onSelect={later(() => command("cut"))}>
+      <Item icon={<Scissors />} shortcut="Mod+X" onSelect={later(() => command("cut"))}>
         {t("Ausschneiden", "Cut")}
       </Item>
-      <Item icon={<Copy />} hint={`${modifier}C`} onSelect={later(() => command("copy"))}>
+      <Item icon={<Copy />} shortcut="Mod+C" onSelect={later(() => command("copy"))}>
         {t("Kopieren", "Copy")}
       </Item>
-      <Item icon={<Clipboard />} hint={`${modifier}V`} onSelect={() => paste().catch(console.error)}>
+      <Item icon={<Clipboard />} shortcut="Mod+V" onSelect={() => paste().catch(console.error)}>
         {t("Einfügen", "Paste")}
       </Item>
       <Item icon={<ClipboardText />} onSelect={() => paste(true).catch(console.error)}>
@@ -735,9 +762,7 @@ function NameBox({ view, grid }: { view: SheetView; grid: Grid }) {
   "use no memo";
   const t = useT();
   useSyncExternalStore(view.subscribe, view.snapshot, view.snapshot);
-  const { a, r, c } = view.selection(),
-    merged = view.live.getMergedCells(view.index).some((m) => m.row === a[0] && m.column === a[1] && m.row + m.height - 1 === a[2] && m.column + m.width - 1 === a[3]);
-  const name = merged ? areaName([r, c, r, c]) : areaName(a).replace(/(\D)1:(\D+)1048576$/, "$1:$2").replace(/^A(\d+):XFD(\d+)$/, "$1:$2");
+  const name = placeName(view);
   const [text, setText] = useState<string | null>(null),
     [wrong, setWrong] = useState(false);
   return (

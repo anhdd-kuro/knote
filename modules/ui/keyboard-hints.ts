@@ -14,7 +14,7 @@
 // gives text hints for titles and sentences, written for this device's
 // system (⌘ ⌥ ⇧ ⌃ on Apple devices, Ctrl/Alt/Shift elsewhere).
 import { useSyncExternalStore } from "react";
-import { formatCombo, isMacPlatform, shortcutHint, type ShortcutAction } from "@/modules/ui/keymap";
+import { activeKeymap, isSequence, singleComboOff, formatCombo, isMacPlatform, shortcutHint, type ShortcutAction } from "@/modules/ui/keymap";
 
 export type HintEnvironment = {
   // (hover: none) and (pointer: coarse): the main input is a finger.
@@ -132,15 +132,22 @@ export function keyboardHints(): KeyboardHints {
 // For components: whether to show hints and how to write them. `keys`
 // formats a combination ("Mod+Alt+E" → "⌥ ⌘ E" / "Ctrl + Alt + E", "" when
 // hidden); `suffix` the same in brackets for titles (" (⌘ Z)"); `action`
-// the current combination of a global action.
+// the current combination of a global action; `aria` writes a combination as
+// aria-keyshortcuts wants it, `ariaAction` that of a global action.
 export function useKeyboardHints() {
   const hints = useSyncExternalStore(subscribe, () => state, () => SERVER);
-  const keys = (combo: string) => (hints.visible && combo ? formatCombo(combo, hints.mac) : "");
+  const keys = (combo: string) => (hints.visible && combo && !singleComboOff(combo) ? formatCombo(combo, hints.mac) : "");
   const suffix = (combo: string) => {
     const text = keys(combo);
     return text ? ` (${text})` : "";
   };
   // The person's own combination of a global action (modules/ui/keymap.ts).
   const action = (name: ShortcutAction) => (hints.visible ? shortcutHint(name, hints.mac) : "");
-  return { ...hints, keys, suffix, action };
+  const aria = (combo: string) => combo.replace(/Mod/g, hints.mac ? "Meta" : "Control").replace(/Ctrl/g, "Control");
+  // None for a sequence: a space separates alternatives there.
+  const ariaAction = (name: ShortcutAction) => {
+    const combo = activeKeymap()[name].find((c) => !singleComboOff(c));
+    return combo && !isSequence(combo) ? aria(combo) : undefined;
+  };
+  return { ...hints, keys, suffix, action, aria, ariaAction };
 }

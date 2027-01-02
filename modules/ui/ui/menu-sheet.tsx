@@ -55,12 +55,15 @@ type Extra = {
   // The sheet's title on phones; by default the menu's aria-label or the
   // name of the button that opened it.
   sheetTitle?: string;
+  // What stands above the entries and is none, e.g. a search field: with it
+  // the popup is a dialog with the menu in it on wider screens too.
+  head?: ReactNode;
 };
 
 type ContentProps = ComponentPropsWithoutRef<typeof Dropdown.Content> & Extra;
 
 /** Radix's DropdownMenu.Content; a bottom sheet on phones. */
-export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function MenuContent({ sheetTitle, className, children, ...props }, ref) {
+export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function MenuContent({ sheetTitle, head, className, children, ...props }, ref) {
   const phone = useMedia(SHEET_MEDIA);
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const setRef = useCallback(
@@ -91,7 +94,7 @@ export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function Men
   return (
     <Dropdown.Content
       {...props}
-      {...(phone ? { role: "dialog", "aria-orientation": undefined, side: "bottom" as const, align: "center" as const, avoidCollisions: false, sideOffset: 0 } : {})}
+      {...(phone ? { role: "dialog", "aria-orientation": undefined, side: "bottom" as const, align: "center" as const, avoidCollisions: false, sideOffset: 0 } : head ? { role: "dialog", "aria-orientation": undefined } : {})}
       ref={setRef}
       onPointerUpCapture={(e) => {
         props.onPointerUpCapture?.(e);
@@ -111,7 +114,8 @@ export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function Men
           <MenuSheetChrome element={element} label={props["aria-label"]} sheetTitle={sheetTitle} />
         </Suspense>
       )}
-      {phone ? (
+      {head}
+      {phone || head ? (
         <div ref={nameItems} role="menu" aria-orientation="vertical" aria-label={props["aria-label"]} className="menu-sheet-items">
           {children}
         </div>
@@ -127,6 +131,6 @@ type SubContentProps = ComponentPropsWithoutRef<typeof Dropdown.SubContent> & Ex
 /** Radix's DropdownMenu.SubContent. A submenu stays Radix's popover beside
  *  its entry on phones too, over the menu's sheet: a second sheet on top
  *  broke Radix's pointer grace between the entry and its submenu. */
-export const MenuSubContent = forwardRef<HTMLDivElement, SubContentProps>(function MenuSubContent({ sheetTitle: _title, ...props }, ref) {
+export const MenuSubContent = forwardRef<HTMLDivElement, SubContentProps>(function MenuSubContent({ sheetTitle: _title, head: _head, ...props }, ref) {
   return <Dropdown.SubContent {...props} ref={ref} />;
 });

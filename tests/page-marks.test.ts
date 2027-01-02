@@ -32,6 +32,7 @@ const english = (children: ReturnType<typeof createElement>) => {
 const unused = () => assert.fail("not while drawing");
 function widget<K extends HomeWidget["kind"]>(kind: K, config: Partial<WidgetConfig<K>>, result?: WidgetResult) {
   const env: HomeEnv = {
+    dataError: null,
     boot: {
       workspace: { id: "w", name: "Test", icon: "", role: "owner" },
       user: { id: "u", name: "Test", email: "", groups: [], disabled: 0, created_at: "", isAdmin: false },

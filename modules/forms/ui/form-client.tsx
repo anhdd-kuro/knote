@@ -1,4 +1,5 @@
 "use client";
+import { serverFetch } from "@/modules/platform/server-fetch";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useRef, useState } from "react";
@@ -6,8 +7,10 @@ import { formSuggestSource } from "./form-suggest-input";
 import { idempotencyHeaders, newIdempotencyKey } from "@/modules/platform/idempotency-key";
 import { classifyError, describeError } from "@/modules/shared/error-kinds";
 import { api } from "@/modules/ui/ui/ui";
+import { PublicBrand, type BrandHead } from "@/modules/publishing/ui/public-brand";
 import { SurveyRunner } from "./survey-runner";
 import { FormText } from "@/modules/ui/ui/inline-text";
+import { NoScriptNote } from "@/modules/ui/ui/no-script-note";
 import { FormFlow, FormThanks } from "./form-flow";
 import { holdsFiles, useFormDraft } from "./form-draft";
 import { FormHoneypot, useFormProof } from "./form-proof";
@@ -29,7 +32,9 @@ export default function FormClient({
   related = {},
   closed = "",
   prefill,
+  brand,
 }: {
+  brand: BrandHead;
   // Answers filled in ahead (#846, modules/app-shell/feedback.ts formPrefill): only
   // without a saved draft, which always wins.
   prefill?: Record<string, string>;
@@ -85,7 +90,7 @@ export default function FormClient({
         body.set("payload", JSON.stringify({ cells: Object.fromEntries(Object.entries(answers).filter(([, v]) => !holdsFiles(v))), ...extra }));
         for (const [key, list] of files) for (const file of list) body.append(`file:${key}`, file);
         for (const [key, list] of pictures) for (const file of list) body.append(`image:${key}`, file);
-        const response = await fetch(formApiPath(token), { method: "POST", headers, body });
+        const response = await serverFetch(t, formApiPath(token), { method: "POST", headers, body });
         try {
           result = await response.json();
         } catch {
@@ -144,7 +149,7 @@ export default function FormClient({
   );
   if (config.survey?.enabled)
     return (
-      <FormPage className="max-w-180">
+      <FormPage brand={brand} className="max-w-180">
         {closed ? (
           <div className={WELCOME}>
             <h1>{title}</h1>
@@ -179,7 +184,7 @@ export default function FormClient({
       </FormPage>
     );
   return (
-    <FormPage>
+    <FormPage brand={brand}>
       <FormHeading title={title} description={config.description}>
         <p className={cn("muted", FORM_HEADING_TEXT)}>
           {anonymous
@@ -212,12 +217,11 @@ export default function FormClient({
   );
 }
 
-function FormPage({ className, children }: { className?: string; children: React.ReactNode }) {
+function FormPage({ brand, className, children }: { brand: BrandHead; className?: string; children: React.ReactNode }) {
   return (
     <main className="public-page">
-      <a href="/" className="public-brand flex items-center gap-fixed-8 font-bold">
-        K-Note
-      </a>
+      <PublicBrand brand={brand} />
+      <NoScriptNote />
       <div className={cn(FORM_CARD, "mt-5", className)}>{children}</div>
     </main>
   );

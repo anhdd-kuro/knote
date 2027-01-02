@@ -53,7 +53,7 @@ const HANDLE =
   "position-sticky top-0 z-3 mt-0 mb-0 -ml-4 -mr-1.5 block h-4.5 flex-none cursor-grab touch-none bg-background";
 // The thread scrolls; the close button stays in its corner.
 const BODY = cn("comment-popover-body min-h-0 overflow-y-auto overscroll-contain pt-0 pr-2.5 pb-2.5 pl-0", COMPACT_FIRST_ACTIONS);
-const SHEET_FIRST_ACTIONS = "[&>div:first-of-type]:min-h-10 [&>div:first-of-type]:pr-11";
+const SHEET_FIRST_ACTIONS = "-ms-4 ps-4 [&>div:first-of-type]:pr-0 [&>div:first-of-type_.confirm-button]:size-(--control-touch) [&>div:first-of-type_.confirm-button]:justify-center [&>div:first-of-type_.confirm-button]:-ms-fixed-14 [&>div:first-of-type_.comment-color-toggle]:size-(--control-touch) [&>div:first-of-type_.confirm-label]:sr-only";
 
 function passageBox(editor: Editor, id: string) {
   const rects: DOMRect[] = [];
@@ -201,6 +201,11 @@ export default function CommentPopover({
     onClose();
   });
 
+  const closeButton = (
+    <button type="button" className={cn("icon-button", sheet ? "static size-(--control-touch)" : "absolute top-fixed-11 right-1.5 size-6.5 text-muted-foreground")} aria-label={t("Kommentar schließen", "Close comment")} title={t("Kommentar schließen", "Close comment")} onClick={onClose}>
+      <X size={sheet ? 18 : 14} />
+    </button>
+  );
   return (
     <section
       ref={(node) => {
@@ -223,9 +228,14 @@ export default function CommentPopover({
       }}
     >
       {sheet && <div className={cn(SHEET_HANDLE, HANDLE)} aria-hidden />}
-      <button type="button" className={cn("icon-button absolute top-1.5 right-1.5 z-2 size-6.5 text-muted-foreground", sheet && "top-5 size-10")} aria-label={t("Kommentar schließen", "Close comment")} title={t("Kommentar schließen", "Close comment")} onClick={onClose}>
-        <X size={14} />
-      </button>
+      {sheet ? (
+        <div className="flex flex-none items-center gap-2 [&_h2]:m-0 [&_h2]:min-w-0 [&_h2]:flex-1 [&_h2]:truncate [&_h2]:text-lg [&_h2]:font-semibold">
+          <h2>{label}</h2>
+          {closeButton}
+        </div>
+      ) : (
+        closeButton
+      )}
       <div className={cn(BODY, sheet && SHEET_FIRST_ACTIONS)}>{children}</div>
     </section>
   );

@@ -16,7 +16,7 @@ export const TASK_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(0,1fr)_auto_
 // A record there as a task (#1110): the title next to the box, below it
 // the database and, on the same line, its status, people and date.
 // A phone: the database keeps room for its icon and name (a long status covered them).
-export const RECORD_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(0,1fr)_auto_auto_var(--my-task-move)] [@container_main_(width<=30rem)]:has-[.my-record-status]:grid-cols-[auto_minmax(4.5rem,1fr)_auto_auto_var(--my-task-move)] gap-x-2 gap-y-0.5 py-1.5 px-0.5 text-[length:inherit] last:border-b-0`;
+export const RECORD_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(4.5rem,1fr)_auto_auto_var(--my-task-move)] gap-x-2 gap-y-0.5 py-1.5 px-0.5 text-[length:inherit] last:border-b-0`;
 
 // A task: in two lines in a narrow main area (the text above, the rest below).
 export const TASK_ROW = `${ROW} grid-cols-[auto_1fr_auto_auto_var(--my-task-bell)_var(--my-task-move)] gap-2.5 tasks-narrow:grid-cols-[auto_minmax(0,1fr)_auto_var(--my-task-bell)_var(--my-task-move)] tasks-narrow:gap-x-1.5 tasks-narrow:gap-y-2`;

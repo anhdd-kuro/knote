@@ -56,6 +56,7 @@ import { forEachAsync } from "@/modules/shared/each-async";
 
 // Changes are collected this long before the devices are marked.
 export const WIDGET_PUSH_DEBOUNCE_MS = 30_000;
+export const WIDGET_PUSH_RETRY_MAX_MS = 60 * 60_000;
 // At most one widget push per device in this time (Apple budgets them).
 export const WIDGET_PUSH_INTERVAL_MS = 5 * 60_000;
 // Android has no such budget; a data message wakes the app for a moment.
@@ -199,11 +200,11 @@ export async function flushWidgetPushes(send: RelaySender, now = Date.now()) {
     batch.map((b) => b.message),
     send,
   );
-  await forEachAsync(batch, async (item, i) => await outcome(item, results[i]));
+  await forEachAsync(batch, async (item, i) => await outcome(item, results[i], now));
   return batch.length;
 }
 
-async function outcome(item: { tokenHash: string; pendingSince: number; interval: number }, result: RelayResult) {
+async function outcome(item: { tokenHash: string; pendingSince: number; interval: number }, result: RelayResult, now: number) {
   switch (result.status) {
     case "ok":
       return;
@@ -220,8 +221,9 @@ async function outcome(item: { tokenHash: string; pendingSince: number; interval
         .set({ pending_since: sql`coalesce(${w.pending_since}, ${item.pendingSince})`, sent_at: Date.now() + (result.retryAfter ?? 60) * 1000 - item.interval })
         .where(eq(w.token_hash, item.tokenHash));
       return;
-    default:
-      // Not delivered: still pending, tried again after the interval.
-      await orm.update(w).set({ pending_since: sql`coalesce(${w.pending_since}, ${item.pendingSince})` }).where(eq(w.token_hash, item.tokenHash));
+    default: {
+      const wait = Math.max(item.interval, Math.min(WIDGET_PUSH_RETRY_MAX_MS, now - item.pendingSince));
+      await orm.update(w).set({ pending_since: sql`coalesce(${w.pending_since}, ${item.pendingSince})`, sent_at: now + wait - item.interval }).where(eq(w.token_hash, item.tokenHash));
+    }
   }
 }

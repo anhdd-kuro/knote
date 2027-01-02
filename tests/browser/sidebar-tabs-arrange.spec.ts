@@ -38,7 +38,7 @@ async function setUp(page: Page, modules: string[]) {
       localStorage.setItem("flowplan-app-promo", "1");
     } catch {}
   });
-  return z.looseObject({ workspace: z.looseObject({ id: z.string() }), user: z.looseObject({ id: z.string() }), spaces: z.array(z.looseObject({ id: z.string() })) }).parse(boot);
+  return z.looseObject({ workspace: z.looseObject({ id: z.string() }), user: z.looseObject({ id: z.string() }), spaces: z.array(z.looseObject({ id: z.string(), name: z.string(), visibility: z.string(), library: z.json().optional(), deleted_at: z.union([z.string(), z.number()]).nullish() })) }).parse(boot);
 }
 const tabNames = async (page: Page) =>
   page
@@ -219,6 +219,14 @@ test("the phone's compact drawer: one workspace row, chips, a slim tab strip, th
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const boot = await setUp(page, ["chat", "scheduling"]);
+  // Specs before this one on the same server may have left AI on or a shelf
+  // behind: their chips ("KI fragen", "Bibliothek") would begin a second row.
+  const without = async <Input extends { action: string }>(data: Input) => {
+    const r = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(r.ok(), await r.text()).toBe(true);
+  };
+  await without({ action: "admin.ai", settings: { enabled: false } });
+  for (const shelf of boot.spaces.filter((space) => space.library && !space.deleted_at)) await without({ action: "space.update", spaceId: shelf.id, name: shelf.name, private: shelf.visibility === "private", library: false });
   const created = await page.request.post("/api/command", {
     headers: { origin },
     data: { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Kompakt ${Date.now()}` },

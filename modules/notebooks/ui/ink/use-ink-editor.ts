@@ -14,6 +14,7 @@ import { stampNewItems } from "@/modules/notebooks/ink/audio-sync";
 import { inkClipboard, setInkClipboard, subscribeInkClipboard } from "@/modules/notebooks/ink/clipboard";
 import { fitOnPage, reorderItems, setItemsWidth, transformSelected, translation, type Affine } from "@/modules/notebooks/ink/selection";
 import type { PageSize } from "@/modules/shared/ink/coords";
+import { ownChoiceKey } from "@/modules/ui/ui/choice-keys";
 import { writeSystemClipboard } from "./system-clipboard";
 import {
   DEFAULT_PRESETS,
@@ -55,7 +56,7 @@ import {
   type InkFavorite,
 } from "@/modules/notebooks/ink/favorites";
 import { forgetPen, onPencilAction as subscribePencil, penOnlySetting, setPenOnly as storePenOnly } from "@/modules/notebooks/stylus";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff } from "@/modules/ui/keymap";
 
 export type InkSelection = { page: string; ids: string[] };
 // The picture or sticker in its frame (modules/notebooks/ui/ink/ink-picture.tsx).
@@ -108,6 +109,9 @@ export function useInkEditor(initial: InkDoc, { active = true }: { active?: bool
   const lastPage = useRef<string>("1");
   // The size of each page shown (InkLayer fills it in): pastes stay on the page.
   const pageSizes = useRef(new Map<string, PageSize>());
+  // Opens an empty text box on a page shown, for the keys (InkLayer fills
+  // it in as well).
+  const typeAt = useRef(new Map<string, (at: { x: number; y: number }) => void>());
   // Replaces the ink, e.g. after loading; clears undo.
   const reset = useCallback((next: InkDoc) => {
     docRef.current = next;
@@ -456,6 +460,7 @@ export function useInkEditor(initial: InkDoc, { active = true }: { active?: bool
     duplicateSelection,
     textStyle: text,
     pageSizes,
+    typeAt,
     paste,
     clipboard,
     lastPage,
@@ -514,11 +519,14 @@ let panelInk = false;
 export const setPanelInkFocus = (on: boolean) => {
   panelInk = on;
 };
-export function useInkShortcuts(editor: InkEditor | null, enabled: boolean, { tools = false, panel = false }: { tools?: boolean; panel?: boolean } = {}) {
+export function useInkShortcuts(editor: InkEditor | null, enabled: boolean, { tools = false, panel = false, dialog }: { tools?: boolean; panel?: boolean; dialog?: string } = {}) {
   useEventListener(enabled ? globalThis.window : null, "keydown", (event) => {
     const ed = editor;
     if (!enabled || !ed || panelInk !== panel) return;
-    if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, textarea, [contenteditable=true], [role=menu]") || ownChoiceKey(event)) return;
+    const within = target?.closest("[role=dialog]");
+    if (within && !(dialog && within.matches(dialog))) return;
     const mod = event.metaKey || event.ctrlKey;
     const k = shortcutLetter(event);
     if (mod && k === "z") {
@@ -557,7 +565,7 @@ export function useInkShortcuts(editor: InkEditor | null, enabled: boolean, { to
     } else if (event.key === "Escape" && ed.selection) {
       event.stopPropagation();
       ed.setSelection(null);
-    } else if (tools && !mod && !event.altKey && !event.shiftKey && isToolKey(k) && event.key.length === 1) {
+    } else if (tools && !mod && !event.altKey && !event.shiftKey && isToolKey(k) && event.key.length === 1 && !singleKeyOff(event)) {
       event.preventDefault();
       ed.setTool(INK_TOOL_KEYS[k]);
     }

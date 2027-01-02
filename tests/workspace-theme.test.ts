@@ -71,6 +71,25 @@ test("every derived palette reaches 4.5:1 for text on the accent and the accent 
       }
 });
 
+test("the border of a focused field reaches 3:1 on every surface and to the border it replaces (#2024)", () => {
+  for (const accent of ["#3b3fd8", "#ffe066", "#a16207", "#be123c", "#475569", "#111111"])
+    for (const mode of ["light", "dark"] as const)
+      for (const preset of theme.BACKGROUND_PRESETS) {
+        const { focusBorder } = theme.derivePalette(accent, mode, preset.id);
+        for (const [name, color] of Object.entries(preset[mode])) {
+          const ratio = theme.contrast(focusBorder, color);
+          assert.ok(ratio >= 3, `${accent} ${mode} ${preset.id}: ${focusBorder} on ${name} ${ratio.toFixed(2)}`);
+        }
+      }
+});
+
+test("a chart's share labels reach 4.5:1 on every colour of every palette (#2024)", async () => {
+  const { chartPalettes } = await import("../modules/database-model/database-chart");
+  for (const [name, colors] of Object.entries(chartPalettes))
+    for (const color of colors) assert.ok(theme.contrast(theme.inkOn(color), color) >= 4.5, `${name}: ${color}`);
+  assert.equal(theme.inkOn("#1f3b73"), "#ffffff");
+});
+
 test("a readable accent stays as picked in light mode; unreadable ones are adjusted and say so", () => {
   const flowplan = theme.derivePalette("#3b3fd8", "light");
   assert.equal(flowplan.blue, "#3b3fd8");
@@ -261,7 +280,7 @@ test("the default focus and cell selection colours are declared at the root", ()
   const css = readFileSync("app/globals.css", "utf8");
   const defaults = css.match(/^:root\s*\{[^}]*\}/m);
   assert.ok(defaults, "default :root declarations exist");
-  for (const declaration of ["--focus-border: #8ab4f4;", "--focus-ring: #0069c41a;", "--cell-selection: #0069c41f;", "--primary-hover: var(--accent-strong);", "--font-page-serif: Georgia, serif;"])
+  for (const declaration of ["--focus-border: #6a7bc9;", "--focus-ring: #0069c41a;", "--cell-selection: #0069c41f;", "--primary-hover: var(--accent-strong);", "--font-page-serif: Georgia, serif;"])
     assert.ok(defaults[0].includes(declaration), declaration);
   assert.ok(!/#8ab4f4|#0069c41a|#0069c41f|#2468cf/.test(css.replace(defaults[0], "")), "the old literals are variables now");
 });

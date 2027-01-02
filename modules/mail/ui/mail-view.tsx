@@ -19,10 +19,12 @@ import { accountLabel, type MailAccount } from "@/modules/mail/mail-app/accounts
 import { envelopeKey, isFlagged, isUnread, threadRows, type ListedEnvelope, type ThreadRow } from "@/modules/mail/mail-app/inbox";
 import { withChanges } from "@/modules/mail/mail-app/envelope-changes";
 import { chooseRange, chosenRows, finalRemoval, mailGroups, NOTHING, pruneChosen, rowChosen, toggleRow, type Chosen } from "@/modules/mail/mail-app/selection";
-import { isMacPlatform } from "@/modules/ui/keymap";
+import { isMacPlatform, singleKeyOff } from "@/modules/ui/keymap";
 import { INBOX, mailHash, UNIFIED, type MailPlace } from "@/modules/shared/mail-app-route";
 import type { DevicePrefs } from "@/modules/mail/mail-app/prefs";
+import { clockOptions, formatDateTime } from "@/modules/ui/clock";
 import { LOCALE_TAG, tr } from "@/modules/i18n/locale-tag";
+import { useClockVersion } from "@/modules/ui/use-clock";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
@@ -38,6 +40,7 @@ import { removeText } from "./mail-menu";
 import { MailRowMenu } from "./mail-row-menu";
 import { MailSelectBar } from "./mail-select-bar";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { focusSoon } from "@/modules/ui/ui/focus-after";
 import { confirmRemoval } from "./confirm-removal";
 import { RowAvatar } from "./row-avatar";
 import { haptic } from "@/modules/ui/haptics";
@@ -169,16 +172,17 @@ function MailScreen({ place }: { place: MailPlace }) {
 
 
 function useDateFormat() {
-  return useMemo(() => {
+  useClockVersion();
+  {
     const tag = LOCALE_TAG;
-    const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+    const time = new Intl.DateTimeFormat(tag, clockOptions({ hour: "2-digit", minute: "2-digit" }));
     // K-Note writes dates as YYYY-MM-DD (modules/shared/display-date.ts).
     return (ms: number) => {
       const date = new Date(ms);
       if (date.toDateString() === new Date().toDateString()) return time.format(date);
       return displayDate(date);
     };
-  }, []);
+  }
 }
 
 // A finger held still this long on a row opens its menu, on phones selects it.
@@ -370,10 +374,12 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   const [settingsOpen, setSettingsOpen] = useState<boolean | "passkey">(false);
   const [link, setLink] = useState<{ action: MailLinkAction; envelope: ListedEnvelope; mail: ParsedMail } | null>(null);
   const [query, setQuery] = useState("");
-  // `since`: how old the envelopes are (modules/mail/mail-app/envelope-changes.ts).
-  const [results, setResults] = useState<{ query: string; envelopes: ListedEnvelope[]; since: number; done: boolean; error?: unknown; all?: { done: number; total: number } } | null>(null);
+  // `since`: how old the envelopes are (modules/mail/mail-app/envelope-changes.ts);
+  // `from`: the list they were searched in.
+  const [results, setResults] = useState<{ query: string; envelopes: ListedEnvelope[]; from: string; since: number; done: boolean; error?: unknown; all?: { done: number; total: number } } | null>(null);
   // Search in every folder (modules/mail/ui/organise.ts searchAll).
   const [allFolders, setAllFolders] = useState(false);
+  const searchRun = useRef(0);
   const keepSearch = useRef(false);
   const org = useOrganiser(runtime);
   const [scheduledOpen, setScheduledOpen] = useState(false);
@@ -513,7 +519,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
     setCompose(null);
     setSendLater(null);
     showToast({
-      text: t(`Geplant für ${new Date(at).toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}.`, `Scheduled for ${new Date(at).toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}.`),
+      text: t(`Geplant für ${formatDateTime(at, LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}.`, `Scheduled for ${formatDateTime(at, LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" })}.`),
       action: { label: t("Ansehen", "View||action"), run: () => setScheduledOpen(true) },
     });
   };
@@ -602,6 +608,39 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   const last = opened?.key === selectedKey ? opened : null;
   const selected = listed ?? (last?.envelope ? (withChanges([last.envelope], snapshot.changes, last.since)[0] ?? null) : null);
 
+  // On a phone the list goes away under an open mail: back in it, it stands
+  // where it was.
+  const reading = ctx.phone && !!place.uid;
+  const listPlace = `${key} ${results?.query ?? ""}`;
+  const listTop = useRef({ place: "", top: 0 });
+  useLayoutSync(() => {
+    if (!reading && listRef.current && listTop.current.place === listPlace) listRef.current.scrollTop = listTop.current.top;
+
+  }, [reading, listPlace]);
+  // J and K: the list follows the open mail.
+  const openKey = selectedRow?.key;
+  const rowLink = (row: string) => listRef.current?.querySelector(`.mail-row[data-key="${CSS.escape(row)}"] > a`);
+  useLayoutSync(() => {
+    if (openKey && listRef.current) rowLink(openKey)?.scrollIntoView({ block: "nearest" });
+  }, [openKey]);
+  // A mail that closes took the focus with it: on with its row, or the one
+  // that is in its place when it was archived or deleted.
+  const lastOpen = useRef<{ list: string; key: string; index: number } | null>(null);
+  useLayoutSync(() => {
+    if (place.uid) {
+      if (openKey) lastOpen.current = { list: key, key: openKey, index: listRows.findIndex((r) => r.key === openKey) };
+      return;
+    }
+    const last = lastOpen.current;
+    lastOpen.current = null;
+    if (last?.list !== key) return;
+    focusSoon(() => {
+      const links = listRef.current?.querySelectorAll(".mail-row > a");
+      return rowLink(last.key) ?? links?.[Math.min(Math.max(0, last.index), links.length - 1)];
+    }, document.body);
+
+  }, [place.uid, openKey, key, listRows]);
+
   // A message no row has (a link, an older one): its envelope alone. The open
   // one that leaves the rows (a search begins or ends, another device moved
   // it) stays as it was when it is still in its folder.
@@ -643,24 +682,31 @@ function MailWorkspace({ place }: { place: MailPlace }) {
     },
     [ctx, unified, place.account, place.folder, results?.all],
   );
+  // On phones the top bar's arrow leads there (modules/app-shell/ui/list-back.ts).
+  const toList = ctx.phone ? undefined : () => open(null);
 
-  const runSearch = (text: string) => {
+  const runSearch = (text: string, everywhere = allFolders) => {
     const q = text.trim();
     if (!q) return setResults(null);
+    // Only the latest search writes: the one before may ask for the same words elsewhere.
+    const run = ++searchRun.current;
+    const update = (change: (r: NonNullable<typeof results>) => typeof results) => {
+      if (run === searchRun.current) setResults((r) => (r && r.query === q ? change(r) : r));
+    };
     const since = snapshot.changes.seq;
-    if (allFolders && org) {
-      setResults({ query: q, envelopes: [], since, done: false, all: { done: 0, total: 0 } });
+    if (everywhere && org) {
+      setResults({ query: q, envelopes: [], from: key, since, done: false, all: { done: 0, total: 0 } });
       org
-        .searchAll(place.account, q, (hits, done, total) => setResults((r) => (r && r.query === q ? { ...r, envelopes: hits, all: { done, total } } : r)))
-        .then((found) => setResults((r) => (r && r.query === q ? { ...r, envelopes: found, done: true } : r)))
-        .catch((error) => setResults((r) => (r && r.query === q ? { ...r, done: true, error } : r)));
+        .searchAll(place.account, q, (hits, done, total) => update((r) => ({ ...r, envelopes: hits, all: { done, total } })))
+        .then((found) => update((r) => ({ ...r, envelopes: found, done: true })))
+        .catch((error) => update((r) => ({ ...r, done: true, error })));
       return;
     }
-    setResults({ query: q, envelopes: [], since, done: false });
+    setResults({ query: q, envelopes: [], from: key, since, done: false });
     runtime
-      .search(place.account, place.folder, q, (local) => setResults((r) => (r && r.query === q && !r.done ? { ...r, envelopes: local } : r)))
-      .then((found) => setResults((r) => (r && r.query === q ? { ...r, envelopes: found, done: true } : r)))
-      .catch((error) => setResults((r) => (r && r.query === q ? { ...r, done: true, error } : r)));
+      .search(place.account, place.folder, q, (local) => update((r) => (r.done ? r : { ...r, envelopes: local })))
+      .then((found) => update((r) => ({ ...r, envelopes: found, done: true })))
+      .catch((error) => update((r) => ({ ...r, done: true, error })));
   };
   // "Rückgängig" brought a mail back as a new one of its folder: searched for again.
   const repeatSearch = useEffectEvent(() => {
@@ -740,15 +786,15 @@ function MailWorkspace({ place }: { place: MailPlace }) {
     clearChosen();
     focusList(Math.max(0, index));
   };
-  // Deletes the chosen rows, or the open mail: into the trash. What would go
+  // Deletes these rows, or without any the open mail: into the trash. What would go
   // for good – from the trash, or without one – is asked for first.
   const removing = useRef(false);
   const moveFailed = (err: Error) => ctx.notifyError(mailErrorText(err, t, ctx.boot));
-  const removeMails = async () => {
-    const messages = picked.length ? picked.flatMap((r) => r.messages) : selected ? [selected] : [];
+  const removeMails = async (gone: ThreadRow[] = picked) => {
+    const messages = gone.length ? gone.flatMap((r) => r.messages) : selected ? [selected] : [];
     if (!messages.length || removing.current) return;
-    const index = picked.length ? listRows.indexOf(picked[0]) : -1;
-    const closes = !picked.length || (!!selectedRow && picked.includes(selectedRow));
+    const index = gone.length ? listRows.indexOf(gone[0]) : -1;
+    const closes = !gone.length || (!!selectedRow && gone.includes(selectedRow));
     removing.current = true;
     try {
       const groups = mailGroups(messages);
@@ -777,12 +823,14 @@ function MailWorkspace({ place }: { place: MailPlace }) {
     moving(runtime, groups.map((g) => runtime.move(g.account, g.folder, g.uids, folder)), t, moveFailed).catch(moveFailed);
     focusList(Math.max(0, index));
   };
-  const archivePicked = () => {
+  const archiveRows = (gone: ThreadRow[]) => {
     const archiveOf = (account: string) => runtime.folderOf(account, "archive")?.path;
-    const groups = mailGroups(picked.flatMap((r) => r.messages)).filter((g) => archiveOf(g.account) && archiveOf(g.account) !== g.folder);
+    const groups = mailGroups(gone.flatMap((r) => r.messages)).filter((g) => archiveOf(g.account) && archiveOf(g.account) !== g.folder);
     if (!groups.length) return;
-    if (selectedRow && picked.includes(selectedRow)) open(null);
-    dropChosen();
+    if (selectedRow && gone.includes(selectedRow)) open(null);
+    const index = listRows.indexOf(gone[0]);
+    clearChosen();
+    focusList(Math.max(0, index));
     moving(runtime, groups.map((g) => runtime.move(g.account, g.folder, g.uids, archiveOf(g.account)!)), t, moveFailed).catch(moveFailed);
   };
   // The menu of a row chosen together with others is the choice's.
@@ -799,7 +847,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
 
   // ---- Keyboard ----
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || singleKeyOff(event)) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
     if (target?.closest('[role="dialog"],[role="menu"],[role="listbox"]')) return;
@@ -835,7 +883,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
         break;
       case "e": {
         if (picked.length) {
-          archivePicked();
+          archiveRows(picked);
           break;
         }
         const archive = e && runtime.folderOf(e.account, "archive");
@@ -926,7 +974,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   const avatars = ctx.boot.icons && (unified ? accounts.map((a) => a.id) : [place.account]).some((id) => snapshot.settings.iconAccounts.includes(id));
   const planned = snapshot.organise;
   const plannedCount = planned.scheduled.length + planned.snoozed.length + planned.followUps.filter((f) => f.fired).length;
-  // Above the open conversation; on phones below it (the back button stays on top).
+  // Above the open conversation; on phones below it.
   const teamPanel =
     selected && selectedRow && snapshot.shares[selected.account] ? (
       <Suspense fallback={null}>
@@ -1004,7 +1052,14 @@ function MailWorkspace({ place }: { place: MailPlace }) {
             )}
           </form>
           <label className="checkbox-label mail-check mail-search-scope">
-            <input type="checkbox" checked={allFolders} onChange={(e) => setAllFolders(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={allFolders}
+              onChange={(e) => {
+                setAllFolders(e.target.checked);
+                if (results) runSearch(results.query, e.target.checked);
+              }}
+            />
             {t("In allen Ordnern suchen", "Search all folders")}
           </label>
           {org && <Suspense fallback={null}><OverdueBar org={org} /></Suspense>}
@@ -1045,7 +1100,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
               text={teamView !== "all" && list?.more ? t("Gezählt werden die geladenen Mails.", "Only the loaded mail counts.") : undefined}
             />
           ) : (
-            <ul className="mail-list" ref={listRef} aria-busy={loading || undefined}>
+            <ul className="mail-list" ref={listRef} aria-busy={loading || undefined} onScroll={(e) => (listTop.current = { place: listPlace, top: e.currentTarget.scrollTop })}>
               {listRows.map((row) => (
                 <MessageRow
                   key={row.key}
@@ -1132,7 +1187,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
                 key={envelopeKey(selectedRow.messages[0])}
                 row={selectedRow}
                 selected={selected}
-                onBack={() => open(null)}
+                onBack={toList}
                 onReply={(kind, mail, envelope, aiText) => replyTo(kind, mail, envelope, aiText)}
                 onLink={(action, mail, envelope) => setLink({ action, envelope, mail })}
                 onOpen={open}
@@ -1145,7 +1200,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
             <MailReader
               key={envelopeKey(selected)}
               envelope={selected}
-              onBack={() => open(null)}
+              onBack={toList}
               onReply={reply}
               onLink={onLink}
               onClosed={() => closeRow(selectedRow)}
@@ -1159,7 +1214,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
               icon={<EnvelopeSimple />}
               title={t("Die Mail lässt sich nicht laden", "The mail can't be loaded")}
               text={last.error ? mailErrorText(last.error, t, ctx.boot) : t("Diese E-Mail ist nicht mehr in der Liste.", "This e-mail is no longer in the list.")}
-              action={<Button onClick={() => open(null)}>{t("Zurück zur Liste", "Back to the list")}</Button>}
+              action={!ctx.phone && <Button onClick={() => open(null)}>{t("Zurück zur Liste", "Back to the list")}</Button>}
             />
           ) : place.uid ? (
             <p className="muted mail-reader-loading" role="status">

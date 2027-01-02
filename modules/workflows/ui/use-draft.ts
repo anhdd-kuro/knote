@@ -255,4 +255,3 @@ export function useWorkflowDraft(input: { pageId: string; state: string; generat
     stopCapturing: () => undoRef.current?.stopCapturing(),
   };
 }
-export type Draft = ReturnType<typeof useWorkflowDraft>;

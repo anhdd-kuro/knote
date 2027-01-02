@@ -79,6 +79,16 @@ export function loadPdf(src: string) {
   }
   return doc;
 }
+// The text layer of one page.
+export async function pageText(doc: PdfDocument, page: number) {
+  const content = await (await doc.getPage(page)).getTextContent();
+  let text = "";
+  for (const item of content.items) {
+    if (!("str" in item)) continue;
+    text += item.str + (item.hasEOL ? "\n" : "");
+  }
+  return text.replace(/[ \t]+\n/g, "\n").trim();
+}
 // The text layer of pages `from`–`to` (within the document), a paragraph
 // break between pages – for flashcards from a page range
 // (modules/study/ui/ai-cards.tsx). Scans without a text layer give "".
@@ -87,15 +97,7 @@ export async function pdfPagesText(src: string, from: number, to: number) {
   const first = Math.max(1, Math.min(from, to, doc.numPages)),
     last = Math.min(doc.numPages, Math.max(from, to));
   const pages: string[] = [];
-  for (let n = first; n <= last; n++) {
-    const content = await (await doc.getPage(n)).getTextContent();
-    let text = "";
-    for (const item of content.items) {
-      if (!("str" in item)) continue;
-      text += item.str + (item.hasEOL ? "\n" : "");
-    }
-    pages.push(text.replace(/[ \t]+\n/g, "\n").trim());
-  }
+  for (let n = first; n <= last; n++) pages.push(await pageText(doc, n));
   return { text: pages.filter(Boolean).join("\n\n"), from: first, to: last, total: doc.numPages };
 }
 export const pdfPageCount = async (src: string) => (await loadPdf(src)).numPages;
@@ -148,7 +150,7 @@ export function PdfThumbnail({ src, width = 220 }: { src: string; width?: number
 // "3 von 12" with buttons, ← and → on them. The file is only fetched once
 // the block comes near the screen, and only the page shown is drawn, at
 // the block's width (again when that changes).
-export function PdfInline({ src, title, pages = false }: { src: string; title: string; pages?: boolean }) {
+export function PdfInline({ src, title, pages = false, named = true }: { src: string; title: string; pages?: boolean; named?: boolean }) {
   const t = useT();
   const name = title || "PDF";
   const box = useRef<HTMLDivElement>(null);
@@ -205,9 +207,13 @@ export function PdfInline({ src, title, pages = false }: { src: string; title: s
   return (
     <div className="pdf-inline flex flex-col gap-fixed-8 box-border w-full p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)_theme(--spacing-fixed-8)] [background:var(--surface)] text-foreground [line-height:1.4]" ref={box} onKeyDown={keys} data-state={failed ? "failed" : drawn ? "ready" : "loading"}>
       <div className="pdf-inline-head flex items-center gap-fixed-8 min-w-[0] [font-size:var(--text-md)]">
-        <FilePdf size={18} weight="duotone" className="pdf-inline-icon" aria-hidden />
-        <span className="pdf-inline-name min-w-[0] overflow-hidden [font-weight:550] text-ellipsis whitespace-nowrap">{name}</span>
-        {bytes !== null && <small className="pdf-inline-size shrink-0 text-muted-foreground [font-size:var(--text-sm)]">{sizeText(bytes)}</small>}
+        {named && (
+          <>
+            <FilePdf size={18} weight="duotone" className="pdf-inline-icon" aria-hidden />
+            <span className="pdf-inline-name min-w-[0] overflow-hidden [font-weight:550] text-ellipsis whitespace-nowrap">{name}</span>
+            {bytes !== null && <small className="pdf-inline-size shrink-0 text-muted-foreground [font-size:var(--text-sm)]">{sizeText(bytes)}</small>}
+          </>
+        )}
         <button type="button" className="pdf-inline-open ml-auto" onClick={open} aria-label={t("Im PDF-Viewer öffnen", "Open in the PDF viewer")} title={t("Im PDF-Viewer öffnen", "Open in the PDF viewer")}>
           <ArrowsOut size={16} />
         </button>

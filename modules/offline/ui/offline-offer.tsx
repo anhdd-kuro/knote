@@ -3,6 +3,7 @@
 // panel of the introduction's step and the one-time card on other devices.
 // "Offline nutzen" does what Settings → Offline & devices does
 // (modules/offline/ui/offline-settings.tsx, enableOffline), with its progress.
+import { cn } from "@/modules/ui/cn";
 import { useTimeout, useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { errorMessage } from "@/modules/platform/error-message";
 import { observeOfflineRead } from "./offline-read";
@@ -16,7 +17,9 @@ import { enableOffline } from "./offline";
 import { refreshProblem, storageText } from "./offline-messages";
 import { offlineMarker, offlineSupported } from "@/modules/ui/offline-marker";
 import { OFFLINE_CHANGED, isStorageRefusal } from "@/modules/ui/offline-store";
+import { PHONE_MEDIA } from "@/modules/ui/phone-media";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useMedia } from "@/modules/ui/ui/use-media";
 
 function readEnabled(userId: string) {
   return offlineMarker().then((marker) => marker?.user === userId, () => false);
@@ -45,6 +48,7 @@ export function OfflineOfferPanel({
   onStart,
   onAnswered,
   headingId,
+  brief = false,
 }: {
   userId: string;
   workspaceId: string;
@@ -52,12 +56,16 @@ export function OfflineOfferPanel({
   onStart?: () => void;
   onAnswered?: (answer: "enabled" | "later" | "never") => void;
   headingId?: string;
+  // One sentence instead of all of it: the card on a phone.
+  brief?: boolean;
 }) {
   const t = useT();
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
+  // Offline use is on, but the copy is not there: only the person can help.
+  const [stuck, setStuck] = useState(false);
   const answer = (value: "enabled" | "later" | "never") => {
     saveOfferAnswer(value);
     onAnswered?.(value);
@@ -70,6 +78,9 @@ export function OfflineOfferPanel({
       const result = await enableOffline(userId, workspaceId, (n, total) => setProgress([n, total]));
       const pages = (await offlineMarker())?.pages ?? result.fetched;
       setMessage(refreshProblem(t, result.status, true) ?? (pages === 1 ? t("1 Seite auf diesem Gerät offline verfügbar.", "1 page available offline on this device.") : t(`${pages} Seiten auf diesem Gerät offline verfügbar.`, `${pages} pages available offline on this device.`)));
+      const failed = result.status === "signed-out" || result.status === "storage" || result.status === "disabled";
+      setStuck(failed);
+      if (failed) return;
       setDone(true);
       answer("enabled");
     } catch (error) {
@@ -82,7 +93,10 @@ export function OfflineOfferPanel({
   return (
     <div>
       <p className="leading-prose" id={headingId ? `${headingId}-text` : undefined}>
-        {t(
+        {brief ? t(
+          "K-Note speichert dann die App (etwa 60 MB) und die Seiten dieses Arbeitsbereichs auf diesem Gerät.",
+          "K-Note then stores the app (about 60 MB) and this workspace's pages on this device.",
+        ) : t(
           "Offline-Nutzung ist auf jedem Gerät zuerst aus. Eingeschaltet speichert K-Note die App (einmal je Version, etwa 60 MB) und die Seiten dieses Arbeitsbereichs auf diesem Gerät, damit du sie ohne Verbindung öffnen kannst; Einträge in Datenbanken lassen sich auch offline ändern und werden nachgereicht, sobald du wieder online bist. Solange K-Note geöffnet ist, bleibt die Kopie aktuell.",
           "Offline use starts switched off on every device. Switched on, K-Note stores the app (once per version, about 60 MB) and this workspace's pages on this device, so you can open them without a connection; database records can be changed offline too and are sent once you are back online. While K-Note is open, the copy stays current.",
         )}
@@ -95,9 +109,10 @@ export function OfflineOfferPanel({
         <a href={settingsHash({ area: "settings", section: "devices", anchor: "offline" })}>{t("Zu den Einstellungen", "To the settings")}</a>
       </p>
       {progress && (
-        <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground" role="status">
-          <progress max={progress[1] || 1} value={progress[0]} />
-          <span>{`${t("Wird gespeichert …", "Saving …")} ${progress[0]} ${t("von", "of")} ${progress[1]}`}</span>
+        <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground">
+          <progress max={progress[1] || 1} value={progress[0]} aria-label={t("Fortschritt", "Progress")} />
+          <span role="status">{t("Wird gespeichert …", "Saving …")}</span>
+          <span>{`${progress[0]} ${t("von", "of")} ${progress[1]}`}</span>
         </div>
       )}
       {message && (
@@ -108,14 +123,18 @@ export function OfflineOfferPanel({
       {!done && (
         <div className="no-select mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
           <button type="button" className="button primary inline-flex items-center gap-1.5" disabled={busy} onClick={enable}>
-            <CloudArrowDown size={16} aria-hidden /> {t("Offline nutzen", "Use offline")}
+            <CloudArrowDown size={16} aria-hidden /> {stuck ? t("Erneut versuchen", "Try again") : t("Offline nutzen", "Use offline")}
           </button>
-          <button type="button" className="button inline-flex items-center gap-1.5" disabled={busy} onClick={() => answer("later")}>
-            {t("Später", "Later")}
-          </button>
-          <button type="button" className="text-button" disabled={busy} onClick={() => answer("never")}>
-            {t("Nicht mehr fragen", "Don't ask again")}
-          </button>
+          {!stuck && (
+            <>
+              <button type="button" className="button" disabled={busy} onClick={() => answer("later")}>
+                {t("Später", "Later")}
+              </button>
+              <button type="button" className="text-button" disabled={busy} onClick={() => answer("never")}>
+                {t("Nicht mehr fragen", "Don't ask again")}
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -145,6 +164,7 @@ export default function OfflineOfferPrompt({
   onClosed?: () => void;
 }) {
   const t = useT();
+  const phone = useMedia(PHONE_MEDIA);
   const show = useOfflineOffer(userId, guest, demo, !request);
   const [ready, setReady] = useState(request);
   const [closed, setClosed] = useState(false);
@@ -167,7 +187,7 @@ export default function OfflineOfferPrompt({
   if (!show || !ready || closed) return null;
   return (
     <section
-      className="position-fixed right-[max(1rem,var(--safe-right,0rem))] bottom-[max(1rem,var(--safe-bottom,0rem))] z-60 max-h-[calc(100dvh-2rem)] w-[min(26.25rem,calc(100vw-2rem))] overflow-auto rounded-[0.75rem] border border-border bg-background px-4 py-3.5 text-md-plus shadow-raised [&>:last-child>p:first-child]:mt-2"
+      className={cn("position-fixed right-[max(1rem,var(--safe-right,0rem))] bottom-[max(1rem,var(--safe-bottom,0rem))] max-md:bottom-[calc(max(var(--tab-bar-space,0rem),var(--safe-bottom,0rem))+0.75rem)] max-md:max-h-[calc(100dvh-max(var(--tab-bar-space,0rem),var(--safe-bottom,0rem))-0.75rem-max(1rem,var(--safe-top,0rem)))] max-md:[.app-shell.keyboard-open_&]:hidden max-h-[calc(100dvh-2rem)] w-[min(26.25rem,calc(100vw-2rem))] overflow-auto rounded-[0.75rem] border border-border bg-background px-4 py-3.5 text-md-plus shadow-raised [&>:last-child>p:first-child]:mt-2", request ? "z-60" : "z-39")}
       aria-labelledby="offline-offer-title"
     >
       <div className="flex items-center gap-2">
@@ -197,9 +217,11 @@ export default function OfflineOfferPrompt({
       <OfflineOfferPanel
         userId={userId}
         workspaceId={workspaceId}
+        brief={phone}
         onStart={() => { own.current = true; }}
         onAnswered={(answer) => {
-          // After switching on the outcome stays a moment.
+          // After switching on the outcome stays a moment; without a copy
+          // the card stays with its message and another try.
           if (answer === "enabled") {
             onEnabled?.();
             window.setTimeout(close, 5000);

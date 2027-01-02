@@ -42,9 +42,12 @@ import { SharedInteractions } from "./shared-interactions";
 import { LocalDay } from "@/modules/ui/ui/local-day";
 import { around, DAY } from "@/modules/publishing/text-around";
 import { PublicThemeToggle } from "./public-theme-toggle";
+import { PublicWidthToggle } from "./public-width-toggle";
+import { publicWidthScript } from "@/modules/shared/public-width";
+import { headers } from "@/modules/platform/http-context";
 import { truncateTitle } from "@/modules/publishing/public-nav";
 import { publicBranding } from "@/modules/publishing/publication-meta";
-import { cn } from "@/modules/ui/cn";
+import { PublicBrand } from "./public-brand";
 import type { Field, Row } from "@/modules/shared/types";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 
@@ -171,18 +174,18 @@ export async function renderPublicRecord(scope: RecordScope) {
     return <LocalDay at={stored === undefined ? Number(value) : Date.parse(stored.replace(" ", "T") + "Z")} tag={tag} />;
   };
   return (
-    <main className={["public-page", "public-record", page.full_width && "public-wide", ...publicAppearanceClasses(look)].filter(Boolean).join(" ")}>
+    <main className={["public-page", "public-record", page.full_width && "public-wide", ...publicAppearanceClasses(look)].filter(Boolean).join(" ")} suppressHydrationWarning>
+      {/* The reader's width before the text is painted (#2084, modules/shared/public-width.ts). */}
+      <script nonce={(await headers()).get("x-nonce") || undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: publicWidthScript(row.id) }} />
       <WorkspaceThemeStyle look={await workspaceLook(page.workspace_id)} fontUrl={(id) => `/api/share/${token}/fonts/${id}`} />
       {/* The sharer's font, icon placement and done tasks (#526). */}
       <PersonalFontStyle font={look.font} />
       <header className="public-header">
-        <a href="/" className={cn("public-brand flex items-center gap-fixed-8 [font-weight:700]", !!branding.logo && "public-logo")}>
-          {branding.logo ? <img src={branding.logo} alt={branding.own ? branding.workspaceName : "K-Note"} /> : "K-Note"}{" "}
-          <span className="muted">
-            / {scope.publication ? t("Veröffentlichter Eintrag", "Published record") : t("Geteilter Eintrag", "Shared record")}
-          </span>
-        </a>
-        <PublicThemeToggle />
+        <PublicBrand brand={{ logo: branding.logo, name: branding.siteName }} place={scope.publication ? t("Veröffentlichter Eintrag", "Published record") : t("Geteilter Eintrag", "Shared record")} />
+        <span className="public-header-tools">
+          <PublicWidthToggle id={row.id} own={!!page.full_width} />
+          <PublicThemeToggle />
+        </span>
       </header>
       {scope.publication && (
         <div className="publication-meta">

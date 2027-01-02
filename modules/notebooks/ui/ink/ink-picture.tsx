@@ -3,13 +3,15 @@
 // in the ink layer, and the frame around the picked one – move it, resize
 // it at the corners (proportions kept, Shift: free) or edges, turn it at
 // the handle above, crop it, bring it to the front or send it behind the
-// ink, change its opacity, duplicate, delete or save it as a sticker. All
+// ink, change its opacity, duplicate, delete or save it as a sticker, or give
+// it a size and turn as numbers (ink-size-menu.tsx). All
 // with pen, finger or mouse; one undo step per gesture. Keyboard: arrows
 // move (Shift: further), Delete, ⌘D, Escape (useInkShortcuts).
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { createContext, memo, useContext, useRef, useState } from "react";
 import { ArrowsClockwise, Check, CopySimple, Crop, DropHalf, SelectionBackground, SelectionForeground, Sticker, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { clientToPage, type PageSize } from "@/modules/shared/ink/coords";
 import {
   cropImage,
@@ -29,7 +31,9 @@ import {
 import { copyItems } from "@/modules/notebooks/ink/geometry";
 import type { InkImage, InkItem } from "@/modules/shared/ink/model";
 import { builtinSticker, stickerSvgElements } from "@/modules/notebooks/ink/stickers";
+import { resizeInk } from "@/modules/notebooks/ink/size";
 import { palmLikely } from "@/modules/notebooks/stylus";
+import { InkSizeMenu } from "./ink-size-menu";
 
 export const fileSrc = (file: string) => `/api/files/${file}`;
 // Where pictures of the page come from: its files, or – for guests of an
@@ -185,11 +189,11 @@ export function ImageFrame({
     width: percent(frame.W, item.w),
     height: percent(frame.H, item.h),
   };
-  const bar: React.CSSProperties = {
-    left: percent(bounds.x, size.width),
+  const bar = {
+    "--bar-left": percent(bounds.x, size.width),
     // Below the picture (the turning handle is above it), above when the sheet ends.
     top: (size.height - bounds.y - bounds.h) * scale > 70 ? `calc(${percent(bounds.y + bounds.h, size.height)} + 14px)` : `calc(${percent(bounds.y, size.height)} - 96px)`,
-  };
+  } as React.CSSProperties;
   const label = item.sticker ? t("Sticker", "Sticker") : t("Bild", "Picture");
   // The opacity slider shows while it moves and is stored when let go.
   const commitAlpha = () => {
@@ -239,81 +243,90 @@ export function ImageFrame({
         )}
       </div>
       {!dragging && (
-        <div className="ink-ui ink-selection-bar ink-image-bar" role="toolbar" aria-label={label} style={bar} onPointerDown={(e) => e.stopPropagation()}>
-          {cropping ? (
-            <>
-              <button type="button" className="ink-image-text" onClick={() => change(replaceItem(items, uncropImage(item)))} disabled={!item.crop}>
-                {t("Zurücksetzen", "Reset")}
-              </button>
-              <button type="button" className="ink-image-text" onClick={() => setCropId(null)}>
-                <Check size={16} /> {t("Fertig", "Done")}
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="ink-bar-scroll">
-                {item.file && (
-                  <button type="button" aria-label={t("Zuschneiden", "Crop")} title={t("Zuschneiden", "Crop")} onClick={() => setCropId(item.id)}>
-                    <Crop size={17} />
+        <div className="ink-image-bar-row" style={bar}>
+          <div
+            className="ink-ui ink-selection-bar ink-image-bar"
+            role="toolbar"
+            aria-label={label}
+            // Not what comes from a sheet or dialog opened here (ink-selection-bar.tsx).
+            onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
+          >
+            {cropping ? (
+              <>
+                <button type="button" className="ink-image-text" onClick={() => change(replaceItem(items, uncropImage(item)))} disabled={!item.crop}>
+                  {t("Zurücksetzen", "Reset")}
+                </button>
+                <button type="button" className="ink-image-text" onClick={() => setCropId(null)}>
+                  <Check size={16} /> {t("Fertig", "Done")}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="ink-bar-scroll" ref={fadeAtEnd}>
+                  {item.file && (
+                    <button type="button" aria-label={t("Zuschneiden", "Crop")} title={t("Zuschneiden", "Crop")} onClick={() => setCropId(item.id)}>
+                      <Crop size={17} />
+                    </button>
+                  )}
+                  <button type="button" aria-label={t("Nach vorne (über die Tinte)", "Bring to front (over the ink)")} title={t("Nach vorne (über die Tinte)", "Bring to front (over the ink)")} onClick={() => change(toFront(items, item.id))}>
+                    <SelectionForeground size={17} />
                   </button>
-                )}
-                <button type="button" aria-label={t("Nach vorne (über die Tinte)", "Bring to front (over the ink)")} title={t("Nach vorne (über die Tinte)", "Bring to front (over the ink)")} onClick={() => change(toFront(items, item.id))}>
-                  <SelectionForeground size={17} />
-                </button>
-                <button type="button" aria-label={t("Nach hinten (unter die Tinte)", "Send to back (under the ink)")} title={t("Nach hinten (unter die Tinte)", "Send to back (under the ink)")} onClick={() => change(toBack(items, item.id))}>
-                  <SelectionBackground size={17} />
-                </button>
-                <label className="ink-image-alpha" title={t("Deckkraft", "Opacity")}>
-                  <DropHalf size={17} aria-hidden="true" />
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={5}
-                    aria-label={t("Deckkraft", "Opacity")}
-                    value={Math.round((alpha ?? item.opacity ?? 1) * 100)}
-                    onChange={(e) => {
-                      const value = Number(e.target.value) / 100;
-                      setAlpha(value);
-                      show({ ...item, opacity: value });
+                  <button type="button" aria-label={t("Nach hinten (unter die Tinte)", "Send to back (under the ink)")} title={t("Nach hinten (unter die Tinte)", "Send to back (under the ink)")} onClick={() => change(toBack(items, item.id))}>
+                    <SelectionBackground size={17} />
+                  </button>
+                  <label className="ink-image-alpha" title={t("Deckkraft", "Opacity")}>
+                    <DropHalf size={17} aria-hidden="true" />
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      aria-label={t("Deckkraft", "Opacity")}
+                      value={Math.round((alpha ?? item.opacity ?? 1) * 100)}
+                      onChange={(e) => {
+                        const value = Number(e.target.value) / 100;
+                        setAlpha(value);
+                        show({ ...item, opacity: value });
+                      }}
+                      onPointerUp={commitAlpha}
+                      onKeyUp={commitAlpha}
+                      onBlur={commitAlpha}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={t("Duplizieren", "Duplicate")}
+                    title={t("Duplizieren", "Duplicate")}
+                    onClick={() => {
+                      const [copy] = copyItems([item], 16, 16);
+                      change([...items, copy]);
+                      onPick?.(copy.id);
                     }}
-                    onPointerUp={commitAlpha}
-                    onKeyUp={commitAlpha}
-                    onBlur={commitAlpha}
-                  />
-                </label>
+                  >
+                    <CopySimple size={17} />
+                  </button>
+                  {item.file && onAction && (
+                    <button type="button" aria-label={t("Als Sticker speichern", "Save as sticker")} title={t("Als Sticker speichern", "Save as sticker")} onClick={() => onAction("sticker", item)}>
+                      <Sticker size={17} />
+                    </button>
+                  )}
+                </div>
+                <InkSizeMenu items={[item]} onSave={(to) => change(resizeInk(items, new Set([item.id]), to))} />
                 <button
                   type="button"
-                  aria-label={t("Duplizieren", "Duplicate")}
-                  title={t("Duplizieren", "Duplicate")}
+                  className="ink-bar-delete"
+                  aria-label={t("Löschen", "Delete")}
+                  title={t("Löschen", "Delete")}
                   onClick={() => {
-                    const [copy] = copyItems([item], 16, 16);
-                    change([...items, copy]);
-                    onPick?.(copy.id);
+                    onClose();
+                    change(items.filter((i) => i.id !== item.id));
                   }}
                 >
-                  <CopySimple size={17} />
+                  <Trash size={17} />
                 </button>
-                {item.file && onAction && (
-                  <button type="button" aria-label={t("Als Sticker speichern", "Save as sticker")} title={t("Als Sticker speichern", "Save as sticker")} onClick={() => onAction("sticker", item)}>
-                    <Sticker size={17} />
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                className="ink-bar-delete"
-                aria-label={t("Löschen", "Delete")}
-                title={t("Löschen", "Delete")}
-                onClick={() => {
-                  onClose();
-                  change(items.filter((i) => i.id !== item.id));
-                }}
-              >
-                <Trash size={17} />
-              </button>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
       )}
     </>

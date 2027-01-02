@@ -5,8 +5,7 @@
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { usePhone } from "@/modules/ui/ui/use-phone";
 import { type ReactNode, useMemo, useRef } from "react";
-import {
-  AlignBottomSimple,
+import { AlignBottomSimple,
   AlignCenterHorizontalSimple,
   AlignCenterVerticalSimple,
   AlignLeftSimple,
@@ -49,8 +48,7 @@ import {
   TextOutdent,
   TextT,
   TextUnderline,
-  Trash,
-} from "@phosphor-icons/react";
+  Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Button } from "@/modules/ui/ui/ui-kit";
 import { SizeGrid, Swatches, Tinted } from "../tool-colours";

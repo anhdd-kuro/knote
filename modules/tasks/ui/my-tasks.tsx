@@ -756,7 +756,9 @@ export function MyTasks({
             : op.kind === "done"
               ? n === 1 ? t("1 Aufgabe erledigt", "1 task completed") : t(`${n} Aufgaben erledigt`, `${n} tasks completed`)
               : op.kind === "delete"
-                ? n === 1 ? t("1 Aufgabe gelöscht", "1 task deleted") : t(`${n} Aufgaben gelöscht`, `${n} tasks deleted`)
+                ? items.every(({ entry }) => entry.kind === "record")
+                  ? n === 1 ? t("1 Eintrag in den Papierkorb gelegt", "1 record moved to the trash") : t(`${n} Einträge in den Papierkorb gelegt`, `${n} records moved to the trash`)
+                  : n === 1 ? t("1 Aufgabe gelöscht", "1 task deleted") : t(`${n} Aufgaben gelöscht`, `${n} tasks deleted`)
                 : n === 1 ? t(`1 Aufgabe nach „${targetTitle}“ verschoben`, `1 task moved to “${targetTitle}”`) : t(`${n} Aufgaben nach „${targetTitle}“ verschoben`, `${n} tasks moved to “${targetTitle}”`);
         const skipped = r.skipped ? t(` – ${r.skipped} übersprungen`, ` – ${r.skipped} skipped`) : "";
         if (!n) onError(t(`Nichts geändert – ${r.skipped} übersprungen`, `Nothing changed – ${r.skipped} skipped`));
@@ -1610,7 +1612,7 @@ export function MyTasks({
         </section>
       )}
       {/* Last, so that it stays at the bottom edge while the list scrolls (#1772). */}
-      {!unavailable && selected.size > 0 && <MyTasksBulk count={selected.size} busy={batchBusy} day={day} onBatch={(op) => batchAll(op)} onDay={batchDay} onAssign={assignPicked} onMove={() => setBatchMove(true)} onClear={clearSelection} />}
+      {!unavailable && selected.size > 0 && <MyTasksBulk recordsOnly={picked().every((entry) => entry.kind === "record")} count={selected.size} busy={batchBusy} day={day} onBatch={(op) => batchAll(op)} onDay={batchDay} onAssign={assignPicked} onMove={() => setBatchMove(true)} onClear={clearSelection} />}
     </div>
   );
 }

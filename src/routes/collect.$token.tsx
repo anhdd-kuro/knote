@@ -15,7 +15,7 @@ export const Route = createFileRoute("/collect/$token")({
   loader: ({ params }) => readCollect(params.token),
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData?.state === "open" ? loaderData.title : "K-Note" },
+      ...(loaderData ? [{ title: loaderData.title }] : []),
       { name: "referrer", content: "no-referrer" },
       { name: "robots", content: "noindex, nofollow" },
     ],

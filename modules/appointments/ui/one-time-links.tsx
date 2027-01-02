@@ -28,6 +28,7 @@ export function OneTimeLinks({ data, team = false, onChanged }: { data: Pick<Own
   const [status, run] = useSaveState();
   const type = data.types.find((x) => x.id === typeId) ?? data.types[0];
   if (!type) return null;
+  const nameOf = (l: OneTimeLink) => l.note || data.types.find((x) => x.id === l.typeId)?.name || "";
   const create = () =>
     run(async () => {
       setMade(await api<{ id: string; url: string }>("/api/command", { action: "appointments.link", typeId: type.id, days, note: note.trim() }));
@@ -80,7 +81,7 @@ export function OneTimeLinks({ data, team = false, onChanged }: { data: Pick<Own
       </form>
       {(!data.page.enabled || !type.enabled) && <p className={`${SETTING_BLOCK} m-0 text-md text-warn`}>{t("Der Link geht erst, wenn die Buchungsseite an und die Terminart nicht aus ist.", "The link only works once the booking page is on and the type is not off.")}</p>}
       {made && (
-        <div className="booking-link-made mx-5.5 my-3 flex min-w-0 flex-col items-start gap-3 rounded-md bg-surface p-4 text-md [.settings-dialog-body_&]:mx-0" role="status">
+        <div className="booking-link-made mx-(--card-inset) my-3 flex min-w-0 flex-col items-start gap-3 rounded-md bg-surface p-4 text-md [.settings-dialog-body_&]:mx-0" role="status">
           <p className="m-0">{t("Kopiere den Link jetzt, später zeigt K-Note ihn nicht mehr an.", "Copy the link now, K-Note won't show it again.")}</p>
           <p className="booking-url m-0 max-w-full wrap-anywhere">{made.url}</p>
           <CopyButton key={made.url} className="button primary" icon={<Copy size={16} aria-hidden />} value={made.url}>
@@ -93,14 +94,14 @@ export function OneTimeLinks({ data, team = false, onChanged }: { data: Pick<Own
           {data.links.map((l) => (
             <li key={l.id} className={ROW}>
               <span className={ROW_TEXT}>
-                <strong className="font-medium">{l.note || data.types.find((x) => x.id === l.typeId)?.name}</strong>
+                <strong className="font-medium">{nameOf(l)}</strong>
                 <small className={ROW_NOTE}>
                   {l.note && `${data.types.find((x) => x.id === l.typeId)?.name ?? ""} · `}
                   {l.state === "over" ? t(`Abgelaufen am ${dayText(l.expires)}`, `Ended on ${dayText(l.expires)}`) : t(`Gültig bis ${dayText(l.expires)}`, `Valid until ${dayText(l.expires)}`)}
                 </small>
               </span>
               <span className={ROW_ACTIONS}>
-                <Button variant="ghost" size="sm" className={ROW_BUTTON} disabled={status.state === "saving"} onClick={() => withdraw(l)}>
+                <Button variant="ghost" size="sm" className={ROW_BUTTON} aria-label={l.state === "over" || l.state === "used" ? t(`Entfernen: ${nameOf(l)}`, `Remove: ${nameOf(l)}`) : t(`Zurückziehen: ${nameOf(l)}`, `Withdraw: ${nameOf(l)}`)} disabled={status.state === "saving"} onClick={() => withdraw(l)}>
                   {l.state === "over" || l.state === "used" ? t("Entfernen", "Remove") : t("Zurückziehen", "Withdraw")}
                 </Button>
               </span>

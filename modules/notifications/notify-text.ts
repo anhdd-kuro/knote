@@ -25,7 +25,7 @@
 import { z } from "zod";
 import { NOTIFY_TEXT, type Clean, tidy, templateRuns, cleanNotifyMessage } from "@/modules/shared/notify-template";
 export { NOTIFY_TEXT, hasNotifyMarkup, type Piece, templatePieces, templateRuns, runsTemplate, cleanNotifyMessage } from "@/modules/shared/notify-template";
-import { escapeInline, isAtom, mergeRuns, parseInline, safeHref, serializeInline, type InlineRun } from "@/modules/shared/inline-markdown";
+import { escapeInline, mergeRuns, parseInline, safeHref, serializeInline, type InlineRun } from "@/modules/shared/inline-markdown";
 
 // The stored message as the editor and the API write it.
 export const MAX_NOTIFY_MARKUP = 4000;
@@ -141,8 +141,6 @@ export function notifyHtml(markup: string, linkStyle = ""): string {
   }
   return out;
 }
-
-export { isAtom };
 
 // The messages of a workflow's "Notify a person" steps, cleaned for
 // storing (activating, a draft from the API, the AI's workflows).

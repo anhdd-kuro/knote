@@ -1,6 +1,8 @@
+import { nextFrame } from "./frame-signals";
 import { z } from "zod";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 import { pageErrors, penStroke } from "./engines";
+import { fakeIosKeyboard, keyboard } from "./ios-keyboard";
 import { keepInstanceAi } from "./instance-ai";
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
@@ -166,6 +168,85 @@ test("the notebook's menus by keyboard: arrows, Escape, and the ink tools keep s
   }
 });
 
+test("a sheet's menu: about eight entries, the rarer ones under \"Mehr\", deleting last", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The phone's sheet is below.");
+  const { create, command } = await setup(page);
+  const id = await create(`Heft Menü ${Date.now()}`, "notebook");
+  await command({ action: "notebook.sheet.add", pageId: id, count: 1 });
+  await openNotebook(page, id, 2);
+  const thumbs = page.getByRole("navigation", { name: "Seitenübersicht" });
+  if (!(await thumbs.isVisible())) await page.getByRole("toolbar", { name: "Notizbuch" }).getByRole("button", { name: "Seitenübersicht" }).click();
+  const button = thumbs.getByRole("button", { name: "Aktionen für Blatt 1" });
+  const menu = page.getByRole("menu", { name: "Blatt 1", exact: true });
+  const level = page.getByRole("menu", { name: "Mehr", exact: true });
+  const entry = (name: string) => menu.getByRole("menuitem", { name, exact: true });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Als Lesezeichen", "Umbenennen …", "Neues Blatt danach", "Duplizieren", "Nach oben", "Nach unten", "Mehr", "Löschen"]);
+  await expect(entry("Löschen")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("End");
+  await expect(entry("Löschen")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(entry("Mehr")).toBeFocused();
+
+  // Right or Enter into the second level, Left or Escape out of it alone.
+  await page.keyboard.press("ArrowRight");
+  await expect(level.getByRole("menuitem")).toHaveText(["Seite als Kapitel markieren …", "Link einfügen …", "PDF davor einfügen …", "PDF danach einfügen …", "Papier ändern …", "In anderes Notizbuch …"]);
+  await expect(level.getByRole("menuitem").first()).toBeFocused();
+  for (const [back, again] of [["ArrowLeft", "Enter"], ["Escape", "ArrowRight"]]) {
+    await page.keyboard.press(back);
+    await expect(level).toHaveCount(0);
+    await expect(entry("Mehr")).toBeFocused();
+    await page.keyboard.press(again);
+    await expect(level.getByRole("menuitem").first()).toBeFocused();
+  }
+  // After the dialog of an entry the focus is at the sheet's button again.
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Seite als Kapitel markieren" });
+  await expect(dialog.getByLabel("Titel des Kapitels")).toBeFocused();
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  // The button opens it under itself, and closes it when pressed again.
+  await button.click();
+  await expect(menu).toBeVisible();
+  const [at, box] = [(await button.boundingBox())!, (await menu.boundingBox())!];
+  expect(box.y).toBeGreaterThanOrEqual(at.y + at.height);
+  await button.click();
+  await expect(menu).toHaveCount(0);
+});
+
+// Under a finger the rows are 44 px high, which the menu only knows once it
+// stands there: above its button it must not reach out of the window.
+test("a sheet's menu stays in a low window, its first and its last entry to be seen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The phone has a sheet.");
+  const { create, command } = await setup(page);
+  const id = await create(`Heft niedrig ${Date.now()}`, "notebook");
+  await command({ action: "notebook.sheet.add", pageId: id, count: 7 });
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await openNotebook(page, id, 8);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  const thumbs = page.getByRole("navigation", { name: "Seitenübersicht" });
+  if (!(await thumbs.isVisible())) await page.getByRole("toolbar", { name: "Notizbuch" }).getByRole("button", { name: "Seitenübersicht" }).click();
+  const button = thumbs.getByRole("button", { name: "Aktionen für Blatt 4" });
+  const menu = page.getByRole("menu", { name: "Blatt 4", exact: true });
+  for (const top of [300, 346, 380, 560]) {
+    await button.evaluate((el, to) => {
+      let box: HTMLElement | null = el.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      box!.scrollTop += el.getBoundingClientRect().top - to;
+    }, top);
+    await expect.poll(async () => Math.abs((await button.boundingBox())!.y - top), { message: `the button at ${top}` }).toBeLessThan(40);
+    await button.click();
+    await expect(menu.getByRole("menuitem", { name: "Als Lesezeichen" })).toBeInViewport({ ratio: 1 });
+    await expect(menu.getByRole("menuitem", { name: "Löschen" })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+});
+
 test("a PDF becomes a notebook: one sheet per page, ink on top, exported again", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "One run is enough.");
   const { create } = await setup(page);
@@ -207,6 +288,7 @@ test("a PDF becomes a notebook: one sheet per page, ink on top, exported again",
   // A second PDF goes in front of the first sheet; the written sheet keeps its ink.
   await thumbs.getByRole("button", { name: "Aktionen für Blatt 1" }).click();
   const front = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Mehr", exact: true }).click();
   await page.getByRole("menuitem", { name: "PDF davor einfügen …" }).click();
   await (await front).setFiles({ name: "Deckblatt.pdf", mimeType: "application/pdf", buffer: samplePdf(["Deckblatt", "Inhalt"]) });
   await expect(page.locator(".notebook-sheet")).toHaveCount(5, { timeout: 20_000 });
@@ -456,8 +538,63 @@ test("notebooks on the phone: sheets fit the width, the overview opens over them
   expect(box.width).toBeLessThanOrEqual(width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.getByRole("toolbar", { name: "Notizbuch" }).getByRole("button", { name: "Seitenübersicht" }).click();
-  await expect(page.getByRole("navigation", { name: "Seitenübersicht" })).toBeVisible();
+  const thumbs = page.getByRole("navigation", { name: "Seitenübersicht" });
+  await expect(thumbs).toBeVisible();
+
+  // The menus and the colour picker are bottom sheets with a title; a tap beside closes them.
+  const isSheet = async (dialog: ReturnType<Page["locator"]>) => {
+    await expect(dialog.getByRole("heading").first()).toBeVisible();
+    await expect.poll(async () => Math.round((await dialog.boundingBox())!.width)).toBe(width);
+  };
+  const beside = () => page.touchscreen.tap(width / 2, 30);
+  await thumbs.getByRole("button", { name: "Aktionen für Blatt 1" }).click();
+  const menu = page.getByRole("dialog", { name: "Blatt 1" });
+  await isSheet(menu);
+  expect((await menu.getByRole("menuitem", { name: "Duplizieren" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(menu.getByRole("menuitem", { name: "Löschen", exact: true })).toBeInViewport({ ratio: 1 });
+  // The rarer entries take the sheet's place, with a way back.
+  await menu.getByRole("menuitem", { name: "Mehr …" }).tap();
+  const level = page.getByRole("dialog", { name: "Mehr", exact: true });
+  await isSheet(level);
+  await expect(level.getByRole("menuitem", { name: "Papier ändern …" })).toBeVisible();
+  await level.getByRole("menuitem", { name: "Zurück", exact: true }).tap();
+  await expect(menu.getByRole("menuitem", { name: "Mehr …" })).toBeVisible();
+  await beside();
+  await expect(menu).toHaveCount(0);
+  await page.getByRole("toolbar", { name: "Notizbuch" }).getByRole("button", { name: "Seitenübersicht" }).click();
+  await expect(thumbs).toBeHidden();
+  await page.getByRole("toolbar", { name: "Schreibwerkzeuge" }).getByRole("button", { name: "Eigene Farbe" }).click();
+  const picker = page.getByRole("dialog", { name: "Eigene Farbe" });
+  await isSheet(picker);
+  await beside();
+  await expect(picker).toHaveCount(0);
 });
+
+// On phones a panel is a sheet with its title, as wide as the phone, on the
+// bottom edge (or above the keyboard).
+async function expectSheet(page: Page, dialog: Locator, title: string, bottom = page.viewportSize()!.height) {
+  await expect(dialog).toHaveClass(/modal-sheet/);
+  await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(async () => {
+    const box = (await dialog.boundingBox())!;
+    expect(Math.abs(box.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - page.viewportSize()!.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.y + box.height - bottom)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5000 });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+}
+// What is smaller than 44 px to a finger, the invisible area around it counted.
+const smallTargets = (dialog: Locator) =>
+  dialog.locator(".ink-panel").evaluate((panel) =>
+    [...panel.querySelectorAll<HTMLElement>("button, input, .fp-select")].flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      const around = getComputedStyle(el, "::after");
+      const more = (side: string) => (around.content !== "none" && around.position === "absolute" ? Math.max(0, -parseFloat(side) || 0) : 0);
+      const width = box.width + more(around.left) + more(around.right);
+      const height = box.height + more(around.top) + more(around.bottom);
+      return width < 43.5 || height < 43.5 ? [`${el.getAttribute("aria-label") || el.textContent}: ${width} × ${height}`] : [];
+    }),
+  );
 
 test("the pen settings open under the gear and inside the window, wherever the toolbar wraps it", async ({ page }, info) => {
   const { create } = await setup(page);
@@ -469,9 +606,12 @@ test("the pen settings open under the gear and inside the window, wherever the t
   if (info.project.name === "desktop") await page.getByRole("button", { name: "Navigation schließen", exact: true }).click();
   const gear = tools.getByRole("button", { name: "Stifteinstellungen" });
   await gear.click();
-  const menu = page.getByRole("dialog", { name: "Stifteinstellungen" });
+  // On phones it is the sheet of the tool in hand.
+  const phone = info.project.name === "mobile";
+  const menu = page.getByRole("dialog", { name: phone ? "Stift" : "Stifteinstellungen", exact: true });
   await expect(menu.getByText("Formen beim Halten begradigen")).toBeVisible();
   await expect(menu.getByRole("switch", { name: "Formen beim Halten begradigen" })).toHaveAttribute("aria-checked", "true");
+  if (phone) return expectSheet(page, menu, "Stift");
   const view = page.viewportSize()!;
   const at = (await gear.boundingBox())!;
   const box = (await menu.boundingBox())!;
@@ -483,7 +623,7 @@ test("the pen settings open under the gear and inside the window, wherever the t
   expect(box.x + box.width).toBeGreaterThanOrEqual(at.x);
 });
 
-test("tool panels: tap the pen again, favourites, eraser kinds and clearing the page", async ({ page }) => {
+test("tool panels: tap the pen again, favourites, eraser kinds and clearing the page", async ({ page }, info) => {
   const { create } = await setup(page);
   const id = await create(`Panels ${Date.now()}`, "notebook");
   const tools = await openNotebook(page, id);
@@ -493,18 +633,23 @@ test("tool panels: tap the pen again, favourites, eraser kinds and clearing the 
   await pen.click();
   const panel = page.getByRole("dialog", { name: "Stift" });
   await expect(panel.getByRole("slider", { name: "Strichstärke" })).toBeVisible();
-  await panel.getByRole("radio", { name: "Farbe #e03131" }).click();
+  await panel.getByRole("radio", { name: "Farbe Rot", exact: true }).click();
   await panel.getByRole("radio", { name: "Breit" }).click();
   await expect(panel.getByText("3,2 pt")).toBeVisible();
   // Kept as a favourite: a chip in the toolbar row too.
   await panel.getByRole("button", { name: "Als Lieblingsstift speichern" }).click();
-  // (The panel's head lists the favourites too: the toolbar's own group.)
-  await expect(tools.locator(':scope > [role="group"][aria-label="Lieblingsstifte"]').getByRole("button", { name: /Lieblingsstift 4: Stift, #e03131, 3,2 pt/ })).toHaveAttribute("aria-pressed", "true");
-  // Removed again in the list.
+  // (The panel's head lists the favourites too: the toolbar's own group. On
+  // phones the panel is a sheet, and the toolbar behind it is not for
+  // screen readers meanwhile.)
+  const row = page.locator('.ink-toolbar > [role="group"][aria-label="Lieblingsstifte"]');
+  await expect(row.getByRole("button", { name: /Lieblingsstift 4: Stift, Rot, 3,2 pt/, includeHidden: true })).toHaveAttribute("aria-pressed", "true");
+  // Removed again in the list; the sheet is called after what it shows.
   await panel.getByRole("button", { name: "Lieblingsstifte bearbeiten" }).click();
-  await panel.getByRole("button", { name: "Stift, #e03131, 3,2 pt entfernen" }).click();
-  await panel.getByRole("button", { name: "Fertig" }).click();
-  await expect(tools.getByRole("button", { name: /Lieblingsstift 4/ })).toHaveCount(0);
+  const list = info.project.name === "mobile" ? page.getByRole("dialog", { name: "Lieblingsstifte" }) : panel;
+  await list.getByRole("button", { name: "Stift, Rot, 3,2 pt entfernen" }).click();
+  await list.getByRole("button", { name: "Fertig" }).click();
+  await expect(panel.getByRole("slider", { name: "Strichstärke" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /Lieblingsstift 4/, includeHidden: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 
@@ -522,6 +667,7 @@ test("tool panels: tap the pen again, favourites, eraser kinds and clearing the 
   const eraserPanel = page.getByRole("dialog", { name: "Radierer" });
   await eraserPanel.getByRole("radio", { name: "Nur Textmarker" }).click();
   await page.keyboard.press("Escape");
+  await expect(eraserPanel).toHaveCount(0);
   await page.mouse.move(sheetBox.x + 200, sheetBox.y + 120);
   await page.mouse.down();
   await page.mouse.move(sheetBox.x + 200, sheetBox.y + 200, { steps: 8 });
@@ -531,8 +677,152 @@ test("tool panels: tap the pen again, favourites, eraser kinds and clearing the 
   await eraserPanel.getByRole("button", { name: "Seite leeren …" }).click();
   await eraserPanel.getByRole("button", { name: "Seite leeren", exact: true }).click();
   await expect(lines).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(eraserPanel).toHaveCount(0);
   await tools.getByRole("button", { name: "Rückgängig" }).click();
   await expect(lines).toHaveCount(1);
+});
+
+test("phones: a tool's panel is a sheet with the tool's name; a tap beside, back and dragging down close it", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  const errors = pageErrors(page);
+  const { create } = await setup(page);
+  const id = await create(`Stiftblatt ${Date.now()}`, "notebook");
+  const tools = await openNotebook(page, id);
+  const tool = (name: string) => tools.getByRole("radio", { name, exact: true });
+  const panel = (name: string) => page.getByRole("dialog", { name, exact: true });
+  const width = page.viewportSize()!.width;
+
+  // The pen in hand, tapped again: all of it big enough for a finger.
+  await tool("Stift").tap();
+  await expectSheet(page, panel("Stift"), "Stift");
+  expect(await smallTargets(panel("Stift"))).toEqual([]);
+  await page.touchscreen.tap(width / 2, 30);
+  await expect(panel("Stift")).toHaveCount(0);
+
+  // The phone's back.
+  await tool("Stift").tap();
+  await expectSheet(page, panel("Stift"), "Stift");
+  await page.goBack();
+  await expect(panel("Stift")).toHaveCount(0);
+  await expect(tool("Stift")).toBeVisible();
+
+  // Dragged down by its handle.
+  await tool("Stift").tap();
+  await expectSheet(page, panel("Stift"), "Stift");
+  const handle = (await page.locator(".modal-sheet > .sheet-handle").boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: handle.y + 4, id: 1 }] });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: handle.y + 4 + i * 40, id: 1 }] });
+    await nextFrame(page);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await expect(panel("Stift")).toHaveCount(0);
+
+  // A favourite of another tool: the same sheet with that tool's name.
+  await tool("Stift").tap();
+  await panel("Stift").getByRole("button", { name: /^Lieblingsstift 3: Textmarker/ }).tap();
+  await expectSheet(page, panel("Textmarker"), "Textmarker");
+  await panel("Textmarker").getByRole("button", { name: "Schließen", exact: true }).tap();
+  await expect(panel("Textmarker")).toHaveCount(0);
+  await expect(tool("Textmarker")).toHaveAttribute("aria-checked", "true");
+
+  // The other tools; the lasso has the pen settings alone, under the gear.
+  for (const name of ["Radierer", "Formen"]) {
+    await tool(name).tap();
+    await tool(name).tap();
+    await expectSheet(page, panel(name), name);
+    expect(await smallTargets(panel(name))).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(panel(name)).toHaveCount(0);
+  }
+  await tool("Lasso").tap();
+  await tools.getByRole("button", { name: "Stifteinstellungen" }).tap();
+  await expectSheet(page, panel("Stifteinstellungen"), "Stifteinstellungen");
+  expect(errors).toEqual([]);
+});
+
+test("phones: a colour of one's own is picked in the pen's sheet, above the keyboard too", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  await fakeIosKeyboard(page);
+  const { create } = await setup(page);
+  const id = await create(`Stiftfarbe ${Date.now()}`, "notebook");
+  const tools = await openNotebook(page, id);
+  await tools.getByRole("radio", { name: "Stift", exact: true }).tap();
+  const panel = page.getByRole("dialog", { name: "Stift", exact: true });
+  await expectSheet(page, panel, "Stift");
+  const plus = panel.getByRole("button", { name: "Eigene Farbe …" });
+  const picker = panel.getByRole("dialog", { name: "Eigene Farbe" });
+
+  await plus.tap();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  // Across the colour area downwards: the colour changes, the sheet stays.
+  const area = (await picker.getByRole("slider", { name: "Sättigung und Helligkeit" }).boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const x = area.x + area.width * 0.7;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: area.y + 10, id: 1 }] });
+  for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: area.y + 10 + i * 12, id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await expect(panel.getByText("#1F1F1F")).toHaveCount(0);
+  await expectSheet(page, panel, "Stift");
+
+  // The hex value by keyboard: the sheet stands on it.
+  const hex = picker.getByRole("textbox");
+  await hex.tap();
+  await keyboard(page, 300);
+  await expectSheet(page, panel, "Stift", page.viewportSize()!.height - 300);
+  await hex.fill("#c2255c");
+  await hex.press("Enter");
+  await expect(panel.getByText("#C2255C")).toBeVisible();
+
+  // Escape and back close the picker before the sheet.
+  await hex.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await keyboard(page, 0);
+  await expect(panel.getByRole("radio", { name: "Eigene Farbe #c2255c" })).toHaveAttribute("aria-checked", "true");
+  await plus.tap();
+  await expect(picker).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+});
+
+test("phones: the text tool's sheet opens while a text is being typed, which is kept", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  await fakeIosKeyboard(page);
+  const { create } = await setup(page);
+  const id = await create(`Textblatt ${Date.now()}`, "notebook");
+  const tools = await openNotebook(page, id);
+  const text = tools.getByRole("radio", { name: "Text", exact: true });
+  await text.tap();
+  const box = (await sheet(page, 0).boundingBox())!;
+  await page.mouse.click(box.x + 60, box.y + 80);
+  await page.keyboard.type("Hallo");
+  await keyboard(page, 300);
+  await text.tap();
+  const panel = page.getByRole("dialog", { name: "Text", exact: true });
+  await expect(panel.getByRole("slider", { name: "Schriftgröße" })).toBeVisible();
+  await expect(sheet(page, 0).locator(".ink-strokes text")).toHaveText("Hallo");
+  // The field is gone, and the keyboard with it.
+  await keyboard(page, 0);
+  await expectSheet(page, panel, "Text");
+  expect(await smallTargets(panel)).toEqual([]);
+  await panel.getByRole("radio", { name: /Instrument Serif/ }).tap();
+  await expect(panel.getByRole("radio", { name: /Instrument Serif/ })).toHaveAttribute("aria-checked", "true");
+  await panel.getByRole("button", { name: "Schließen", exact: true }).tap();
+  await expect(panel).toHaveCount(0);
+  // New text takes it.
+  const now = (await sheet(page, 0).boundingBox())!;
+  await page.mouse.click(now.x + 60, now.y + 180);
+  await page.keyboard.type("Serif");
+  await page.keyboard.press("Enter");
+  await expect(sheet(page, 0).locator(".ink-strokes text").nth(1)).toHaveAttribute("font-family", /Instrument Serif/);
 });
 
 for (const scheme of ["light", "dark"] as const)
@@ -561,7 +851,7 @@ for (const scheme of ["light", "dark"] as const)
       await tools.getByRole("radio", { name: "Textmarker", exact: true }).click();
       await penStroke(page, path({ x: box.x + 96 * s, y: box.y + 108 * s }, { x: box.x + 300 * s, y: box.y + 108 * s }, 8).map((p) => ({ ...p, y: box.y + 110 * s })));
       await tools.getByRole("radio", { name: "Stift", exact: true }).click();
-      await tools.getByRole("radio", { name: "Farbe #1c5fd6" }).click();
+      await tools.getByRole("radio", { name: "Farbe Blau", exact: true }).click();
       for (let line = 0; line < 4; line++)
         await penStroke(page, path({ x: box.x + 100 * s, y: box.y + (150 + line * 40.5) * s }, { x: box.x + (330 + line * 30) * s, y: box.y + (152 + line * 40.5) * s }, 26));
       await tools.getByRole("radio", { name: "Text", exact: true }).click();
@@ -616,7 +906,7 @@ test("pictures and stickers: upload, frame (resize, front/back), sticker panel, 
   // A built-in sticker.
   await page.getByRole("button", { name: "Bild oder Sticker einfügen" }).click();
   await page.getByRole("menuitem", { name: "Sticker …" }).click();
-  await page.getByRole("listitem", { name: "Herz" }).click();
+  await page.getByRole("dialog", { name: "Sticker" }).getByRole("button", { name: "Herz" }).click();
   await expect(sheet(page, 0).locator(".ink-strokes [data-image]")).toHaveCount(2);
   await expect(page.locator(".notebook-status")).toHaveText("Gespeichert", { timeout: 15_000 });
   await page.reload();
@@ -679,6 +969,12 @@ test("page overview: bookmark, filter, select and delete with undo, contents, pr
   await expect(show.locator(".notebook-presentation-count")).toHaveText("1 / 6");
   await page.keyboard.press("PageDown");
   await expect(show.locator(".notebook-presentation-count")).toHaveText("2 / 6");
+  // Space turns the sheet, but presses a button of the bar that has the focus.
+  await page.keyboard.press("Space");
+  await expect(show.locator(".notebook-presentation-count")).toHaveText("3 / 6");
+  await show.getByRole("button", { name: "Vorheriges Blatt" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(show.locator(".notebook-presentation-count")).toHaveText("2 / 6");
   await page.keyboard.press("Escape");
   await expect(show).toHaveCount(0);
 });
@@ -713,7 +1009,7 @@ test("notebook: shapes snap when holding, stay editable, and the ruler straighte
   const bar = page.getByRole("toolbar", { name: "Form bearbeiten" });
   await expect(bar).toBeVisible();
   await bar.getByRole("button", { name: "Füllung" }).click();
-  await bar.getByRole("button", { name: "Füllung #e03131" }).click();
+  await bar.getByRole("button", { name: "Füllung Rot", exact: true }).click();
   await expect.poll(async () => (await (await page.request.get(`/api/pages/${id}`)).json()).notebook.sheets[0].ink.pages[surface][0].shape.fill, { timeout: 10_000 }).toBe("#e03131");
   // The ruler: a wavy stroke along its top edge becomes straight.
   await tools.getByRole("radio", { name: "Stift", exact: true }).click();
@@ -776,7 +1072,7 @@ test("text: edit an existing box's look while typing and for a lasso selection (
   await expect(float).toBeVisible();
   await float.getByRole("button", { name: "Fett" }).click();
   await expect(page.locator(".ink-text-input")).toBeFocused();
-  await float.getByRole("button", { name: "Schrift", exact: true }).click();
+  await float.getByRole("button", { name: /^Schrift:/ }).click();
   await page.getByRole("radio", { name: /Instrument Serif/ }).click();
   await page.locator(".ink-text-input").focus();
   await page.keyboard.press("Enter");

@@ -105,7 +105,7 @@ export const slots = (prefix: string, x: number, y: number, count: number, fill:
 
 // The builders above are also used by the marketplace's own whiteboards
 // (modules/marketplace/marketplace-official-extra/whiteboards.ts).
-const classic = (kind: WhiteboardTemplate) => (): Draft[] => templateItems(kind);
+const classic = (kind: WhiteboardTemplate) => (t: T): Draft[] => templateItems(kind, t);
 
 export const galleryTemplates: GalleryTemplate[] = [
   {

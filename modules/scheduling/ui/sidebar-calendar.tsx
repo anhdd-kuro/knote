@@ -20,8 +20,12 @@ import { api, reportError } from "@/modules/ui/ui/ui";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { WeekNumberCell, WeekNumberHead } from "@/modules/ui/ui/week-number";
+import { weekNumber } from "@/modules/shared/calendar-week";
+import { useWeekNumbers } from "@/modules/ui/week-numbers-pref-client";
 import { LOCALE_TAG, WEEK_START } from "@/modules/i18n/locale-tag";
 import { clockOptions } from "@/modules/ui/clock";
+import { prefersReducedMotion } from "@/modules/ui/motion";
 import { addDays, endOfWeek, moveFocus, startOfWeek } from "@/modules/shared/date-grid";
 import { agendaDays, dayOf, entryTime, meetingLive, monthGrid, shiftMonth, weekdayOrder, type AgendaDay, type AgendaEntry } from "@/modules/shared/sidebar-month";
 import { localDay, localZone } from "@/modules/ui/ui/format";
@@ -67,7 +71,7 @@ const AGENDA = "mb-1.5";
 const AGENDA_DAY = "mx-5.5 mt-2.5 mb-0.5 text-xs font-semibold tracking-normal normal-case";
 const AGENDA_LIST = "m-0 list-none p-0";
 const EVENT = "favorite-nav flex justify-start [border:0] [background:none] font-inherit text-left no-underline items-center gap-2 py-1.25";
-const EVENT_TIME = "min-w-11 flex-none text-sm leading-[1.2] tabular-nums";
+const EVENT_TIME = "sidebar-event-time flex-none text-sm leading-[1.2] tabular-nums";
 const EVENT_TITLE = "flex min-w-0 flex-1 flex-col leading-[1.25] [&>small]:truncate [&>small]:text-xs [&>small]:text-muted-foreground [&>span]:truncate";
 // The box of a task: a full touch target on phones and by touch.
 const TICK = "m-0 display-grid min-w-7 flex-none cursor-pointer place-items-center self-stretch p-0 has-disabled:cursor-default [&>input]:m-0 [&>input]:size-3.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:[&>input]:size-4.5 max-phone:min-h-11 max-phone:min-w-11";
@@ -93,7 +97,7 @@ const MARKED = `${MARK_DOT} after:bottom-0`;
 const OWN_COLOR = "[background:color-mix(in_srgb,var(--swatch)_80%,var(--text))]";
 const swatchStyle = (color: string): CSSProperties & { "--swatch": string } => ({ "--swatch": color });
 // The week strip: seven days, the weekday's letter above the number.
-const WEEK = "display-grid grid-cols-7 text-center text-sm";
+const WEEK = "display-grid text-center text-sm";
 const WEEK_DAY = "relative pt-px pb-1.5 text-secondary-text tabular-nums";
 const WEEK_MARKED = `${MARK_DOT} after:bottom-px`;
 // A mark: the day's name says the whole weekday.
@@ -130,6 +134,9 @@ export default function SidebarCalendar({
   onError: (message: string) => void;
 }) {
   const t = useT();
+  // "Kalenderwochen" (#1904, modules/shared/week-numbers-pref.ts): before each row of the
+  // month, in the strip as a first column like it.
+  const numbered = useWeekNumbers();
   const [now, setNow] = useState(() => Date.now());
   const today = localDay(new Date(now));
   const [events, setEvents] = useState<{ items: DayEvent[]; calendars: number; total: number; stale: string[]; pending: boolean } | null>(null);
@@ -305,7 +312,7 @@ export default function SidebarCalendar({
     setPicked(day === today ? null : day);
     setWeek(startOfWeek(day, WEEK_START));
     if (day === today || (inAgenda(day) && agendaHas(day)))
-      requestAnimationFrame(() => document.getElementById(headingId(day))?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      requestAnimationFrame(() => document.getElementById(headingId(day))?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }));
   };
   const toToday = () => {
     setPicked(null);
@@ -360,6 +367,7 @@ export default function SidebarCalendar({
   const dayShort = (day: string) => new Intl.DateTimeFormat(LOCALE_TAG, { weekday: "short", day: "numeric" }).format(new Date(`${day}T12:00:00`));
   const dayHeading = (day: string) =>
     day === today ? `${t("Heute", "Today")} · ${dayShort(day)}` : day === addDays(today, 1) ? `${t("Morgen", "Tomorrow")} · ${dayShort(day)}` : dayShort(day);
+  const twelveHour = clockOptions({ timeStyle: "short" }).hourCycle === "h12";
   const time = (ms: number) => new Intl.DateTimeFormat(LOCALE_TAG, clockOptions({ timeStyle: "short" })).format(ms);
   const current = monthOpen ? shownDays.includes(today) : weekDays.includes(today);
   const openUrl = (url: string | undefined) => {
@@ -404,7 +412,7 @@ export default function SidebarCalendar({
     const inner = (
       <>
         {!task && <span className={`sidebar-agenda-bar size-2 flex-none rounded-full ${e.color ? OWN_COLOR : TONE[e.tone]}`} style={e.color ? swatchStyle(e.color) : undefined} aria-hidden />}
-        {!task && <span className={`${EVENT_TIME} ${live || running ? "font-semibold text-ok" : "text-muted-foreground"}`}>
+        {!task && <span className={cn(EVENT_TIME, twelveHour ? "min-w-[4.5em]" : "min-w-11", live || running ? "font-semibold text-ok" : "text-muted-foreground")}>
           {!e.timed ? t("Ganztägig", "All day") : !at ? "…" : at.at === "end" ? t(`bis ${clock}`, `until ${clock}||time`) : clock}
         </span>}
         <span className={EVENT_TITLE}>
@@ -501,6 +509,7 @@ export default function SidebarCalendar({
             <table className={MONTH_GRID} onKeyDown={keyDay}>
               <thead>
                 <tr>
+                  {numbered && <WeekNumberHead className="w-6 tabular-nums" />}
                   {weekdayOrder(WEEK_START).map((n) => (
                     <th key={n} scope="col" abbr={weekdayLong(n)}>
                       {weekday(n)}
@@ -511,6 +520,7 @@ export default function SidebarCalendar({
               <tbody>
                 {grid.weeks.map((row, w) => (
                   <tr key={w}>
+                    {numbered && <WeekNumberCell day={row.find((d) => !!d) ?? week} first={WEEK_START} className="w-6 tabular-nums" />}
                     {row.map((day, d) => {
                       if (!day) return <td key={d} />;
                       return (
@@ -524,7 +534,16 @@ export default function SidebarCalendar({
               </tbody>
             </table>
           ) : (
-            <div className={WEEK} role="group" aria-label={t("Woche", "Week")} onKeyDown={keyDay}>
+            <div className={cn(WEEK, numbered ? "grid-cols-[1.5rem_repeat(7,minmax(0,1fr))]" : "grid-cols-7")} role="group" aria-label={t("Woche", "Week")} onKeyDown={keyDay}>
+              {numbered && (
+                <div className="sidebar-week-number flex flex-col items-center gap-px pt-px pb-1.5 text-xs text-muted-foreground tabular-nums" title={t("Kalenderwoche", "Calendar week")}>
+                  <span className={WEEK_LETTER} data-letter={t("KW", "W||calendar week")} aria-hidden />
+                  <span className="inline-flex h-6 items-center">
+                    <span className="sr-only">{t("Kalenderwoche", "Calendar week")} </span>
+                    {weekNumber(week, WEEK_START).week}
+                  </span>
+                </div>
+              )}
               {weekDays.map((day) => (
                 <div key={day} className={marked.has(day) ? `${WEEK_DAY} ${WEEK_MARKED}` : WEEK_DAY}>
                   {dayButton(
@@ -588,7 +607,7 @@ export default function SidebarCalendar({
       )}
 
       {failed && (
-        <p className="sidebar-empty mx-5.5 mt-0.5 mb-1.5 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <p className="sidebar-empty p-0 mx-5.5 mt-0.5 mb-1.5 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
           <CalendarBlank size={14} aria-hidden /> {t("Der Kalender konnte nicht geladen werden.", "The calendar could not be loaded.")}{" "}
           <button type="button" className="text-button" onClick={() => load().catch(reportError)}>
             {t("Erneut versuchen", "Try again")}

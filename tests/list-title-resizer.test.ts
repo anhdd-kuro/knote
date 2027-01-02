@@ -8,6 +8,7 @@ import { Window } from "happy-dom";
 const win = new Window({ url: "https://flowplan.test/" });
 const browser = {
   window: win,
+  EventTarget: win.EventTarget,
   document: win.document,
   HTMLElement: win.HTMLElement,
   Element: win.Element,

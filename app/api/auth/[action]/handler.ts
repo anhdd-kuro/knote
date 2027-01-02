@@ -153,7 +153,7 @@ async function signIn(userId: string, groups: string[], remember = false, app = 
   // Dormant (modules/auth/dormant-accounts.ts): the credentials were right – no
   // session, the reactivation link goes out instead.
   if (isDormant(user)) throw await dormantSignIn(userId, await requestLocale());
-  if (!user || user.disabled) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
+  if (!user || user.disabled) throw new HttpError(403, "Dieses Konto ist gesperrt.");
   await acceptPendingInvites(userId);
   // SSO accounts (e.g. through the desktop app): workspaces from SSO groups.
   if (!(await isLocalAccount(userId))) await syncSsoMemberships(userId, groups);
@@ -166,7 +166,7 @@ async function signIn(userId: string, groups: string[], remember = false, app = 
 async function finishSsoSignIn(userId: string, sso: OidcProfile, remember: boolean) {
   const local = await isLocalAccount(userId);
   const user = await one<User & { email_verified: number }>("SELECT * FROM users WHERE id=?", userId);
-  if (!user || user.disabled) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
+  if (!user || user.disabled) throw new HttpError(403, "Dieses Konto ist gesperrt.");
   // An account with e-mail and password keeps its picture and its own
   // confirmation of the address.
   if (!local) {

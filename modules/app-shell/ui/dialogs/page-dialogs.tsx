@@ -29,7 +29,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
   "use no memo";
   const { atRender, addPageFlow, addressNav, core, dialogs, env, frames, journalOpeners, navigation, newPageDraft, newPageFlow, pageOpening, pageSelection, pageView, paletteHandle, paneChrome, places, prefs, selection, sidebarModel, sidebarTabState, spaceTree, treeBranchState, treeUi, view } = shell;
   const { addPage, downloadFolder, filePages, filePagesCreated, fileUploadDialog, folderDrop, folderTrees, liveSpaces, newPageFromNavigation, newPlaceId, pickFilePages, setFileUploadDialog, setFolderDrop, setSheetDatabases, sheetDatabases } = addPageFlow;
-  const { leaveDeleted, switchWorkspace } = addressNav;
+  const { switchWorkspace } = addressNav;
   const { act, boot, data, html, mutate, notify, notifyError, offlineQueue, online, pageId, refresh, refreshInBackground, screen } = core;
   const { ankiImport, coverPicker, e2eeDialog, encryptTitles, encryptedSpace, focusMode, history, iconPicker, importWizard, inboxSort, move, newSpace, newWorkspace, pageExport, pageQr, privateSpace, reminderFor, setAnkiImport, setCoverPicker, setE2eeDialog, setEncryptTitles, setEncryptedSpace, setEpoch, setHistory, setIconPicker, setImportWizard, setInboxSort, setMove, setNewSpace, setNewWorkspace, setPageExport, setPageQr, setPrivateSpace, setReminderFor, setShare, setSpaceColor, setSpaceIcon, setSpaceKeys, setSpaceManager, setSpaceName, setComments, setTemplateName, setTemplateTitle, setVersionChanges, share, shareMounted, spaceColor, spaceIcon, spaceKeys, spaceName, templateName, templateTitle, versionChanges } = dialogs;
   const { sheetMenus, t } = env;
@@ -315,7 +315,9 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         setMove={setMove}
         setPageExport={setPageExport}
         downloadFolder={downloadFolder}
-        leaveDeleted={leaveDeleted}
+        trashPage={pageSelection.trashPage}
+        pagePlace={spaceTree.pagePlace}
+        stepPage={spaceTree.stepPage}
         sheetMenus={sheetMenus}
         titledPages={titledPages}
         commentsShown={commentsShown}

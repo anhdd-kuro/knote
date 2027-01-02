@@ -10,9 +10,9 @@
 // connection is made in "Kalender verbinden" (modules/calendar/ui/calendar-wizard.tsx).
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useSyncFollow, type SyncBefore } from "./calendar-sync-status";
-import { calendarError } from "./calendar-error";
+import { calendarError, calendarLoadError } from "./calendar-error";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef } from "react";
 import { ArrowsClockwise, CalendarBlank, CalendarCheck, CloudSlash, GoogleLogo, LinkBreak, MicrosoftOutlookLogo, Plugs, StopCircle } from "@phosphor-icons/react";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
@@ -22,6 +22,7 @@ import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { DeviceCalendarRows, useDeviceCalendars } from "./device-calendars-settings";
 import { IcalCalendarRows } from "./ical-calendars-settings";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { CALENDAR_CHANGED_EVENT, connectCalendar } from "./calendar-wizard-event";
 import { MappingStatus, syncedAt } from "./calendar-mapping-status";
@@ -36,7 +37,7 @@ export { CalendarListRow, RowMenu, useDocsLink, useSynced } from "./calendar-lis
 import { CalendarListRow, RowMenu, useDocsLink, useSynced } from "./calendar-list";
 
 const VIEWS = "calendar-list-views mt-1 mb-0 display-grid list-none gap-0.5 p-0 text-sm text-secondary-text";
-const ADMIN_NOTE = "calendar-list-note muted small m-0 flex items-center gap-1.5 border-t border-t-border px-5.5 pt-2.5 pb-3.5";
+const ADMIN_NOTE = "calendar-list-note muted small m-0 flex items-center gap-1.5 border-t border-t-border px-(--card-inset) pt-2.5 pb-3.5";
 
 const providerIcon = (provider: string) =>
   provider === "google" ? <GoogleLogo size={18} /> : provider === "microsoft" ? <MicrosoftOutlookLogo size={18} /> : <CalendarBlank size={18} />;
@@ -46,36 +47,47 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
   const docs = useDocsLink();
   const synced = useSynced();
   const [status, setStatus] = useState<CalendarSyncStatus | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [acting, setActing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const busy = acting || refreshing;
   const devices = useDeviceCalendars();
   const [reload, setReload] = useState(0);
   const load = () => setReload((n) => n + 1);
-  const readStatus = useCallback((signal?: AbortSignal) => api<CalendarSyncStatus>("/api/calendar-sync/status", undefined, {}, signal), []);
+  const latest = useRef(0);
+  const readStatus = useCallback(async (signal?: AbortSignal) => {
+    const request = ++latest.current;
+    const next = await api<CalendarSyncStatus>("/api/calendar-sync/status", undefined, {}, signal);
+    if (signal?.aborted || request !== latest.current) return null;
+    setStatus(next);
+    return next;
+  }, []);
   useAbortableTask(readStatus, {
     reload,
-    onSuccess: (result) => {
-      setStatus(result);
-      setRefreshing(false);
-    },
+    onStart: () => setError(null),
+    onSuccess: () => setRefreshing(false),
     onError: (e) => {
       setRefreshing(false);
-      onError(calendarError(e));
+      if (status) onError(calendarError(e));
+      else setError(calendarLoadError(e));
     },
   });
-  // "Kalender verbinden" (modules/calendar/ui/calendar-wizard.tsx) closed: connections may have changed.
   useWindowListener(CALENDAR_CHANGED_EVENT, load);
   const follow = useSyncFollow(status, async () => {
     try {
-      const next = await readStatus();
-      setStatus(next);
-      return next;
+      return await readStatus();
     } catch {
       return null;
     }
   });
-  if (!status) return null;
+  if (!status)
+    return error === null ? null : (
+      <SettingGroup id="calendar" title={t("Verbundene Kalender", "Connected calendars")}>
+        <div className="setting-row wide">
+          <LoadFailed error={error} onRetry={load} size="sm" />
+        </div>
+      </SettingGroup>
+    );
   const configured = status.providers.filter((p) => p.configured);
   const act = async (body: Record<string, JsonValue | undefined>) => {
     setActing(true);

@@ -10,6 +10,18 @@ updates:
       tiptap:
         patterns:
           - "@tiptap/*"
+      # Dialogs and menus share one layer package; two versions of it side by
+      # side no longer know of each other (Escape, a tap outside).
+      radix:
+        patterns:
+          - "@radix-ui/*"
+    ignore:
+      # From 2 on it needs a document engine that may not be redistributed.
+      - dependency-name: superdoc
+        versions: [">=2"]
+      # A complete rewrite: look and filtering of every diagram need a check first.
+      - dependency-name: mermaid
+        versions: [">=13"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

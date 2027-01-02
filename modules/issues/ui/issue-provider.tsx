@@ -63,8 +63,8 @@ export function ProviderServerFields({
         />
         <small className="muted">
           {allowedHosts.length
-            ? `${t("Erlaubte eigene Server:", "Allowed own servers:")} ${allowedHosts.join(", ")}`
-            : t("Eigene Server gibt die Administration mit ISSUE_SYNC_ALLOWED_HOSTS frei.", "The administrators allow own servers with ISSUE_SYNC_ALLOWED_HOSTS.")}
+            ? `${t("Erlaubte eigene Server:", "Allowed self-hosted servers:")} ${allowedHosts.join(", ")}`
+            : t("Eigene Server gibt die Administration mit ISSUE_SYNC_ALLOWED_HOSTS frei.", "The administrators allow self-hosted servers with ISSUE_SYNC_ALLOWED_HOSTS.")}
         </small>
       </label>
     </>

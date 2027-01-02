@@ -3,8 +3,7 @@
 // what the chosen cell looks like and change the selection (actions.ts).
 // Pressing one leaves the focus in the grid, so typing goes on.
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import {
-  AlignBottom,
+import { AlignBottom,
   AlignCenterVertical,
   AlignTop,
   ArrowClockwise,
@@ -38,18 +37,17 @@ import {
   TextStrikethrough,
   TextT,
   TextUnderline,
-  Trash,
-} from "@phosphor-icons/react";
+  Trash } from "@phosphor-icons/react";
 import { BorderStyle, BorderType } from "@ironcalc/wasm";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useMedia } from "@/modules/ui/ui/use-media";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { showNotice } from "@/modules/ui/ui/ui";
 import { menuHost } from "../menu-host";
 import { Swatches, Tinted } from "../tool-colours";
 import { IN_MORE, Item, Label, Line, Tool, ToolBar, ToolMenu, type ToolGroup } from "../tools";
-import {
-  align,
+import { align,
   changeDecimals,
   clear,
   dateFormat,
@@ -71,8 +69,7 @@ import {
   wrap,
   type FormatKind,
   type Money,
-  type Quick,
-} from "./actions";
+  type Quick } from "./actions";
 import { COLOURS, Colours, type Grid } from "./menu";
 import { shortName, type Shown } from "./panel";
 import { columnName } from "./refs";
@@ -89,6 +86,7 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
   // The compiler would keep what is read from the workbook: it is always the same object.
   "use no memo";
   const t = useT();
+  const keyHints = useKeyboardHints();
   useSyncExternalStore(view.subscribe, view.snapshot, view.snapshot);
   const { r, c } = view.selection(),
     look = view.look(r, c),
@@ -96,7 +94,7 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
     hex = (colour: Parameters<typeof view.live.resolveColor>[0]) => (colour ? view.live.resolveColor(colour) : "");
   const [line, setLine] = useState({ style: BorderStyle.Thin, colour: "#000000" });
   const tool = (label: string, icon: ReactNode, act: () => void, more: { pressed?: boolean; disabled?: boolean; shortcut?: string } = {}) => (
-    <Tool label={label} keys={more.shortcut} icon={icon} pressed={more.pressed} disabled={more.disabled} onPress={act} />
+    <Tool label={label} keys={more.shortcut && keyHints.keys(more.shortcut)} icon={icon} pressed={more.pressed} disabled={more.disabled} onPress={act} />
   );
   const kind = kindOf(look.num_fmt);
   const kinds = {
@@ -126,8 +124,7 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
     ["bottom", <AlignBottom key="i" />, t("Unten", "Bottom")],
   ];
   const ice = frozen(view),
-    joined = merged(view),
-    modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : t("Strg+", "Ctrl+");
+    joined = merged(view);
   const functions: [Quick, string][] = [
     ["SUM", t("Summe", "Sum")],
     ["AVERAGE", t("Mittelwert", "Average")],
@@ -169,8 +166,8 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
       rank: 1,
       tools: (
         <>
-          {tool(t("Rückgängig", "Undo"), <ArrowCounterClockwise />, view.undo, { disabled: !view.session.canUndo, shortcut: `${modifier}Z` })}
-          {tool(t("Wiederholen", "Redo"), <ArrowClockwise />, view.redo, { disabled: !view.session.canRedo, shortcut: `${modifier}Y` })}
+          {tool(t("Rückgängig", "Undo"), <ArrowCounterClockwise />, view.undo, { disabled: !view.session.canUndo, shortcut: "Mod+Z" })}
+          {tool(t("Wiederholen", "Redo"), <ArrowClockwise />, view.redo, { disabled: !view.session.canRedo, shortcut: "Mod+Y" })}
         </>
       ),
     },
@@ -221,8 +218,8 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
       rank: 2,
       tools: (
         <>
-          {tool(t("Fett", "Bold"), <TextB />, () => toggle(view, "b"), { pressed: look.font.b, shortcut: `${modifier}B` })}
-          {tool(t("Kursiv", "Italic"), <TextItalic />, () => toggle(view, "i"), { pressed: look.font.i, shortcut: `${modifier}I` })}
+          {tool(t("Fett", "Bold"), <TextB />, () => toggle(view, "b"), { pressed: look.font.b, shortcut: "Mod+B" })}
+          {tool(t("Kursiv", "Italic"), <TextItalic />, () => toggle(view, "i"), { pressed: look.font.i, shortcut: "Mod+I" })}
         </>
       ),
     },
@@ -367,10 +364,10 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
       rank: IN_MORE,
       tools: (
         <>
-          {tool(t("Unterstrichen", "Underline"), <TextUnderline />, () => toggle(view, "u"), { pressed: look.font.u, shortcut: `${modifier}U` })}
+          {tool(t("Unterstrichen", "Underline"), <TextUnderline />, () => toggle(view, "u"), { pressed: look.font.u, shortcut: "Mod+U" })}
           {tool(t("Durchgestrichen", "Strikethrough"), <TextStrikethrough />, () => toggle(view, "strike"), {
             pressed: look.font.strike,
-            shortcut: `${modifier}5`,
+            shortcut: "Mod+5",
           })}
           {tool(t("Formatierung entfernen", "Clear formatting"), <Eraser />, () => clear(view, "formatting"))}
         </>
@@ -424,7 +421,7 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
       tools: (
         <>
           {touch && dataMenu}
-          <Tool leaves icon={<MagnifyingGlass />} label={t("Suchen und ersetzen", "Find and replace")} keys={`${modifier}F`} onPress={find} />
+          <Tool leaves icon={<MagnifyingGlass />} label={t("Suchen und ersetzen", "Find and replace")} keys={keyHints.keys("Mod+F")} onPress={find} />
         </>
       ),
     },

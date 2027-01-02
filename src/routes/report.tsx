@@ -1,3 +1,4 @@
+import { PublicBrand } from "@/modules/publishing/ui/public-brand"
 import { useT } from "@/modules/i18n/ui/i18n"
 import { LegalFooter } from "@/modules/ui/ui/legal-footer"
 import { ReportDone, ReportForm } from "@/modules/publishing/ui/report-form"
@@ -15,11 +16,7 @@ function Page() {
   const t = useT()
   const data = Route.useLoaderData()
   const { footer } = data
-  const header = (
-    <a href="/" className="public-brand flex items-center gap-fixed-8 [font-weight:700]">
-      K-Note <span className="muted">/ {t("Inhalt melden", "Report content")}</span>
-    </a>
-  )
+  const header = <PublicBrand brand={data.brand} place={t("Inhalt melden", "Report content")} />
 
   if ("done" in data)
     return (

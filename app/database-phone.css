@@ -150,6 +150,40 @@
   width: 44px;
   height: 44px;
 }
+/* A database inside a page or record (modules/screens/ui/database-phone-embed.tsx):
+   its tabs scroll beside the tools, which stay on the same line. */
+.database-tab-row.phone-embed-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: var(--space-1);
+}
+.phone-embed-row > .scroll-fade::after {
+  width: 24px;
+}
+.database-tab-row.phone-embed-row > .scroll-fade {
+  flex: 1 1 0;
+}
+.database-tab-tools.phone-embed-tools {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
+.phone-embed-tools button {
+  justify-content: center;
+  min-width: var(--control-touch);
+  min-height: var(--control-touch);
+  padding-inline: var(--space-1);
+  color: var(--secondary);
+}
+.phone-embed-tools .button.primary {
+  padding-inline: var(--space-2);
+  color: var(--on-accent);
+}
+.phone-embed-tools .phone-tool.active {
+  color: var(--accent-strong);
+}
+.phone-embed-tools .phone-tool span {
+  max-width: 56px;
+}
 .phone-filter-chip button {
   position: relative;
   display: inline-grid;
@@ -236,6 +270,21 @@
 .phone-card-body {
   flex: 1;
   flex-direction: column;
+}
+/* Button properties (#2087): a row of their own below the values. */
+.phone-card:has(> .record-buttons) {
+  flex-wrap: wrap;
+}
+.phone-card > .record-buttons {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  padding: 0 14px var(--space-3);
+}
+.phone-card > .record-buttons .record-button,
+.record-dialog-phone .record-button {
+  min-height: var(--control-touch);
+  padding-inline: var(--space-3);
+  font-size: var(--text-base);
 }
 .phone-card-chip > * {
   max-width: 100%;
@@ -395,6 +444,8 @@
   gap: 12px;
   min-height: 52px;
   border: 0;
+  /* Rows that are buttons too: the line between two rows is straight. */
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -657,19 +708,19 @@ html.keyboard-docked .record-dialog-phone > .modal-heading {
 .record-dialog-phone :is(.person-cell-name, .tag) {
   text-align: start;
 }
-/* Long values (relations, files, formatted text) below their name. A room's
-   name is short: only its editor is wide. */
-.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap[data-wide]) {
+/* Long values (relations, files, formatted text, addresses) below their name.
+   A room's name is short: only its editor is wide. */
+.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap:is([data-wide], .with-links)) {
   flex-wrap: wrap;
   row-gap: 0;
   padding-top: 8px;
   padding-bottom: 6px;
 }
-.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap[data-wide]) > .row-property-name {
+.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap:is([data-wide], .with-links)) > .row-property-name {
   max-width: none;
   min-height: 28px;
 }
-.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap[data-wide]) > .row-property-value {
+.record-dialog-phone .row-property:not(.record-room):has(.record-value-wrap:is([data-wide], .with-links)) > .row-property-value {
   flex-basis: 100%;
   justify-content: flex-start;
   text-align: left;
@@ -678,6 +729,14 @@ html.keyboard-docked .record-dialog-phone > .modal-heading {
   justify-content: space-between;
   padding-left: 0;
   text-align: left;
+}
+.record-dialog-phone .record-value-wrap.with-links > :is(.cell-link, .cell-link-text) {
+  padding-left: 0;
+}
+/* In full, for those who only read the record as well. */
+.record-dialog-phone :is(.record-value-wrap.with-links, .record-value.readonly) :is(.cell-link, .cell-link-text) {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 /* Linked records open on a tap: as high as a finger needs, with the gap. */
 .record-dialog-phone .record-value-wrap.with-links > .record-value-links:has(> a.relation-chip) {
@@ -787,7 +846,8 @@ html.keyboard-docked .record-dialog-phone > .modal-heading {
 .phone-action-tile > svg {
   color: var(--secondary);
 }
-.phone-action-tile[aria-pressed="true"] > svg {
+.phone-action-tile[aria-pressed="true"] > svg,
+.phone-action-tile > svg.starred {
   color: var(--warn);
 }
 .phone-action-tile:active {
@@ -1031,6 +1091,34 @@ input.phone-quick-title:focus {
 }
 .phone-tool-sheet .chip-panel-actions .button {
   min-height: 44px;
+}
+.phone-tool-sheet .chip-panel-actions > .phone-add-condition {
+  flex: 1 0 100%;
+}
+/* One's own filters: 44 px for a finger. */
+.phone-tool-sheet .personal-filter-bar button {
+  min-width: var(--control-touch);
+  min-height: var(--control-touch);
+}
+/* The visible properties as one group of rows. */
+.phone-tool-sheet .chip-property-list {
+  gap: 0;
+  max-height: none;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.phone-tool-sheet .chip-property-list .checkbox-label {
+  min-height: 50px;
+  padding-block: var(--space-3);
+  font-size: var(--text-base);
+}
+.phone-tool-sheet .chip-property-list .checkbox-label + .checkbox-label {
+  border-top: 1px solid var(--border);
+}
+.phone-tool-sheet .chip-panel-actions .text-button {
+  min-height: var(--control-touch);
 }
 /* The sheet title already names the group. Keep the fieldset legend for
    assistive technology and the shared chip grid for radio + label. */

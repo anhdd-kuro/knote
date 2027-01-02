@@ -12,16 +12,16 @@
 import { z } from "zod";
 import { errorText } from "@/modules/platform/error-message";
 import { useId, useState } from "react";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useOnce } from "@/modules/ui/ui/use-once";
 import { Globe, Plus, Trash } from "@phosphor-icons/react";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { SettingGroup, SettingRow, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveActions, useSaveButton } from "@/modules/ui/ui/form-primitives";
 import { api } from "@/modules/ui/ui/ui";
-import { useAdmin } from "../admin-context";
+import { useAdmin, useAdminData } from "../admin-context";
 import { BrandAssetRow, uploadBrandFile, type BrandSlot } from "../brand-assets";
 import type { JsonValue } from "@/modules/shared/json-value";
 
@@ -45,9 +45,9 @@ const loadBranding = () => api<AdminBranding>("/api/command", { action: "admin.b
 
 export default function BrandingSettings() {
   const t = useT();
-  const { onError, data } = useAdmin();
-  const [view, setView] = useState<AdminBranding | null>(null);
-  const call = async (body: Command) => {
+  const { onError, data } = useAdminData();
+  const { data: view, error, reload, set: setView } = useLoad(loadBranding, { onError });
+  const call = async (body: Record<string, unknown>) => {
     try {
       setView(await api<AdminBranding>("/api/command", body));
       return true;
@@ -56,8 +56,12 @@ export default function BrandingSettings() {
       return false;
     }
   };
-  useAbortableTask(loadBranding, { onSuccess: setView, onError: (error) => onError(error.message) });
-  if (!view) return null;
+  if (!view)
+    return (
+      <SettingGroup id="branding" title={t("Branding der Instanz", "Instance branding")}>
+        <GroupLoading error={error} onRetry={reload} />
+      </SettingGroup>
+    );
   const workspaces = (data?.workspaces ?? []).map((w) => ({ id: w.id, name: w.name }));
   return (
     <>

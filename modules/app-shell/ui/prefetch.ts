@@ -16,7 +16,7 @@ import { formatHeaders } from "@/modules/shared/document-format";
 import { parsePageLocation } from "@/modules/ui/page-location";
 import { pageRequest, withPageRows } from "@/modules/database-model/ui/page-rows";
 
-export const PREFETCH_HEADER = "X-Flowplan-Prefetch";
+const PREFETCH_HEADER = "X-Flowplan-Prefetch";
 export const INTENT_DELAY = 80;
 // A copy younger than this is not loaded again.
 const FRESH_MS = 30_000;

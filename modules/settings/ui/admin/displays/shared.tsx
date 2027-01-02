@@ -3,13 +3,14 @@
 // member paired themselves (../../user/displays.tsx, #1516) share: loading
 // and changing them, pairing with the code a screen shows (also from its QR
 // code), and the list. `view.own` tells the two apart.
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode, useContext, type Ref } from "react";
 import { Monitor } from "@phosphor-icons/react";
 import type { AdminDisplay, AdminDisplays } from "@/modules/displays/admin";
 import type { PendingDisplay } from "@/modules/displays/pairing";
 import { clockOptions } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { parseSettingsHash, settingsHash, type SettingsArea } from "@/modules/settings-kit/settings-sections";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
@@ -17,6 +18,7 @@ import { SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primi
 import { useInterval, useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { api } from "@/modules/ui/ui/ui";
+import { RefreshSignal } from "@/modules/ui/ui/use-load";
 import { useUserSettings } from "../../user-context";
 import { itemName, kindNames, pairingWorkspace, platformNames, roomOpenTo, showingName, typeNames } from "./names";
 
@@ -24,9 +26,10 @@ export type DisplaysData = { view: AdminDisplays | null; post: (body: Parameters
 // `fresh`: loads again when it changes.
 export function useDisplays(endpoint: string, onError: (message: string) => void, fresh?: boolean): DisplaysData {
   const [view, setView] = useState<AdminDisplays | null>(null);
+  const signal = useContext(RefreshSignal);
   const [round, setRound] = useState(0);
   const load = useCallback(async (signal: AbortSignal) => ({ fresh, view: await api<AdminDisplays>(endpoint, undefined, {}, signal) }), [endpoint, fresh]);
-  useAbortableTask(load, { reload: round, onSuccess: (answer) => setView(answer.view), onError: (e) => onError(e.message) });
+  useAbortableTask(load, { reload: round + signal, onSuccess: (answer) => setView(answer.view), onError: (e) => onError(e.message) });
   // Who is online changes without anybody clicking here.
   useInterval(() => {
     if (document.visibilityState === "visible") setRound((n) => n + 1);
@@ -142,6 +145,7 @@ export function usePairing({ endpoint, post, home }: Pick<DisplaysData, "post"> 
   const fieldId = useId();
   const [code, setCode] = useState(linkedCode);
   const [device, setDevice] = useState<PendingDisplay | null>(null);
+  const inline = useInlineForm<HTMLFormElement>(!!device, () => document.getElementById(fieldId));
   const [status, run] = useSaveState();
   // Another QR code scanned while the page is open.
   useWindowListener("hashchange", () => {
@@ -188,7 +192,9 @@ export function usePairing({ endpoint, post, home }: Pick<DisplaysData, "post"> 
       </form>
     ) : (
       <PairForm
+        root={inline.form}
         view={view}
+        code={code}
         device={device}
         busy={status.state === "saving"}
         onCancel={() => setDevice(null)}
@@ -214,14 +220,18 @@ type PairFields = { name: string; kind: AdminDisplay["kind"]; workspaceId: strin
 export const KINDS = ["wall", "room", "door"] as const;
 
 function PairForm({
+  root,
   view,
+  code,
   device,
   busy,
   onPair,
   onDecline,
   onCancel,
 }: {
+  root: Ref<HTMLFormElement>;
   view: AdminDisplays;
+  code: string;
   device: PendingDisplay;
   busy: boolean;
   onPair: (fields: PairFields) => void;
@@ -253,6 +263,7 @@ function PairForm({
   const kinds = kindNames(t);
   return (
     <form
+      ref={root}
       onSubmit={(e) => {
         e.preventDefault();
         const existing = view.displays.find((d) => d.id === displayId);
@@ -263,6 +274,7 @@ function PairForm({
         label={[platformNames(t)[device.platform], device.model].filter(Boolean).join(" · ")}
         description={t("Koppel es nur, wenn du genau diesen Code gerade auf dem Bildschirm vor dir siehst.", "Only pair it if you see exactly this code on the screen in front of you.")}
       >
+        <strong className="setting-value display-code">{code}</strong>
         <button type="button" className="button" disabled={busy} onClick={onDecline}>
           {t("Ablehnen", "Decline")}
         </button>

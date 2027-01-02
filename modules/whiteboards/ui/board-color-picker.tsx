@@ -3,7 +3,8 @@
 // the handwriting and PDF annotations (modules/notebooks/ui/ink/color-picker.tsx) with
 // the colours used lately – the same list on this device as there
 // (modules/notebooks/ink/presets.ts). In the style bar it opens as a small menu under the
-// bar; in a tool's options (pen, notes) it unfolds in place.
+// bar, on phones as a sheet; in a tool's options (pen, notes) it unfolds in
+// place.
 import { ARRANGE_ANCHOR, ARRANGE_COLOUR_MENU } from "./arrange-styles";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { ColorPicker } from "@/modules/notebooks/ui/ink/color-picker";
 import { loadRecentColors, rememberColor } from "@/modules/notebooks/ink/presets";
 import { isHexColor } from "@/modules/whiteboards/whiteboard-own-colors";
 import { fitBarMenu } from "./item-tools";
+import { BarMenu, useBoardSheet } from "./board-sheet";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 const FALLBACK = "#1f2937";
@@ -39,7 +41,8 @@ export function BoardColorPicker({
   const anchor = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const own = isOwn(value, presets);
-  const popup = open && !inline;
+  const sheet = useBoardSheet();
+  const popup = open && !inline && !sheet;
   useEventListener(popup ? globalThis.document : null, "pointerdown", (event) => {
     if (!(event.target instanceof Node && anchor.current?.contains(event.target))) setOpen(false);
   }, true);
@@ -49,7 +52,7 @@ export function BoardColorPicker({
     setOpen(false);
     trigger.current?.focus();
   }, true);
-  useBackLayer(open && !inline, () => setOpen(false));
+  useBackLayer(open && !inline && !sheet, () => setOpen(false));
   const commit = (color: string) => {
     onPick(color, true);
     if (!presets.some((p) => p.toLowerCase() === color.toLowerCase())) setRecent(rememberColor(color));
@@ -82,10 +85,10 @@ export function BoardColorPicker({
             {picker}
           </span>
         ) : (
-          <span ref={fitBarMenu} className={ARRANGE_COLOUR_MENU} role="dialog" aria-label={label} onKeyDown={(e) => e.stopPropagation()}>
+          <BarMenu panel={{ ref: fitBarMenu, onKeyDown: (e) => e.stopPropagation() }} className={ARRANGE_COLOUR_MENU} label={label} onClose={() => setOpen(false)}>
             {picker}
             <small className="wb-own-color-hint">{t("Bleibt auch auf der dunklen Fläche so.", "Stays like this on the dark canvas too.")}</small>
-          </span>
+          </BarMenu>
         ))}
     </span>
   );

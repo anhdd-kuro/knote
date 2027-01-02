@@ -8,6 +8,7 @@ import { formatDateTime } from "@/modules/ui/clock";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
+import * as Menu from "@/modules/documents/ui/page-menu";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { loadView } from "@/modules/ui/ui/load-view";
 import {
@@ -27,7 +28,7 @@ import {
   TreeStructure,
   UploadSimple,
 } from "@phosphor-icons/react";
-import { useContext, useId, useRef, useState, useMemo } from "react";
+import { useContext, useId, useRef, useState, useMemo, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePanelKey, usePanelQuery, useQuerySession, waitForInput, WorkspaceQueryScope } from "@/modules/ui/ui/query-boundary";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -236,7 +237,7 @@ export function ContactsMenu(props: ContactsMenuProps) {
   return <PageContactsMenu key={JSON.stringify([account, workspace, props.pageId])} {...props} />;
 }
 
-function PageContactsMenu({ pageId, title, editable, selected, onChanged, onError }: ContactsMenuProps) {
+function useContactsMenu({ pageId, title, editable, selected, onChanged, onError }: ContactsMenuProps) {
   const t = useT();
   const client = useQueryClient();
   const session = useQuerySession();
@@ -286,7 +287,7 @@ function PageContactsMenu({ pageId, title, editable, selected, onChanged, onErro
       const details = [
         r.updated || r.skipped ? t(`${r.updated} aktualisiert, ${r.skipped} übersprungen (aus LDAP)`, `${r.updated} updated, ${r.skipped} skipped (from LDAP)`) : "",
         // The company as a link (#1444): new company records, or names left unlinked.
-        r.companiesCreated ? r.companiesCreated === 1 ? t("1 Firma neu angelegt", "1 company added") : t(`${r.companiesCreated} Firmen neu angelegt`, `${r.companiesCreated} companies added`) : "",
+        r.companiesCreated ? r.companiesCreated === 1 ? t("1 Firma neu erstellt", "1 company added") : t(`${r.companiesCreated} Firmen neu erstellt`, `${r.companiesCreated} companies added`) : "",
         r.companiesMissing ? r.companiesMissing === 1 ? t("1 Firma nicht verknüpft", "1 company not linked") : t(`${r.companiesMissing} Firmen nicht verknüpft`, `${r.companiesMissing} companies not linked`) : "",
       ].filter(Boolean);
       showToast({
@@ -308,70 +309,57 @@ function PageContactsMenu({ pageId, title, editable, selected, onChanged, onErro
     "Nur für Administratoren, Konten mit LDAP-Anmeldung und Mitglieder, die in einen Arbeitsbereich eingeladen wurden – nicht für Gäste.",
     "Only for administrators, accounts that sign in with LDAP and members invited to a workspace – not for guests.",
   );
-  const exportAll = (rowIds?: string[]) => {
-    downloadVCards(pageId, title || "Kontakte", rowIds).catch((e) => onError(friendlyError(e instanceof Error ? e : undefined)));
-  };
-  return (
+  const exportAll = (rowIds?: string[]) => downloadVCards(pageId, title || "Kontakte", rowIds).catch((e) => onError(friendlyError(e instanceof Error ? e : undefined)));
+  const items = (
     <>
-      <Dropdown.Root onOpenChange={(open) => {
-        if (open) return refreshStatus();
-      }}>
-        <Dropdown.Trigger asChild>
-          <button title={t("Kontakte: Import, Export, Abgleich", "Contacts: import, export, sync")} aria-label={t("Kontakte", "Contacts")} aria-busy={busy || undefined}>
-            <AddressBook size={17} />
-          </button>
-        </Dropdown.Trigger>
-        <Dropdown.Portal>
-          <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown" align="end" sideOffset={4}>
-            {editable && status?.available && (
-              <Dropdown.Item className="dropdown-item" disabled={!directory} onSelect={() => setDialog("ldap")}>
-                <TreeStructure />
-                <span>
-                  {t("Aus LDAP importieren …", "Import from LDAP …")}
-                  {!directory && <small className={HINT}>{directoryHint}</small>}
-                </span>
-              </Dropdown.Item>
-            )}
-            {editable && status?.connected && (
-              <Dropdown.Item className="dropdown-item" disabled={busy || !status.available || !directory} onSelect={() => {
-                sync().catch((e) => onError(friendlyError(e instanceof Error ? e : undefined)));
-              }}>
-                <ArrowsClockwise />
-                <span>
-                  {t("Jetzt abgleichen", "Sync now")}
-                  {status.lastSync && <small className={HINT}>{syncSummary(status.lastSync, t)}</small>}
-                </span>
-              </Dropdown.Item>
-            )}
-            {editable && (status?.available || status?.connected) && <Dropdown.Separator className="dropdown-separator" />}
-            {editable && (
-              <Dropdown.Item className="dropdown-item" disabled={busy} onSelect={() => file.current?.click()}>
-                <UploadSimple />
-                {t("vCard importieren (.vcf) …", "Import vCard (.vcf) …")}
-              </Dropdown.Item>
-            )}
-            <Dropdown.Item className="dropdown-item" onSelect={() => exportAll()}>
-              <DownloadSimple />
-              {t("Alle als vCard exportieren", "Export all as vCard")}
-            </Dropdown.Item>
-            {selected.length > 0 && (
-              <Dropdown.Item className="dropdown-item" onSelect={() => exportAll(selected)}>
-                <DownloadSimple />
-                {t(`Auswahl als vCard exportieren (${selected.length})`, `Export selection as vCard (${selected.length})`)}
-              </Dropdown.Item>
-            )}
-            <Dropdown.Item className="dropdown-item" onSelect={() => setDialog("duplicates")}>
-              <ArrowsMerge />
-              {t("Dubletten finden …", "Find duplicates …")}
-            </Dropdown.Item>
-            <Dropdown.Separator className="dropdown-separator" />
-            <Dropdown.Item className="dropdown-item" onSelect={() => setDialog("carddav")}>
-              <AddressBook />
-              {t("Als Adressbuch abonnieren (CardDAV) …", "Subscribe as address book (CardDAV) …")}
-            </Dropdown.Item>
-          </MenuContent>
-        </Dropdown.Portal>
-      </Dropdown.Root>
+      {editable && status?.available && (
+        <Dropdown.Item className="dropdown-item" disabled={!directory} onSelect={() => setDialog("ldap")}>
+          <TreeStructure />
+          <span>
+            {t("Aus LDAP importieren …", "Import from LDAP …")}
+            {!directory && <small className={HINT}>{directoryHint}</small>}
+          </span>
+        </Dropdown.Item>
+      )}
+      {editable && status?.connected && (
+        <Dropdown.Item className="dropdown-item" disabled={busy || !status.available || !directory} onSelect={() => sync().catch((e) => onError(friendlyError(e instanceof Error ? e : undefined)))}>
+          <ArrowsClockwise />
+          <span>
+            {t("Jetzt abgleichen", "Sync now")}
+            {status.lastSync && <small className={HINT}>{syncSummary(status.lastSync, t)}</small>}
+          </span>
+        </Dropdown.Item>
+      )}
+      {editable && (status?.available || status?.connected) && <Dropdown.Separator className="dropdown-separator" />}
+      {editable && (
+        <Dropdown.Item className="dropdown-item" disabled={busy} onSelect={() => file.current?.click()}>
+          <UploadSimple />
+          {t("vCard importieren (.vcf) …", "Import vCard (.vcf) …")}
+        </Dropdown.Item>
+      )}
+      <Dropdown.Item className="dropdown-item" onSelect={() => exportAll()}>
+        <DownloadSimple />
+        {t("Alle als vCard exportieren", "Export all as vCard")}
+      </Dropdown.Item>
+      {selected.length > 0 && (
+        <Dropdown.Item className="dropdown-item" onSelect={() => exportAll(selected)}>
+          <DownloadSimple />
+          {t(`Auswahl als vCard exportieren (${selected.length})`, `Export selection as vCard (${selected.length})`)}
+        </Dropdown.Item>
+      )}
+      <Dropdown.Item className="dropdown-item" onSelect={() => setDialog("duplicates")}>
+        <ArrowsMerge />
+        {t("Dubletten finden …", "Find duplicates …")}
+      </Dropdown.Item>
+      <Dropdown.Separator className="dropdown-separator" />
+      <Dropdown.Item className="dropdown-item" onSelect={() => setDialog("carddav")}>
+        <AddressBook />
+        {t("Als Adressbuch abonnieren (CardDAV) …", "Subscribe as address book (CardDAV) …")}
+      </Dropdown.Item>
+    </>
+  );
+  const layers = (
+    <>
       <input
         ref={file}
         type="file"
@@ -404,6 +392,50 @@ function PageContactsMenu({ pageId, title, editable, selected, onChanged, onErro
           onChange={(on, properties) => refreshStatus({ carddav: on, ...(!!properties && { carddavProperties: properties }) })}
         />
       )}
+    </>
+  );
+  return { items, layers, busy, load: () => refreshStatus() };
+}
+
+
+
+// The "Kontakte" menu of the database toolbar.
+function PageContactsMenu(props: ContactsMenuProps) {
+  const t = useT();
+  const { items, layers, busy, load } = useContactsMenu(props);
+  return (
+    <>
+      <Dropdown.Root onOpenChange={(open) => { if (open) load().catch((e) => props.onError(friendlyError(e instanceof Error ? e : undefined))); }}>
+        <Dropdown.Trigger asChild>
+          <button title={t("Kontakte: Import, Export, Abgleich", "Contacts: import, export, sync")} aria-label={t("Kontakte", "Contacts")} aria-busy={busy || undefined}>
+            <AddressBook size={17} />
+          </button>
+        </Dropdown.Trigger>
+        <Dropdown.Portal>
+          <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown" align="end" sideOffset={4}>
+            {items}
+          </MenuContent>
+        </Dropdown.Portal>
+      </Dropdown.Root>
+      {layers}
+    </>
+  );
+}
+
+// The same as a level of another menu (modules/screens/ui/database-phone-embed.tsx).
+export function ContactsLevel({ children, ...props }: ContactsMenuProps & { children: (level: ReactNode) => ReactNode }) {
+  const t = useT();
+  const { items, layers } = useContactsMenu(props);
+  return (
+    <>
+      {children(
+        <Menu.Sub label={t("Kontakte", "Contacts")} icon={<AddressBook />}>
+          <div role="none">
+            {items}
+          </div>
+        </Menu.Sub>,
+      )}
+      {layers}
     </>
   );
 }
@@ -439,12 +471,12 @@ function UnitNode({
   const error = listing.isError && friendlyError(listing.error);
   const following = subscribed.some((s) => s.toLowerCase() === unit.dn.toLowerCase());
   return (
-    <li role="treeitem" aria-expanded={open} aria-selected={chosen === unit.dn}>
+    <li>
       <div className="group flex items-center gap-0.5 rounded-[0.375rem] data-active:bg-blue-light" data-active={chosen === unit.dn || undefined}>
-        <button type="button" className="icon-button size-6 min-w-6" aria-label={open ? t("Zuklappen", "Collapse") : t("Aufklappen", "Expand")} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="icon-button size-6 min-w-6" aria-expanded={open} aria-label={t(`Einheiten in „${unit.name}“`, `Units in “${unit.name}”`)} onClick={() => setOpen((v) => !v)}>
           {open ? <CaretDown size={13} /> : <CaretRight size={13} />}
         </button>
-        <button type="button" className="flex min-w-0 flex-1 items-center justify-start gap-1.5 px-1.5 py-1.25 text-left text-md text-foreground cursor-pointer group-data-active:font-semibold group-data-active:text-accent-strong" onClick={() => onChoose(unit)} title={unit.dn}>
+        <button type="button" className="flex min-w-0 flex-1 items-center justify-start gap-1.5 px-1.5 py-1.25 text-left text-md text-foreground cursor-pointer group-data-active:font-semibold group-data-active:text-accent-strong" aria-current={chosen === unit.dn || undefined} onClick={() => onChoose(unit)} title={unit.dn}>
           <FolderSimple size={16} aria-hidden />
           <span className="truncate">{unit.name}</span>
           {following && <span className={cn("ldap-marker", SMALL_MARKER)}>{t("folgt", "following")}</span>}
@@ -453,7 +485,7 @@ function UnitNode({
       {open && (
         <ul role="group" className="m-0 list-none py-0 pr-0 pl-4">
           {error && <li className="error small">{error}</li>}
-          {!children && !error && <li className="muted small">{t("Lädt …", "Loading …")}</li>}
+          {!children && !error && <li className="muted small">{t("Wird geladen …", "Loading …")}</li>}
           {children?.map((child) => (
             <UnitNode key={child.dn} unit={child} pageId={pageId} depth={depth + 1} chosen={chosen} subscribed={subscribed} onChoose={onChoose} />
           ))}
@@ -627,7 +659,7 @@ function LdapImportDialog({
               {t("Alle auswählen", "Select all")}
             </label>
           )}
-          {!people && !error && <p className="muted small">{t("Lädt …", "Loading …")}</p>}
+          {!people && !error && <p className="muted small">{t("Wird geladen …", "Loading …")}</p>}
           {people && !people.length && <p className="muted small">{t("Keine Personen in dieser OU.", "No people in this OU.")}</p>}
           <ul className="display-grid m-0 list-none gap-0.5 p-0">
             {people?.map((p) => (

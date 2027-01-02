@@ -35,7 +35,7 @@ test("a page made elsewhere is known although its signal came while it was being
   await page.clock.fastForward(1_000);
   opening.resolve();
   await page.getByRole("button", { name: "Seitenaktionen" }).click();
-  await page.getByRole("menuitem", { name: "Verschieben", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Verschieben …", exact: true }).click();
   const search = page.getByRole("dialog", { name: "Seite verschieben" }).getByRole("combobox", { name: "Ziel suchen" });
   await expect(search).toBeEnabled({ timeout: 15_000 });
 });

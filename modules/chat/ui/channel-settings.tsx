@@ -654,7 +654,7 @@ function MembersSection({
               : people.length === 1
                 ? t("1 Person", "1 person")
                 : t(`${people.length} Personen`, `${people.length} people`)
-            : t("Lädt …", "Loading…")
+            : t("Wird geladen …", "Loading …")
         }
       >
         <ul className="m-0 list-none px-0 py-1" aria-label={t("Mitglieder", "Members")}>
@@ -678,12 +678,12 @@ function MembersSection({
                 </span>
                 <span className="no-select flex flex-wrap justify-end gap-2 at-sheet:ml-auto">
                   {isChannel && channel.mayAdmin && p.admin === null && (
-                    <button type="button" className={PERSON_BUTTON} onClick={() => runSettingsAction(act({ action: "chat.channel.admins", channelId: channel.id, add: [p.id] }))}>
+                    <button type="button" className={PERSON_BUTTON} aria-label={`${t("Zum Admin machen", "Make admin")}: ${p.name}`} onClick={() => runSettingsAction(act({ action: "chat.channel.admins", channelId: channel.id, add: [p.id] }))}>
                       {t("Zum Admin machen", "Make admin")}
                     </button>
                   )}
                   {isChannel && channel.mayAdmin && p.admin === "promoted" && (
-                    <button type="button" className={PERSON_BUTTON} onClick={() => runSettingsAction(act({ action: "chat.channel.admins", channelId: channel.id, remove: [p.id] }))}>
+                    <button type="button" className={PERSON_BUTTON} aria-label={`${t("Admin entfernen", "Remove admin")}: ${p.name}`} onClick={() => runSettingsAction(act({ action: "chat.channel.admins", channelId: channel.id, remove: [p.id] }))}>
                       {t("Admin entfernen", "Remove admin")}
                     </button>
                   )}
@@ -761,7 +761,7 @@ function RightsSection({ channel, status, update }: { channel: ChannelSummary; s
           <Switch checked={r.threadsOnly} disabled={locked} label={t("Threads erzwingen", "Replies in threads only")} onChange={(on) => runSettingsAction(update({ threadsOnly: on }))} />
         </Row>
         <Row label={t("Langsamer Modus", "Slow mode")} htmlFor={`${id}-slow`} hint={t("Höchstens eine Nachricht pro Person in dieser Zeit. Kanal-Admins sind ausgenommen.", "At most one message per person in this time. Channel admins are exempt.")}>
-          <select id={`${id}-slow`} className="input control-md" value={r.slowMode ?? ""} disabled={locked} onChange={(e) => runSettingsAction(update({ slowMode: e.target.value ? Number(e.target.value) : null }))}>
+          <Select id={`${id}-slow`} className="input control-md" value={r.slowMode ?? ""} disabled={locked} onChange={(e) => runSettingsAction(update({ slowMode: e.target.value ? Number(e.target.value) : null }))}>
             <option value="">{t("Aus", "Off")}</option>
             {[...new Set([...SLOW_MODE_CHOICES, ...(r.slowMode ? [r.slowMode] : [])])]
               .sort((a, b) => a - b)
@@ -770,7 +770,7 @@ function RightsSection({ channel, status, update }: { channel: ChannelSummary; s
                   {slowLabel(s)}
                 </option>
               ))}
-          </select>
+          </Select>
         </Row>
       </SettingsGroup>
       <SettingsGroup title={t("Erwähnungen und Anrufe", "Mentions and calls")}>
@@ -1087,11 +1087,11 @@ function WebhooksSection({ channel }: { channel: ChannelSummary }) {
                   </small>
                 </span>
                 <span className="no-select ml-7.5 flex flex-wrap gap-2">
-                  <button type="button" className={PERSON_BUTTON} onClick={() => runSettingsAction(regenerate(w))} disabled={channel.archived}>
+                  <button type="button" className={PERSON_BUTTON} aria-label={`${t("Neu erzeugen", "Regenerate")}: ${w.name}`} onClick={() => runSettingsAction(regenerate(w))} disabled={channel.archived}>
                     <ArrowsClockwise size={14} aria-hidden="true" />
                     {t("Neu erzeugen", "Regenerate")}
                   </button>
-                  <button type="button" className={cn(PERSON_BUTTON, "danger")} onClick={() => runSettingsAction(revoke(w))}>
+                  <button type="button" className={cn(PERSON_BUTTON, "danger")} aria-label={`${t("Widerrufen", "Revoke")}: ${w.name}`} onClick={() => runSettingsAction(revoke(w))}>
                     <Trash size={14} aria-hidden="true" />
                     {t("Widerrufen", "Revoke")}
                   </button>

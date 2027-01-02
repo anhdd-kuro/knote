@@ -12,7 +12,7 @@ import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useQuerySession } from "@/modules/ui/ui/query-boundary";
 import { documentFailed } from "./document-action";
-import { useCallback, useId, useState, useMemo } from "react";
+import { useCallback, useId, useState, useMemo, useRef } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatHeaders } from "@/modules/shared/document-format";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
@@ -21,6 +21,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Books, GearSix, Lock, MagnifyingGlass,
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { SearchFailed } from "@/modules/ui/ui/load-state";
 import { PageIcon } from "@/modules/ui/ui/ui";
+import { focusSoon } from "@/modules/ui/ui/focus-after";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { CoverFrame } from "@/modules/document-model/ui/cover-frame";
 import { SpaceIcon, SubspaceIcon } from "@/modules/workspaces/ui/space-appearance";
@@ -252,7 +253,7 @@ function Subspaces({ subspaces, pages }: { subspaces: Space[]; pages: Page[] }) 
             <a className="subspace-card-head flex items-center gap-fixed-8 [font-weight:600] [text-decoration:none]" href={`#${sub.library ? libraryHash(sub.id) : subspaceHash(sub.id)}`}>
               <SubspaceIcon space={sub} />
               <span className="subspace-card-name min-w-[0] wrap-anywhere">{sub.name}</span>
-              {sub.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Own access")} />}
+              {sub.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Separate access")} />}
               <span className="subspace-card-count inline-flex items-center gap-fixed-4 ml-auto text-muted-foreground [font-size:var(--text-sm)] [font-weight:400] whitespace-nowrap">
                 {pagesLabel(t, pages.filter((p) => p.space_id === sub.id).length)} <ArrowRight size={13} aria-hidden />
               </span>
@@ -377,9 +378,13 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const title = untitled(t, page.title);
-  const save = async () => {
+  const rename = useRef<HTMLButtonElement>(null);
+  // Ended by key: the focus goes back to the pencil that opened the field.
+  const back = () => focusSoon(() => rename.current, document.body);
+  const save = async (byKey = false) => {
     const next = (draft ?? "").trim();
     if (saving) return;
+    if (byKey) back();
     if (!onRename || !next || next === page.title) return setDraft(null);
     setSaving(true);
     try {
@@ -387,6 +392,7 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
       if (result !== null && result !== false) setDraft(null);
     } catch (error) {
       documentFailed(error);
+      if (byKey) back();
     }
     setSaving(false);
   };
@@ -402,15 +408,16 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
           readOnly={saving}
-          onBlur={save}
+          onBlur={() => { save().catch(console.error); }}
           onKeyDown={(e) => {
             if (saving || e.nativeEvent.isComposing) return;
             if (e.key === "Enter") {
               e.preventDefault();
-              e.currentTarget.blur();
+              save(true).catch(console.error);
             } else if (e.key === "Escape") {
               e.preventDefault();
               setDraft(null);
+              back();
             }
           }}
         />
@@ -421,6 +428,7 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
       <h1>{title}</h1>
       {onRename && (
         <button
+          ref={rename}
           type="button"
           className="icon-button library-rename"
           disabled={saving}

@@ -25,6 +25,9 @@ const tmpl = z.string().max(20_000);
 const shortTmpl = z.string().max(2_000);
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 
+// The widest gap of an hourly schedule, in hours.
+export const HOURLY_MAX = 24;
+
 // Where page events are watched: the whole workspace, one space, or below a
 // page (only its direct children or everything below).
 export const scopeSchema = z.discriminatedUnion("kind", [
@@ -171,13 +174,17 @@ const NODE_TEXT = {
       "The deadline for a record's first response or resolution is about to pass or has passed (the database's SLA).",
     ],
   },
+  "trigger.record.button": {
+    name: ["Knopf gedrückt", "Button pressed"],
+    description: ["Jemand drückt in einem Eintrag einen Knopf (eine Eigenschaft der Datenbank).", "Someone presses a button in a record (a property of the database)."],
+  },
   "trigger.form.submitted": {
     name: ["Formularantwort", "Form answer"],
     description: ["Jemand schickt das Formular einer Datenbank ab.", "Someone submits a database's form."],
   },
   "trigger.schedule": {
     name: ["Zeitplan", "Schedule"],
-    description: ["Täglich, wöchentlich oder monatlich zu einer Uhrzeit.", "Daily, weekly or monthly at a time."],
+    description: ["Alle N Stunden zu einer Minute; täglich, wöchentlich oder monatlich zu einer Uhrzeit.", "Every N hours at a minute; daily, weekly or monthly at a time."],
   },
   "trigger.page.created": {
     name: ["Neue Seite", "New page"],
@@ -625,6 +632,17 @@ export const NODE_TYPES: NodeSpec[] = [
     ports: out,
     outputs: [recordOut(), { key: "level", label: OUT.level, type: "text" }, { key: "target", label: OUT.slaTarget, type: "text" }],
   }),
+  // A button property pressed in a record (#2087, modules/shared/record-button.ts).
+  spec({
+    type: "trigger.record.button",
+    category: "trigger",
+    icon: "CursorClick",
+    inline: true,
+    event: "record.button",
+    config: z.object({ database: id, field: id }),
+    ports: out,
+    outputs: [recordOut(), actorOut],
+  }),
   spec({
     type: "trigger.form.submitted",
     category: "trigger",
@@ -645,14 +663,19 @@ export const NODE_TYPES: NodeSpec[] = [
     icon: "Clock",
     inline: false,
     event: "schedule",
-    config: z.object({
-      freq: z.enum(["daily", "weekly", "monthly"]).default("daily"),
-      interval: z.number().int().min(1).max(365).default(1),
-      weekday: z.number().int().min(1).max(7).default(1),
-      day: z.number().int().min(1).max(31).default(1),
-      time: time.default("09:00"),
-      timeZone: z.string().min(1).max(100).optional(),
-    }),
+    // hourly (#2119): every `interval` hours (at most a day) at `minute`;
+    // weekday, day and time belong to the other rhythms.
+    config: z
+      .object({
+        freq: z.enum(["hourly", "daily", "weekly", "monthly"]).default("daily"),
+        interval: z.number().int().min(1).max(365).default(1),
+        weekday: z.number().int().min(1).max(7).default(1),
+        day: z.number().int().min(1).max(31).default(1),
+        minute: z.number().int().min(0).max(59).default(0),
+        time: time.default("09:00"),
+        timeZone: z.string().min(1).max(100).optional(),
+      })
+      .refine((c) => c.freq !== "hourly" || c.interval <= HOURLY_MAX, { path: ["interval"], message: `At most ${HOURLY_MAX} hours` }),
     ports: out,
     outputs: [{ key: "slot", label: OUT.slot, type: "object", children: [{ key: "date", label: OUT.date, type: "date" }, { key: "time", label: OUT.time, type: "text" }] }],
   }),
@@ -1432,7 +1455,7 @@ export function runsInline(node: Pick<WorkflowNode, "type" | "config">) {
 }
 export const TRIGGER_EVENTS = NODE_TYPES.filter((n) => n.event).map((n) => n.event!);
 // Triggers on one database: their scope is the database.
-export const RECORD_TRIGGERS = new Set(["trigger.record.created", "trigger.record.changed", "trigger.record.done", "trigger.form.submitted", "trigger.record.date", "trigger.record.sla"]);
+export const RECORD_TRIGGERS = new Set(["trigger.record.created", "trigger.record.changed", "trigger.record.done", "trigger.form.submitted", "trigger.record.date", "trigger.record.sla", "trigger.record.button"]);
 // The scope a trigger is looked up by (workflow_triggers.scope_id): the
 // database of record triggers, the address of the e-mail trigger, the
 // journal of the journal trigger ('' = all), the Flowlet of its trigger,

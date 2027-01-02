@@ -47,6 +47,7 @@ import {
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { drawsWith, isEraser, notePen, notePenActivity, onPencilAction as subscribePencilActions, palmLikely, penOnlySetting, samples, stylusTouch, type PencilAction } from "@/modules/notebooks/stylus";
+import { colorName } from "@/modules/shared/color-names";
 import { FRAME_VIEW, distance, frameZoom, framePan, framePinch, midpoint, pinchFactor, resizeView, settleView, wheelFactor, type FrameView, type XY } from "@/modules/shared/pinch-zoom";
 import { MARKUP_ZOOM, clampView, imageToScreen, pixelScale, screenToImage, stepView, wheelPan } from "@/modules/documents/image-markup-view";
 import {
@@ -79,7 +80,7 @@ import {
 } from "@/modules/documents/image-markup-edit";
 import { Modal } from "@/modules/ui/ui/ui";
 import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
-import { shortcutLetter } from "@/modules/ui/keymap";
+import { shortcutLetter, singleKeyOff, singleKeysOn } from "@/modules/ui/keymap";
 
 export { parseShapes, shapeHit, type Shape };
 type Tool = "select" | "pen" | "marker" | "arrow" | "rect" | "ellipse" | "text" | "eraser";
@@ -863,7 +864,8 @@ function ImageForm({
         return;
       }
     }
-    if (event.key === "+" || event.key === "=") zoomBy(1);
+    if (singleKeyOff(event)) return;
+      if (event.key === "+" || event.key === "=") zoomBy(1);
     else if (event.key === "-" || event.key === "−") zoomBy(-1);
     else if (event.key === "0") fitView();
     else return;
@@ -922,7 +924,7 @@ function ImageForm({
   }
 
   // A single key in a title, where keyboard hints are shown.
-  const plainKey = (key: string) => (keyHints.visible ? ` (${key})` : "");
+  const plainKey = (key: string) => (keyHints.visible && singleKeysOn() ? ` (${key})` : "");
   const scale = pixelScale(view, layout.fit);
   // Where the text being typed sits on the canvas (it follows the view), in
   // the size it is drawn in.
@@ -1074,7 +1076,8 @@ function ImageForm({
                 type="button"
                 role="radio"
                 aria-checked={color === c}
-                aria-label={t(`Farbe ${c}`, `Colour ${c}`)}
+                aria-label={t(`Farbe ${colorName(c, t)}`, `Colour ${colorName(c, t)}`)}
+                title={colorName(c, t)}
                 className={`annotator-color${color === c ? " active" : ""}`}
                 style={{ "--swatch": c } }
                 onClick={() => pickColor(c)}
@@ -1193,14 +1196,14 @@ function ImageForm({
             {error}
           </p>
         )}
-        <div className="modal-actions">
-          <button type="button" className="button" onClick={onClose}>
-            {t("Abbrechen", "Cancel")}
-          </button>
-          <button type="button" className="button primary" disabled={!ready || busy} onClick={save}>
-            {busy ? t("Wird gespeichert …", "Saving …") : t("Speichern", "Save")}
-          </button>
-        </div>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="button" onClick={onClose}>
+          {t("Abbrechen", "Cancel")}
+        </button>
+        <button type="button" className="button primary" disabled={!ready || busy} onClick={save}>
+          {busy ? t("Wird gespeichert …", "Saving …") : t("Speichern", "Save")}
+        </button>
       </div>
     </Modal>
   );

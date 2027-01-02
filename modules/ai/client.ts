@@ -1,12 +1,12 @@
 // Browser side of the AI core: is a feature usable, may the AI read this
-// page, and streaming an answer from POST /api/ai/run (see modules/ai/index.ts).
+// page, and streaming the answers of the AI endpoints (see modules/ai/index.ts).
 import { AI_CARD_TYPES } from "@/modules/shared/flashcards-shared";
 import { z } from "zod";
 import type { WriteRequest } from "@/modules/shared/prompts";
 import type { ProposeCardsInput, addCardsInput } from "./flashcards";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { AiRequestError, postJson, recognizeHandwritingAi } from "@/modules/ui/ai-request";
-import { AI_REASON_TEXT, AI_STREAM_ERROR_MARK as MARK, type AiFeature, type AiReason } from "@/modules/shared/features";
+import { AI_REASON_TEXT, AI_STREAM_ERROR_MARK as MARK, type AiReason } from "@/modules/shared/features";
 import { databaseNote } from "./database-note";
 import type { ResolvedTitle } from "./title-links";
 
@@ -19,22 +19,6 @@ export const aiReasonText = (reason: AiReason | undefined, t: (de: string, en: s
 
 export { AiRequestError, recognizeHandwritingAi };
 
-export type StreamAiOptions = {
-  feature: AiFeature;
-  workspaceId: string;
-  // The page or record whose content is in the prompt.
-  pageId?: string;
-  rowId?: string;
-  system?: string;
-  messages: { role: "user" | "assistant"; content: string }[];
-  maxTokens?: number;
-  temperature?: number;
-  // Abort to stop the answer (and the provider).
-  signal?: AbortSignal;
-  // Called with each piece and the text so far.
-  onText?: (piece: string, text: string) => void;
-};
-
 function browserZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -43,14 +27,7 @@ function browserZone() {
   }
 }
 
-// Streams the answer; resolves with the whole text. Rejects with
-// AiRequestError (localized message), or an AbortError when aborted.
-export async function streamAi({ signal, onText, ...body }: StreamAiOptions): Promise<string> {
-  return streamAiFrom("/api/ai/run", body, { signal, onText });
-}
-
 type StreamBody =
-  | Omit<StreamAiOptions, "signal" | "onText">
   | Omit<AskOptions, "signal" | "onText" | "onSources">
   | { question: string }
   | { journalId: string; from: string; to: string; locale: string }
@@ -308,7 +285,7 @@ export async function addAiFlashcards(body: z.input<typeof addCardsInput>) {
 
 // ---- Plans (#462, POST /api/ai/plan{,/run,/undo}, modules/ai/plan.ts) ----
 
-export type { PlanEvent, PlanOutcome, PlanPreview, PlanReadItem, PlanStepResult, PlanUndoResult } from "./plan-shared";
+export type { PlanEvent, PlanOutcome, PlanStepResult, PlanUndoResult } from "./plan-shared";
 import { undoSchema, type PlanEvent, type PlanOutcome, type PlanUndo } from "./plan-shared";
 
 export type PlanAiOptions = {

@@ -154,7 +154,7 @@ export type Page = {
   review_at?: string | null;
   review_every_days?: number | null;
   // The day the owner confirmed the last review ("Geprüft bis …", schema
-  // 148, modules/documents/page-verification.ts) and who did.
+  // 148, modules/document-model/page-verification.ts) and who did.
   verified_at?: string | null;
   verified_by?: string | null;
   // Archived (#806, schema 148, modules/document-model/page-archive.ts): out of the tree and
@@ -197,6 +197,8 @@ export type View = {
     | "flowlet";
   // A Flowlet's block (#1318, modules/shared/flowlet-surfaces.ts).
   flowlet?: import("@/modules/shared/flowlet-surfaces").FlowletPlacement;
+  // The Flowlet also stands in every record, with only that record (#2092).
+  flowletInRecords?: boolean;
   study?: import("@/modules/shared/study-schema").StudyViewConfig;
   // "Checkliste" (#1050, modules/database-model/checklist-view.ts).
   checklist?: import("@/modules/shared/checklist-schema").ChecklistConfig;
@@ -463,6 +465,8 @@ export type Bootstrap = {
   taskDoneSound?: boolean;
   // "Uhrzeit" (#986, modules/shared/clock-pref.ts).
   clock?: import("./clock-pref").ClockPref;
+  // "Kalenderwochen" in the small calendars (#1904, modules/shared/week-numbers-pref.ts).
+  weekNumbers?: boolean;
   // The clock the person's devices last reported (#1276, modules/notifications/user-clock.ts).
   deviceHours24?: boolean | null;
   // … and their time zone (#1994).
@@ -529,6 +533,8 @@ export type Bootstrap = {
   weeklyDigest?: import("@/modules/shared/notification-kinds-types").WeeklyDigestPrefs;
   // Own keyboard shortcuts, only those that differ from the defaults.
   shortcuts?: import("@/modules/shared/shortcut-actions").KeymapOverrides;
+  // "Kürzel aus einer Taste" (modules/ui/keymap.ts singleKeyOff); false: off.
+  singleKeys?: boolean;
   // Folded and unfolded in the sidebar (#97, modules/ui/sidebar-folds.ts); null: nothing yet.
   sidebar?: { keys: string[]; updatedAt: number } | null;
   // The start page: layout, where it comes from, what "Reset" leads to.

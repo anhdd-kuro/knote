@@ -533,26 +533,26 @@ function Controls({
         {view.speaker && supported && (
           <>
             <div className={SPLIT}>
-              <button type="button" className={cn(control({ on: view.mic, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.mic} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-busy={isStarting(view, "mic") || undefined} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
+              <button type="button" className={cn(control({ on: view.mic, toolbar: true }), SPLIT_CONTROL)} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
                 {isStarting(view, "mic") ? <CircleNotch size={20} className="animate-call-spin" aria-hidden /> : view.mic ? <Microphone size={20} /> : <MicrophoneSlash size={20} />}
               </button>
               <SettingsArrow label={t("Audioeinstellungen", "Audio settings")} open={settings === "audio"} onOpen={(from) => onSettings("audio", from)} />
             </div>
             <div className={SPLIT}>
-              <button type="button" className={cn(control({ on: view.cam, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.cam} disabled={!video} title={video ? (view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")) : t("Nur Audio in diesem Anruf", "Audio only in this call")} aria-label={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")} aria-busy={isStarting(view, "cam") || undefined} onClick={() => session.toggleCam().catch(() => showError("unknown"))}>
+              <button type="button" className={cn(control({ on: view.cam, toolbar: true }), SPLIT_CONTROL)} disabled={!video} title={video ? (view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")) : t("Nur Audio in diesem Anruf", "Audio only in this call")} aria-label={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")} onClick={() => session.toggleCam().catch(() => showError("unknown"))}>
                 {isStarting(view, "cam") ? <CircleNotch size={20} className="animate-call-spin" aria-hidden /> : view.cam ? <VideoCamera size={20} /> : <VideoCameraSlash size={20} />}
               </button>
               <SettingsArrow label={t("Video und Hintergrund", "Video and background")} open={settings === "video"} onOpen={(from) => onSettings("video", from)} />
             </div>
             {screenSupported() && (
-              <button type="button" className={control({ on: view.screen, toolbar: true })} aria-pressed={view.screen} disabled={!video || screensFull} title={screensFull ? t("Es teilen schon drei ihren Bildschirm – mehr gehen nicht gleichzeitig.", "Three people are already sharing their screen – no more at the same time.") : view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-label={view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-busy={isStarting(view, "screen") || undefined} onClick={() => session.toggleScreen().catch(() => showError("unknown"))}>
+              <button type="button" className={control({ on: view.screen, toolbar: true })} disabled={!video || screensFull} title={screensFull ? t("Es teilen schon drei ihren Bildschirm – mehr gehen nicht gleichzeitig.", "Three people are already sharing their screen – no more at the same time.") : view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-label={view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} onClick={() => session.toggleScreen().catch(() => showError("unknown"))}>
                 {isStarting(view, "screen") ? <CircleNotch size={20} className="animate-call-spin" aria-hidden /> : <MonitorArrowUp size={20} />}
               </button>
             )}
           </>
         )}
         {(view.added || view.handedOver || !view.sound) && (
-          <button type="button" className={control({ on: view.sound, toolbar: true })} aria-pressed={view.sound} title={view.sound ? t("Ton auf diesem Gerät aus", "Sound off on this device") : t("Ton auf diesem Gerät an", "Sound on on this device")} aria-label={view.sound ? t("Ton auf diesem Gerät aus", "Sound off on this device") : t("Ton auf diesem Gerät an", "Sound on on this device")} onClick={() => session.toggleSound()}>
+          <button type="button" className={control({ on: view.sound, toolbar: true })} title={view.sound ? t("Ton auf diesem Gerät aus", "Sound off on this device") : t("Ton auf diesem Gerät an", "Sound on on this device")} aria-label={view.sound ? t("Ton auf diesem Gerät aus", "Sound off on this device") : t("Ton auf diesem Gerät an", "Sound on on this device")} onClick={() => session.toggleSound()}>
             {view.sound ? <SpeakerHigh size={20} /> : <SpeakerSlash size={20} />}
           </button>
         )}
@@ -789,14 +789,16 @@ export function Chat({ view, session, active }: { view: Pick<SessionView, "chat"
   return (
     <section className={CHAT} aria-label={t("Chat im Anruf", "Chat in the call")}>
       <p className={hint("subtle")}>{t("Nur für diesen Anruf – wird nicht gespeichert.", "Only for this call – not stored.")}</p>
-      <ol ref={list} className={CHAT_LIST}>
-        {view.chat.map((line) => (
-          <li key={line.id} className={CHAT_LINE}>
-            <span className={chatName(line.mine)}>{line.mine ? t("Du", "You") : line.name}</span>
-            <span className={CHAT_TEXT}>{line.text}</span>
-          </li>
-        ))}
-      </ol>
+      <div role="log" aria-label={t("Nachrichten", "Messages")}>
+        <ol ref={list} className={CHAT_LIST}>
+          {view.chat.map((line) => (
+            <li key={line.id} className={CHAT_LINE}>
+              <span className={chatName(line.mine)}>{line.mine ? t("Du", "You") : line.name}</span>
+              <span className={CHAT_TEXT}>{line.text}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
       {view.speaker ? (
         <form
           className={CHAT_FORM}
@@ -851,7 +853,7 @@ function CallBar({ session, view, pageId, waiting = 0 }: { session: CallSession 
         </span>
       )}
       {view.speaker && (
-        <button type="button" className={control({ on: view.mic, small: true })} aria-pressed={view.mic} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-busy={isStarting(view, "mic") || undefined} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
+        <button type="button" className={control({ on: view.mic, small: true })} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
           {isStarting(view, "mic") ? <CircleNotch size={18} className="animate-call-spin" aria-hidden /> : view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
         </button>
       )}

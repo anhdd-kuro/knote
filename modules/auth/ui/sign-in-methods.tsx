@@ -5,14 +5,15 @@
 // Each of these is confirmed once more (modules/auth/step-up.ts) in a small dialog:
 // the password, a code from the authenticator app or a passkey, whatever the
 // account has; without any of them a sign-in within the last ten minutes.
-import { AuthNotice, authAction, authRefusal } from "./auth-action";
+import { AuthNotice, authAction, authJson } from "./auth-action";
 import { accountMessage } from "./account-message";
 import { displayDate } from "@/modules/shared/display-date";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useState, type FormEvent } from "react";
+import { tr } from "@/modules/i18n/locale-tag";
 import { Fingerprint, IdentificationCard, Key, LinkSimple, Plus, SpinnerGap, Trash } from "@phosphor-icons/react";
-import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn, startAuthentication, type RegistrationResponseJSON } from "@simplewebauthn/browser";
 import type { SignInOverview } from "@/modules/auth/identities";
 import type { StepUpMethods } from "@/modules/auth/step-up";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -28,18 +29,15 @@ type StepFields =
   | { pageId: string; passkey: Confirm["passkey"] }
   // The apps that unlock with biometrics (modules/auth/ui/app-unlocks.tsx).
   | Record<string, never>
-  | { id: string };
-export async function post<T = Overview>(path: string, body?: StepFields, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/auth/${path}`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new AuthNotice(authRefusal(response.status, serverMessage(data?.error), body));
-  return data;
-}
+  | { id: string }
+  | { name: string; response?: RegistrationResponseJSON }
+  | { current: FormDataEntryValue | null; next: FormDataEntryValue | null }
+  | { token: string | null }
+  | { code: string }
+  | { password: string }
+  | { enabled: boolean; code?: string; password?: string };
+export const post = <T extends object = Overview>(path: string, body?: StepFields, signal?: AbortSignal) =>
+  authJson<T>(tr, `/api/auth/${path}`, body, { signal });
 export type Confirm = { password?: string; code?: string; passkey?: unknown };
 // What a confirmed step does, with the confirmation it got.
 // newEmail: the dialog asks for a new e-mail address too ("E-Mail ändern …", #405).
@@ -343,20 +341,20 @@ export function StepUpDialog({ pending, methods, onClose, onDone }: { pending: P
             {error}
           </p>
         )}
-        <div className="account-form-actions flex flex-wrap gap-fixed-8">
-          {(asks || methods.recentOk || ((pending.newPassword || pending.newEmail) && !passkeys)) && (
-            <button className={`button ${pending.danger ? "danger-solid" : "primary"}`} disabled={!!busy}>
-              {busy === "form" ? <SpinnerGap className="spin" aria-hidden /> : pending.link ? <LinkSimple size={16} aria-hidden /> : null} {pending.button}
-            </button>
-          )}
+        <div className="modal-actions flex flex-wrap gap-fixed-8">
+          <button type="button" className="button" disabled={!!busy} onClick={onClose}>
+            {t("Abbrechen", "Cancel")}
+          </button>
           {passkeys && (
             <button type="button" className={`button${asks || methods.recentOk ? "" : pending.danger ? " danger-solid" : " primary"}`} disabled={!!busy} onClick={() => (pending.newPassword || pending.newEmail ? passkeyWithForm() : passkey())}>
               {busy === "passkey" ? <SpinnerGap className="spin" aria-hidden /> : <Fingerprint size={16} aria-hidden />} {t("Mit Passkey bestätigen", "Confirm with passkey")}
             </button>
           )}
-          <button type="button" className="button" disabled={!!busy} onClick={onClose}>
-            {t("Abbrechen", "Cancel")}
-          </button>
+          {(asks || methods.recentOk || ((pending.newPassword || pending.newEmail) && !passkeys)) && (
+            <button className={`button ${pending.danger ? "danger-solid" : "primary"}`} disabled={!!busy}>
+              {busy === "form" ? <SpinnerGap className="spin" aria-hidden /> : pending.link ? <LinkSimple size={16} aria-hidden /> : null} {pending.button}
+            </button>
+          )}
         </div>
       </form>
     </Modal>

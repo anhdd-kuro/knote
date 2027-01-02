@@ -36,6 +36,20 @@ Persönliche API-Tokens schalten die Details nicht frei.
 
 Für Kubernetes und Load Balancer gibt es zusätzlich `/api/health/live` (der Prozess antwortet) und `/api/health/ready` (Datenbank und im Cluster Redis und Bucket erreichbar; `503` beim Herunterfahren), siehe [Cluster-Modus](/cluster#gesundheit-bereitschaft-und-herunterfahren).
 
+### Serverfehler abfragen {since=0.18.0}
+
+Mit `FLOWPLAN_METRICS_TOKEN` liefert `/api/server-errors` die gesammelten Serverfehler und die Fehler bei Fremddiensten als JSON, für ein Überwachungswerkzeug außerhalb von K-Note. Nur lesend:
+
+```bash
+curl -H "Authorization: Bearer $FLOWPLAN_METRICS_TOKEN" "https://flowplan.example.com/api/server-errors?hours=24"
+```
+
+- `hours`: ganze Stunden von 1 bis 336 (14 Tage), ohne Angabe 24.
+- `errors`: je Art eines Fehlers Route, Befehl, Fehlername, Meldung, Status, Anzahl, zuerst, zuletzt und die obersten Stellen im Code.
+- `upstream`: je Fremddienst Stelle, Dienst, Status, Meldung, Anzahl, zuerst und zuletzt. `host` steht nur bei bekannten öffentlichen Diensten, sonst `null`: Es könnte ein eigener Server sein.
+
+Jede Liste hat höchstens 100 Einträge, die neuesten zuerst. `count` zählt den gewählten Zeitraum, `first` und `last` gelten insgesamt. Personen, Arbeitsbereiche und Anfrage-IDs stehen nicht darin; in den Meldungen ersetzt K-Note zitierte Texte, Dateinamen, Adressen und Zahlen durch Platzhalter.
+
 ## Warnungen zum Server {since=0.16.1}
 
 Flowplan meldet sich bei allen Administratoren, bevor der Server in Schwierigkeiten gerät. Es prüft jede Minute; die Warnungen sind nach dem Update an. Die Schwellen sind die Standardwerte:
@@ -122,7 +136,7 @@ Die Mac-App ist ab Version 1.0.6 mit einer Developer ID signiert und von Apple n
 
 Die Desktop-App kann mehrere Instanzen als Profile speichern (Bedienung: [Mehrere Instanzen](/desktop-app#mehrere-instanzen-profile)). Technisch:
 
-- Jedes Profil hat eine eigene Electron-Sitzung (`persist:profile-<id>`): Cookies, Service Worker, Offline-Kopie, IndexedDB und Cache sind getrennt, auch für zwei Profile auf derselben Instanz. Berechtigungen (Mitteilungen, Mikrofon) bekommt nur die Instanz des aktiven Profils, eine im Browser begonnene Anmeldung verfällt beim Wechsel.
+- Jedes Profil hat eine eigene Electron-Sitzung (`persist:profile-<id>`): Cookies, Service Worker, Offline-Kopie, IndexedDB und Cache sind getrennt, auch für zwei Profile auf derselben Instanz. Berechtigungen (Benachrichtigungen, Mikrofon) bekommt nur die Instanz des aktiven Profils, eine im Browser begonnene Anmeldung verfällt beim Wechsel.
 - Die Profile stehen in `config.json` im Benutzerordner der App (`profiles`, `activeProfile`). Eine Adresse aus Version 1.0.4 oder älter wird beim ersten Start automatisch zum ersten Profil und behält die bisherige Sitzung; `server` spiegelt weiterhin das aktive Profil, damit eine ältere Version nach einem Downgrade eine Adresse findet.
 - `--profile=<ID oder Name>` startet die App mit einem gespeicherten Profil oder wechselt in einer laufenden App dorthin, etwa aus einem Starter unter Linux. Neue Adressen nimmt die App so nicht an; die schlägt weiterhin nur `--server=<URL>` bzw. `FLOWPLAN_SERVER` beim ersten Start vor.
 - Ein Profil entfernen meldet es bei der Instanz ab und leert seine Sitzung auf diesem Rechner.

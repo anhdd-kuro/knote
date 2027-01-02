@@ -36,7 +36,7 @@ function Linked({ text }: { text: string }) {
     <>
       {linkedText(text).map((part, i) =>
         part.href ? (
-          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">
+          <a key={i} className="underline" href={part.href} target="_blank" rel="noopener noreferrer">
             {part.text}
           </a>
         ) : (

@@ -10,26 +10,35 @@ import {
 } from "react";
 import { CaretDown } from "@phosphor-icons/react";
 import { escapeForLayer } from "./layer-host";
+import { usingKeyboard } from "./input-modality";
 import { safeInsets } from "./safe-area";
 import { visibleArea } from "./select";
+import { Modal, SHEET_MEDIA } from "./ui";
 import { useBackLayer } from "./use-back-layer";
+import { useMedia } from "./use-media";
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// A condition just added (#1793): its value, the last control before the one
+// that removes it.
+const valueIn = (el: Element | null) => [...(el?.querySelector("[data-focus-value]")?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].slice(0, -1).pop();
+
 // A toolbar chip with a small panel anchored below it (filters, sorting,
 // grouping …). The panel is a dialog: it takes the focus when it opens,
 // Escape closes it and hands the focus back to the chip, a click elsewhere
-// closes it as well. It stays inside the window. Children given as a
-// function get `close`, for an action that opens a dialog: the panel goes
-// first and the focus to the chip, so the dialog does not open under the
-// panel and returns the focus to the chip (#346). A panel taller than the
-// room below its chip scrolls inside (#694): its content is one scroll area
+// or leaving it with Tab closes it as well. It stays inside the window.
+// Children given as a function get `close`, for an action that opens a
+// dialog: the panel goes first and the focus to the chip, so the dialog does
+// not open under the panel and returns the focus to the chip (#346). A panel
+// taller than the room below its chip scrolls inside (#694): its content is
+// one scroll area
 // (.chip-popover-body), with the room as --chip-popover-room; the lists of
 // selects, rendered into the panel itself, are not cut off by it.
 // In the sidebar, whose list scrolls and would cut the panel off at its
 // edge, the panel goes above the whole window (the browser's top layer,
 // .chip-popover-layer): it may reach over the page beside it (#1735).
+// Phones: the panel is the sheet of every dialog, with its label as title.
 export function ChipPopover({
   icon,
   label,
@@ -72,7 +81,11 @@ export function ChipPopover({
   };
   const [chip, setChip] = useState<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement>(null),
-    wrap = useRef<HTMLDivElement>(null);
+    wrap = useRef<HTMLDivElement>(null),
+    sheetBody = useRef<HTMLDivElement>(null);
+  // The sheet looks after its focus, its place and its closing itself.
+  const sheet = useMedia(SHEET_MEDIA);
+  const floating = open && !sheet;
   const [shift, setShift] = useState(0);
   // In the top layer: where the panel is in the window.
   const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
@@ -80,7 +93,7 @@ export function ChipPopover({
   const id = panelId ?? autoId;
   // Opening: the focus moves into the panel.
   useLayoutSync(() => {
-    if (!open) return;
+    if (!floating) return;
     const el = panel.current;
     if (!el) return;
     // A condition just added (#1793): its value, the last control ("last") or
@@ -89,14 +102,14 @@ export function ChipPopover({
     const controls = row ? [...row.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
     const first = controls.at(row?.getAttribute("data-focus-value") === "last" ? -1 : -2) || el.querySelector<HTMLElement>(FOCUSABLE);
     // Opened from the table below: the chip may be scrolled out of view.
-    if (row) wrap.current?.scrollIntoView({ block: "nearest" });
-    (first || el).focus({ preventScroll: true });
-  }, [open]);
+    if (el.querySelector("[data-focus-value]")) wrap.current?.scrollIntoView({ block: "nearest" });
+    (valueIn(el) || first || el).focus({ preventScroll: true });
+  }, [floating]);
   // A focused control that goes away (a reset button that is no longer
   // needed) leaves the focus on the page; it returns to the panel, so
   // Escape and Tab keep working.
   useSubscription(() => {
-    if (!open) return () => {};
+    if (!floating) return () => {};
     const el = panel.current;
     if (!el) return () => {};
     const observer = new MutationObserver(() => {
@@ -105,15 +118,15 @@ export function ChipPopover({
     });
     observer.observe(el, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [open]);
-  useBackLayer(open, () => {
+  }, [floating]);
+  useBackLayer(floating, () => {
     setOwnOpen(false);
     onOpenChange?.(false);
   });
   // A click outside closes the panel (lists of a select inside it count as
   // inside: they are rendered into the dialog).
   useSubscription(() => {
-    if (!open) return () => {};
+    if (!floating) return () => {};
     const away = (e: Event) => {
       const target = nodeOf(e.target);
       if (wrap.current?.contains(target)) return;
@@ -126,13 +139,13 @@ export function ChipPopover({
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [open, onOpenChange]);
+  }, [floating, onOpenChange]);
   // Stays within the window: shifted left when it would leave at the right,
   // and no taller than the room below the chip (set as a CSS variable, the
   // limit is in app/globals.css). Measured from the anchor and the panel's
   // layout width, which the opening animation (a scale) does not disturb.
   useLayoutSync(() => {
-    if (!open) {
+    if (!floating) {
       setShift(0);
       setSpot(null);
       return;
@@ -172,7 +185,7 @@ export function ChipPopover({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open]);
+  }, [floating]);
   return (
     <div ref={wrap} className={`chip-popover-anchor ${cn("relative inline-flex", className)}`}>
       <button
@@ -191,7 +204,26 @@ export function ChipPopover({
         {!iconOnly && <span className="toolbar-chip-text">{label}</span>}
         {!iconOnly && <CaretDown size={11} className="toolbar-chip-caret" aria-hidden="true" />}
       </button>
-      {open && (
+      {sheet && (
+        <Modal
+          open={open}
+          title={panelLabel}
+          className="chip-sheet"
+          onClose={() => setOpen(false)}
+          onOpenAutoFocus={(e) => {
+            const first = valueIn(sheetBody.current) || (usingKeyboard() && sheetBody.current?.querySelector<HTMLElement>(FOCUSABLE));
+            if (!first) return;
+            e.preventDefault();
+            first.focus({ preventScroll: true });
+          }}
+        >
+          <div ref={sheetBody} id={id}>
+            {/* Closing gives the focus back to the chip. */}
+            {children instanceof Function ? children(() => setOpen(false)) : children}
+          </div>
+        </Modal>
+      )}
+      {floating && (
         <div
           ref={panel}
           id={id}
@@ -205,6 +237,16 @@ export function ChipPopover({
           // LAYERS): back closes the panel first, as Escape does.
           data-state="open"
           style={spot ?? (shift ? { left: shift } : undefined)}
+          // Left with Tab, it closes like after a click elsewhere: what has the
+          // focus now would lie under it. While capturing, as the calendar of a
+          // date field keeps its keys to itself.
+          onKeyDownCapture={(e) => {
+            if (e.key !== "Tab") return;
+            requestAnimationFrame(() => {
+              const now = document.activeElement;
+              if (wrap.current && now && now !== document.body && !wrap.current.contains(now)) setOpen(false);
+            });
+          }}
           onKeyDown={(e) => {
             // A select that only closed its own list keeps the panel open;
             // a dialog around it left the key to this panel.

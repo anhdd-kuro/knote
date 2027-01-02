@@ -98,7 +98,28 @@ export function DashboardAiDialog({
     limit: t("zu viele Kacheln", "too many tiles"),
   } as const satisfies Record<DroppedTile["reason"], string>;
   return (
-    <Modal sheet open onClose={onClose} title={t("Mit KI erstellen", "Create with AI")} wide>
+    <Modal
+      sheet
+      open
+      onClose={onClose}
+      title={t("Mit KI erstellen", "Create with AI")}
+      wide
+      footer={
+        <>
+          <button type="button" className="button" onClick={onClose}>
+            {t("Abbrechen", "Cancel")}
+          </button>
+          <button type="button" className={result ? "button" : "button primary"} disabled={busy || prompt.trim().length < 3} onClick={() => propose()}>
+            <Sparkle size={14} aria-hidden /> {busy ? t("Erstellt …", "Creating …") : result ? t("Anpassen", "Refine") : t("Vorschlagen", "Propose")}
+          </button>
+          {result && (
+            <button type="button" className="button primary" disabled={busy} onClick={() => onApply(result.tiles)}>
+              {t("Übernehmen", "Apply")}
+            </button>
+          )}
+        </>
+      }
+    >
       <div className="dashboard-ai">
         <label htmlFor={id}>{result ? t("Was soll sich ändern?", "What should change?") : t("Was soll das Dashboard zeigen?", "What should the dashboard show?")}</label>
         <textarea
@@ -164,19 +185,6 @@ export function DashboardAiDialog({
           </section>
         )}
         <AiProviderFooter />
-        <div className="dashboard-editor-actions flex justify-end gap-fixed-8">
-          <button type="button" className="button" onClick={onClose}>
-            {t("Abbrechen", "Cancel")}
-          </button>
-          <button type="button" className={result ? "button" : "button primary"} disabled={busy || prompt.trim().length < 3} onClick={() => propose().catch(reportError)}>
-            <Sparkle size={14} aria-hidden /> {busy ? t("Erstellt …", "Creating …") : result ? t("Anpassen", "Refine") : t("Vorschlagen", "Propose")}
-          </button>
-          {result && (
-            <button type="button" className="button primary" disabled={busy} onClick={() => onApply(result.tiles)}>
-              {t("Übernehmen", "Apply")}
-            </button>
-          )}
-        </div>
       </div>
     </Modal>
   );

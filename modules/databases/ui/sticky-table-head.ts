@@ -27,7 +27,7 @@ const HEAD_RANGE = ["--sticky-head-start", "--sticky-head-end", "--sticky-head-l
 // one works in a linked database (#1347) is out of sight: not counted.
 const TOP_BARS = ".editor-toolbar:not(.editor-toolbar-resting), .modal-heading, .sheet-handle, .record-page-bar, .phone-tools";
 // What stands beside the bar: the table's scroller, or the frame around it
-// (modules/databases/ui/scroll-fade.tsx).
+// (modules/ui/ui/scroll-fade.tsx).
 const tableBlock = (scroll: HTMLElement) => scroll.closest<HTMLElement>(".scroll-fade") ?? scroll;
 // The bar of the selected records above this table (#1829): it sticks below
 // those bars, the header below it.
@@ -39,7 +39,7 @@ function selectionBar(scroll: HTMLElement): HTMLElement | null {
 const SCROLLS = /^(auto|scroll|overlay)$/;
 
 /** The nearest ancestor that really scrolls vertically, or null for the window. */
-function verticalScroller(from: HTMLElement): HTMLElement | null {
+export function verticalScroller(from: HTMLElement): HTMLElement | null {
   for (let el = from.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
     if (el.scrollHeight > el.clientHeight + 1 && SCROLLS.test(getComputedStyle(el).overflowY)) return el;
   }

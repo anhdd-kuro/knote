@@ -1,3 +1,6 @@
+import { PublicBrand } from "@/modules/publishing/ui/public-brand"
+import { brandHead } from "@/modules/publishing/publication-meta"
+import { brandedTitle } from "@/modules/publishing/branding"
 import { currentUser } from "@/modules/auth/auth"
 import { serverT } from "@/modules/auth/i18n-server"
 import { apiDocsAllowed } from "@/modules/admin/instance-disclosure"
@@ -18,7 +21,7 @@ type Translator = Awaited<ReturnType<typeof serverT>>
 export async function generateMetadata(translator?: Translator) {
   const t = translator ?? await serverT()
   return {
-    title: t("API-Dokumentation · K-Note", "API documentation · K-Note"),
+    title: await brandedTitle(t("API-Dokumentation", "API documentation")),
     description: t(
       "Die HTTP-API dieser K-Note-Instanz: Endpunkte, Parameter und Antworten.",
       "The HTTP API of this K-Note instance: endpoints, parameters and answers.",
@@ -125,9 +128,7 @@ async function ApiDocs(t: Translator) {
   if (!apiDocsAllowed(user))
     return (
       <main className="public-page api-docs">
-        <a href="/" className="public-brand flex items-center gap-fixed-8 [font-weight:700]">
-          K-Note
-        </a>
+        <PublicBrand brand={await brandHead()} />
         <h1>{t("API-Dokumentation", "API documentation")}</h1>
         <p>{t("Melde dich an, um die API-Dokumentation dieser Instanz zu lesen.", "Sign in to read the API documentation of this instance.")}</p>
         <p>
@@ -156,9 +157,7 @@ async function ApiDocs(t: Translator) {
   return (
     <main className="public-page api-docs">
       <style>{css}</style>
-      <a href="/" className="public-brand flex items-center gap-fixed-8 [font-weight:700]">
-        K-Note <span className="muted">/ API</span>
-      </a>
+      <PublicBrand brand={await brandHead()} place="API" />
       <h1>{String(info.title)}</h1>
       <p className="muted">
         {t("Version", "Version")} {String(info.version)} · <a href="/api/openapi.json">openapi.json</a> ·{" "}

@@ -21,7 +21,7 @@ import { recordSharesTable } from "@/modules/platform/db-schema/record-shares";
 import { shareLinkPagesTable } from "@/modules/platform/db-schema/share-link-pages";
 import { shareLinksTable } from "@/modules/platform/db-schema/share-links";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { shareUploadsTable } from "./db-schema/share-uploads";
 import { HttpError } from "@/modules/platform/http-error";
 import { assertSharingRight, requirePageSharer, pageRole, workspaceRoles } from "@/modules/workspaces/permissions";

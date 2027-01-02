@@ -121,7 +121,7 @@ type InlineTrigger = { page_id: string; node_id: string; version_id: string; kin
 // The workflows of this database whose trigger has an immediate part, for a
 // record event (and "done" when it just became done). One indexed lookup
 // when there are none.
-export async function runInlineWorkflows(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; after?: Cells; done?: boolean }) {
+export async function runInlineWorkflows(input: { page: Page; rowId: string; actor: Identity | null; event: RecordEventKind; before?: Cells | null; after?: Cells; done?: boolean; field?: string }) {
   const kinds = recordEventKinds(input.event, input.done);
   if (!kinds.length) return 0;
   if (!(await workflowListeners(input.page.workspace_id, kinds, input.page.id)).inline.size) return 0;
@@ -157,7 +157,7 @@ export async function runInlineWorkflows(input: { page: Page; rowId: string; act
       origin_run_id: origin?.runId ?? null,
       depth: origin ? origin.depth + 1 : 0,
     };
-    const payload = { before: input.before || {}, after: input.after || {}, changed: Object.keys({ ...input.before, ...input.after }), via: input.event === "form" ? "form" : "app" };
+    const payload = { before: input.before || {}, after: input.after || {}, changed: Object.keys({ ...input.before, ...input.after }), via: input.event === "form" ? "form" : "app", field: input.field };
     if (!(await triggerMatches(node.type, node.config, event, payload, await runnerIdentity(t.runner_id)))) continue;
     if (await startInlineRun({ trigger: t, graph, node, event, payload, actor: input.actor, record: input })) started++;
   }

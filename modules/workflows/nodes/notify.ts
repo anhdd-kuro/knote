@@ -21,7 +21,7 @@ import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import type { Identity, Page } from "@/modules/shared/types";
-import { headerSafe, isEmpty, renderText, renderValue } from "../placeholders";
+import { headerSafe, renderText, renderValue, isEmpty } from "../placeholders";
 import { hasNotifyMarkup, MAX_NOTIFY_MARKUP, notifyEscape, notifyMarkup, notifyPlain, renderNotifyRuns } from "@/modules/notifications/notify-text";
 import { mailConfig, mailEscape, mailLayout, queueMail } from "@/modules/notifications/mail";
 import { queueWorkflowMessage } from "@/modules/notifications/webhook-emit";

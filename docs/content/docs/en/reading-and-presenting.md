@@ -82,7 +82,7 @@ A **callout** (`/callout`, kind “Note”) as the last block of a slide holds t
 
 ### Show on a display {since=0.16.0}
 
-You can show documents and whiteboards on a TV instead of in your own full screen: on every [display you paired yourself](/displays#displays-of-your-own), and on displays in the office that the administration has [opened for presenting](/displays#presenting-on-a-display). Choose **Show on a display …** in the `…` menu, or the screen icon in the presentation's bar. You can choose among the workspace's displays that are on right now. If somebody presents there already, Flowplan asks whether you want to take over.
+You can show documents and whiteboards on a TV instead of in your own full screen: on every [display you paired yourself](/displays#displays-of-your-own), and on displays in the office that the administration has [opened for presenting](/displays#presenting-on-a-display). Choose **Show on a display …** in the `…` menu, or the screen icon in the presentation's bar. You can choose among the workspace's displays that are on right now. If somebody presents there already, K-Note asks whether you want to take over. {since=0.18.0} It also asks when a presentation of your own already runs, on another display or from another device too; after **End it and show here** that one ends at once.
 
 On your device the **remote** opens, with the current and the next slide, the speaker notes and the time:
 
@@ -90,6 +90,7 @@ On your device the **remote** opens, with the current and the next slide, the sp
 - **Pointer:** move the mouse or a finger over the slide. On text slides its place is approximate, because the TV sets them larger.
 - **Zoom in** enlarges the place you point at.
 - **Control with a phone** shows a QR code that opens the same remote on your phone. It obeys only you.
+- {since=0.18.0} **Back to K-Note** leaves the remote, the presentation goes on. **You are presenting.** then stands at the bottom; **Go on controlling** opens the remote again.
 
 The display shows the page with your read rights, and **never the speaker notes**. Formulas appear there as text, Mermaid diagrams and videos only by name. Pages of encrypted spaces, behind a journal PIN or with page protection can't be shown.
 

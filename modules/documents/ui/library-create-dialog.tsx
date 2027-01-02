@@ -96,7 +96,7 @@ export function LibraryCreateDialog({
         field.current?.focus();
       }}
     >
-      <form className="library-create-form display-grid gap-fixed-14" onSubmit={submit}>
+      <form className="library-create-form flex flex-col gap-fixed-14" onSubmit={submit}>
         {shown.where && (
           <p className="library-create-where flex items-center gap-fixed-6 m-[calc(-1*theme(--spacing-fixed-10))_0_0] text-muted-foreground [font-size:var(--text-md)]">
             <shown.icon size={15} aria-hidden /> {shown.where}

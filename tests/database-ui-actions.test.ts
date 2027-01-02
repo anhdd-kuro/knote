@@ -158,7 +158,7 @@ test("a database editor cannot drag a viewer-only record into a sprint", async (
   const rows: Row[] = [{ ...row, role: "viewer" }, { ...row, id: "writable", role: "editor" }];
   await render(h(DatabaseSprints, {
     pageId: "db", database: { page_id: "db", fields: [title, { id: "s", name: "Sprint", type: "sprint" }], views: [], version: 1 },
-    rows, allRows: rows,
+    rows, allRows: rows, titleText: (item) => String(item.cells.title),
     members: [], editable: true, act: async () => assert.fail("Unexpected move"), onOpen: () => {},
   }));
   assert.equal(document.querySelectorAll(".sprint-row-handle").length, 1);

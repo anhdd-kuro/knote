@@ -702,7 +702,7 @@ export function PropertyDialog({
   return (
     <Modal open sheet title={def ? t("Eigenschaft bearbeiten", "Edit property") : t("Neue Eigenschaft", "New property")} onClose={onClose} onCloseAutoFocus={onCloseAutoFocus}>
       <form
-        className="property-form display-grid gap-fixed-12"
+        className="property-form flex flex-col gap-fixed-12"
         onSubmit={(e) => {
           e.preventDefault();
           save().catch(documentFailed);

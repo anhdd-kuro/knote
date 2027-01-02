@@ -17,6 +17,7 @@ block of documents (`modules/notebooks/ui/ink/draw-block*.tsx`,
 | `modules/notebooks/ink/shape-recognize.ts` | Recognising a hand-drawn stroke (`recognizeShape`), the shape tool's drag (`dragShape`), resizing while the pen rests (`followPen`) |
 | `modules/notebooks/ink/ruler.ts` | Ruler, set square (protractor) and compass: edges, straightening along them, scale ticks in cm/in, angle snapping, angles between lines, arcs |
 | `modules/notebooks/ink/selection.ts` | The lasso's selection over every item type: tap to pick (`itemAt`, also the shape tool's pick with `isShape`), affine move/scale/turn (corners, 15° snap, pinch; shapes through `affineShape`, turning into their box's rotation), front/back, width steps, text next to it, pastes kept on the page |
+| `modules/notebooks/ink/size.ts` | "Größe …" of what is selected (`modules/notebooks/ui/ink/ink-size-menu.tsx`): its width, height and rotation as numbers, stored as after dragging the handles, without their snapping |
 | `modules/notebooks/ink/clipboard.ts` | The ink clipboard of the tab, shared by all editors (sheet → sheet, notebook → drawing block) |
 | `modules/notebooks/ink/history.ts` | Undo/redo of whole states |
 | `modules/notebooks/ink/presets.ts` | Tools, colours, widths and the free width ranges, the 3 favourite pens of earlier versions, text style, recent own colours, Pencil double-tap setting, snap setting (per device, `localStorage`) |
@@ -51,8 +52,8 @@ block of documents (`modules/notebooks/ui/ink/draw-block*.tsx`,
 | `modules/notebooks/ui/ink/ink-ruler.tsx` | `<InkRuler>` on its page, `rulerGuide` (strokes along it) |
 | `modules/notebooks/ui/ink/shape-panel.tsx` | The shape tool's panel sections (preview, kind grid, line style, fill on/off + colour), `<RulerSection>` (off, ruler, set square, compass; shape and gear panel), `<RulerToggle>` (the ruler's button in the toolbar row) |
 | `modules/notebooks/ui/ink/ink-stores.ts` | The ruler's place and the shape tool's choices (per device, outside React state) |
-| `modules/notebooks/ui/ink/ink-toolbar.tsx` | `<InkToolbar editor page?>`: tools, favourites, colours, widths, ruler button, undo/redo, paste, gear; tapping the tool in hand again (or the gear) opens its panel; children go at the end |
-| `modules/notebooks/ui/ink/ink-panel.tsx` | `<InkPanel>`: a tool's panel – favourites, live preview, width (presets + slider), text face, colour (picker beside the panel), eraser kinds and size, "clear page", the shape tool's sections, input settings (switches) |
+| `modules/notebooks/ui/ink/ink-toolbar.tsx` | `<InkToolbar editor page?>`: tools, favourites, colours, widths, ruler button, undo/redo, paste, gear; tapping the tool in hand again (or the gear) opens its panel, on phones a bottom sheet; children go at the end |
+| `modules/notebooks/ui/ink/ink-panel.tsx` | `<InkPanel>` (floating) and `<InkPanelSheet>` (on phones, in `<InkSheet>`): a tool's panel – favourites, live preview, width (presets + slider), text face, colour (picker beside the panel or in it), eraser kinds and size, "clear page", the shape tool's sections, input settings (switches) |
 | `modules/notebooks/ui/ink/ink-style-picker.tsx` | `<InkCustomColor editor>` ("+" after the colours in the toolbar row: colour picker in a menu) |
 | `modules/notebooks/ui/ink/color-picker.tsx` | `<ColorPicker value onChange onCommit recent>`: saturation/brightness area, hue slider, hex field, eyedropper (EyeDropper API, hidden where missing), recent colours (pointer, Pencil, keyboard) |
 | `modules/notebooks/ui/ink/panel-parts.tsx` | Building blocks of the panels: segmented radio buttons, slider, section head, setting switch |

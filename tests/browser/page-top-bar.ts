@@ -41,10 +41,11 @@ export async function openShare(page: Page) {
 }
 
 // Reading mode on or off ("Lesemodus" / "Bearbeiten"): a switch in the menu
-// ("Darstellung & Layout"); while it is on, "Bearbeiten" in the top bar turns it off.
+// ("Darstellung & Layout"); the first level on phones and the top bar on desktop offer "Bearbeiten".
 export async function toggleReadingMode(page: Page, name: "Lesemodus" | "Bearbeiten" = "Lesemodus") {
-  if (name === "Bearbeiten" && !phoneTopBar(page)) {
-    await page.getByRole("button", { name, exact: true }).click();
+  if (name === "Bearbeiten") {
+    if (phoneTopBar(page)) await (await openPageMenu(page)).getByRole("menuitem", { name, exact: true }).click();
+    else await page.getByRole("button", { name, exact: true }).click();
     return;
   }
   const menu = await openPageMenu(page);

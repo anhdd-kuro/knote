@@ -5,7 +5,7 @@ import type { JsonValue } from "../../modules/shared/json-value";
 // filtered on a location. Ticking folds a record into "Erledigt (n)" of its
 // group, unticking brings it back; "+ Hinzufügen" creates a record with the
 // group's aisle and the filter's location; "Alle wieder öffnen" and
-// "Erledigte löschen" act on the done records after asking. The fold of
+// "Erledigte in den Papierkorb" act on the done records after asking. The fold of
 // "Erledigt" stays after a reload (kept in the account).
 test("a checklist ticks, adds with group and filter values, folds and tidies up", async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -73,6 +73,8 @@ test("a checklist ticks, adds with group and filter values, folds and tidies up"
   const done = list.getByRole("button", { name: "Erledigt (1)" });
   await expect(done).toHaveAttribute("aria-expanded", "false");
   await expect(list.getByRole("checkbox", { name: "Äpfel wieder öffnen" })).toHaveCount(0);
+  // The box is gone with the record: the focus goes on to what is left there.
+  await expect(done).toBeFocused();
   const foldSaved = page.waitForResponse((r) => r.url().endsWith("/api/command") && r.request().postDataJSON()?.action === "database.feedFolds");
   await done.click();
   await expect(list.getByRole("checkbox", { name: "Äpfel wieder öffnen" })).toBeChecked();
@@ -103,6 +105,8 @@ test("a checklist ticks, adds with group and filter values, folds and tidies up"
 
   // "Alle wieder öffnen" after asking.
   await list.getByRole("checkbox", { name: "Butter abhaken" }).click();
+  // The next open one has the focus.
+  await expect(list.getByRole("checkbox", { name: "Joghurt abhaken" })).toBeFocused();
   // The tick is optimistic. Neither bulk command can use the old row version.
   const tick = Promise.withResolvers<void>();
   await page.route("**/api/command", async (route) => {
@@ -110,7 +114,7 @@ test("a checklist ticks, adds with group and filter values, folds and tidies up"
     await route.continue();
   });
   const reopen = list.getByRole("button", { name: "Alle wieder öffnen" });
-  const remove = list.getByRole("button", { name: "Erledigte löschen" });
+  const remove = list.getByRole("button", { name: "Erledigte in den Papierkorb" });
   try {
     await list.getByRole("checkbox", { name: "Joghurt abhaken" }).click();
     await expect(list.getByRole("button", { name: "Erledigt (2)" })).toBeVisible();
@@ -124,11 +128,11 @@ test("a checklist ticks, adds with group and filter values, folds and tidies up"
   await expect(list.getByRole("checkbox", { name: "Butter abhaken" })).not.toBeChecked();
   await expect(list.getByRole("checkbox", { name: "Joghurt abhaken" })).not.toBeChecked();
 
-  // "Erledigte löschen" moves the done records to the trash.
+  // "Erledigte in den Papierkorb" moves the done records to the trash.
   await list.getByRole("checkbox", { name: "Butter abhaken" }).click();
   await remove.click();
   const deleted = page.waitForResponse((r) => r.url().endsWith("/api/command") && r.request().postDataJSON()?.operation === "delete");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click();
+  await page.getByRole("alertdialog", { name: "Den erledigten Eintrag in den Papierkorb legen?" }).getByRole("button", { name: "In den Papierkorb" }).click();
   expect((await deleted).ok()).toBe(true);
   await expect(list.getByText("Butter")).toHaveCount(0);
   await expect(list.getByText("Joghurt")).toBeVisible();
@@ -166,5 +170,5 @@ test("a checklist is read-only where records cannot be changed", async ({ page }
   const list = page.getByRole("region", { name: "Checkliste" });
   await expect(list.getByRole("checkbox", { name: "Pass abhaken" })).toBeDisabled();
   await expect(list.getByRole("textbox")).toHaveCount(0);
-  await expect(list.getByRole("button", { name: "Erledigte löschen" })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: "Erledigte in den Papierkorb" })).toHaveCount(0);
 });

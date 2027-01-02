@@ -12,6 +12,7 @@ import { docsLanguage } from "@/modules/i18n/i18n";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { PAGE_SIZES, pageList } from "@/modules/admin/admin-pager";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput as NumberEntry } from "@/modules/ui/ui/number-field";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { SaveActions, SaveState, Switch, useSaveState } from "@/modules/ui/ui/form-primitives";
@@ -213,8 +214,8 @@ export function InstanceNumber({
   );
 }
 
-// A number field that reports its value when it is left: empty → null (or
-// the fallback), otherwise clamped to min…max.
+// A number field that reports its value when it is left (or with Enter,
+// which submits nothing here): empty → null (or the fallback).
 export function NumberInput({
   id,
   value,
@@ -239,36 +240,20 @@ export function NumberInput({
   disabled?: boolean;
   onCommit: (value: number | null) => void;
 }) {
-  const [raw, setRaw] = useSettingDraft(value === null ? "" : String(value), value);
-  const commit = () => {
-    if (disabled) return;
-    const text = raw.trim();
-    let next: number | null = text === "" ? (fallback ?? null) : Math.round(Number(text));
-    if (next !== null && !Number.isFinite(next)) next = value;
-    if (next !== null) next = Math.min(max ?? next, Math.max(min, next));
-    setRaw(next === null ? "" : String(next));
-    if (next !== value) onCommit(next);
-  };
   return (
     <span className="number-field inline-flex items-center [background:var(--bg)] overflow-hidden">
-      <input
-        id={id}
-        type="number"
+      <NumberEntry
         disabled={disabled}
-        inputMode="numeric"
+        id={id}
         min={min}
         max={max}
         aria-label={label}
         placeholder={placeholder}
-        value={raw}
-        onChange={(e) => setRaw(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commit();
-          }
-        }}
+        value={value}
+        empty
+        fallback={fallback}
+        onValue={onCommit}
+        onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
       />
       {unit && <span aria-hidden>{unit}</span>}
     </span>

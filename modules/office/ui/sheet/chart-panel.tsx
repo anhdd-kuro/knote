@@ -61,7 +61,7 @@ export function ChartPanel({ view, close }: { view: SheetView; close: () => void
       close={close}
       foot={
         <>
-          <Button variant="ghost" icon={<Trash />} onClick={remove}>
+          <Button variant="ghost" className="ml-auto text-danger" icon={<Trash />} onClick={remove}>
             {t("Löschen", "Delete")}
           </Button>
           <Button variant="primary" onClick={close}>

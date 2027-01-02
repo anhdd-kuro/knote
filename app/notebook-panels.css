@@ -1,7 +1,8 @@
 /* ===== Ink tool panels (modules/notebooks/ui/ink/ink-panel.tsx) =====
    Opened from the ink toolbar (.ink-toolbar), so its button rules reach in
    here: each control states its own size and colours. The panel is an
-   .ink-menu (placed by modules/notebooks/ui/ink/menu-placement.ts). */
+   .ink-menu (placed by modules/notebooks/ui/ink/menu-placement.ts); on phones it is
+   what a bottom sheet holds (.ink-sheet, at the end of this part). */
 .ink-menu.ink-panel {
   display: block;
   width: min(360px, calc(100vw - 16px - var(--safe-left, 0px) - var(--safe-right, 0px)));
@@ -10,9 +11,15 @@
   box-shadow: 0 16px 40px #0005;
   overscroll-behavior: contain;
   font-size: var(--text-base);
+  /* A shade at the lower edge while the panel goes on below it. */
+  --panel-bg: var(--bg);
+  background:
+    linear-gradient(var(--panel-bg), var(--panel-bg)) bottom / 100% 16px no-repeat local,
+    linear-gradient(to top, rgb(0 0 0 / 16%), transparent) bottom / 100% 16px no-repeat scroll,
+    var(--panel-bg);
 }
 [data-theme="dark"] .ink-menu.ink-panel {
-  background: var(--surface);
+  --panel-bg: var(--surface);
 }
 .ink-panel:focus {
   outline: none;
@@ -26,18 +33,18 @@
   font-size: var(--text-base);
   font-weight: 600;
 }
-.ink-toolbar .ink-panel-head .ink-preset {
+.ink-panel .ink-panel-head .ink-preset {
   min-width: 40px;
   height: 30px;
   margin: 0;
 }
-.ink-toolbar :is(.ink-panel-fav-add, .ink-panel-fav-edit, .ink-panel-close) {
+.ink-panel :is(.ink-panel-fav-add, .ink-panel-fav-edit, .ink-panel-close) {
   min-width: 30px;
   height: 30px;
   border-radius: var(--radius-control);
   color: var(--secondary);
 }
-.ink-toolbar .ink-panel-fav-add {
+.ink-panel .ink-panel-fav-add {
   border: 1px dashed var(--border);
 }
 .ink-panel-sec {
@@ -71,7 +78,7 @@
 .ink-segmented.is-stacked {
   grid-auto-flow: row;
 }
-.ink-toolbar .ink-segmented button {
+.ink-panel .ink-segmented button {
   display: flex;
   gap: 8px;
   min-width: 0;
@@ -84,29 +91,29 @@
   white-space: nowrap;
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-segmented button:hover:not(:disabled) {
+  .ink-panel .ink-segmented button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--bg) 45%, transparent);
     color: var(--text);
   }
 }
-.ink-toolbar .ink-segmented button.active {
+.ink-panel .ink-segmented button.active {
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 1px 3px #1d1a1426;
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-segmented button.active:hover:not(:disabled) {
+  .ink-panel .ink-segmented button.active:hover:not(:disabled) {
     background: var(--bg);
     color: var(--text);
     box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
   }
 }
-[data-theme="dark"] .ink-toolbar .ink-segmented button.active {
+[data-theme="dark"] .ink-panel .ink-segmented button.active {
   background: var(--raised);
   box-shadow: 0 1px 2px #0006;
 }
 @media (hover: hover) {
-  [data-theme="dark"] .ink-toolbar .ink-segmented button.active:hover:not(:disabled) {
+  [data-theme="dark"] .ink-panel .ink-segmented button.active:hover:not(:disabled) {
     background: var(--raised);
     box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
   }
@@ -196,7 +203,7 @@
 }
 
 /* Colours. */
-.ink-toolbar .ink-panel .ink-swatch {
+.ink-menu.ink-panel .ink-swatch {
   width: 30px;
   min-width: 30px;
   height: 30px;
@@ -211,7 +218,7 @@
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-.ink-toolbar .ink-panel .ink-panel-rainbow {
+.ink-menu.ink-panel .ink-panel-rainbow {
   display: grid;
   place-items: center;
   background: conic-gradient(from 90deg, #f03e3e, #f59f00, #fab005, #40c057, #15aabf, #4c6ef5, #ae3ec9, #f03e3e) !important;
@@ -261,12 +268,12 @@
 .ink-panel-flyout.is-inline::before {
   display: none;
 }
-.ink-toolbar .ink-panel-flyout-head button {
+.ink-panel .ink-panel-flyout-head button {
   min-width: 28px;
   height: 28px;
   color: var(--secondary);
 }
-.ink-toolbar .color-picker-eyedropper {
+:is(.ink-toolbar, .ink-sheet) .color-picker-eyedropper {
   flex-shrink: 0;
   min-width: 36px;
   height: 36px;
@@ -297,25 +304,25 @@
   grid-row: 1 / span 2;
   grid-column: 2;
 }
-.ink-toolbar .ink-panel button.switch {
+.ink-menu.ink-panel button.switch {
   display: block;
   min-width: 0;
   width: 38px;
   height: 22px;
   padding: 0;
   border-radius: 999px;
-  background: var(--hover);
+  background: var(--switch-off);
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-panel button.switch:hover:not(:disabled) {
-    background: var(--hover);
+  .ink-menu.ink-panel button.switch:hover:not(:disabled) {
+    background: var(--switch-off);
   }
 }
-.ink-toolbar .ink-panel button.switch[aria-checked="true"] {
+.ink-menu.ink-panel button.switch[aria-checked="true"] {
   background: var(--blue);
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-panel button.switch[aria-checked="true"]:hover:not(:disabled) {
+  .ink-menu.ink-panel button.switch[aria-checked="true"]:hover:not(:disabled) {
     background: var(--blue);
   }
 }
@@ -329,7 +336,7 @@
 .ink-panel-sec.ink-panel-more-sec {
   padding: 0;
 }
-.ink-toolbar .ink-panel-more {
+.ink-panel .ink-panel-more {
   display: flex;
   justify-content: space-between;
   width: 100%;
@@ -342,7 +349,7 @@
 }
 
 /* Fonts, each in itself. */
-.ink-toolbar .ink-panel-fonts button {
+.ink-panel .ink-panel-fonts button {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -352,13 +359,13 @@
   border-radius: var(--radius-control);
   color: var(--text);
 }
-.ink-toolbar .ink-panel-fonts button.active {
+.ink-panel .ink-panel-fonts button.active {
   border-color: var(--blue);
   background: var(--blue-light);
   color: var(--text);
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-panel-fonts button.active:hover:not(:disabled) {
+  .ink-panel .ink-panel-fonts button.active:hover:not(:disabled) {
     border-color: var(--blue);
     background: var(--blue-light);
     color: var(--text);
@@ -391,7 +398,7 @@
 .ink-panel-note {
   color: var(--muted);
 }
-.ink-toolbar .ink-panel-clear {
+.ink-panel .ink-panel-clear {
   display: flex;
   justify-content: flex-start;
   gap: 8px;
@@ -402,7 +409,7 @@
   color: #c92a2a;
   font-weight: 500;
 }
-[data-theme="dark"] .ink-toolbar .ink-panel-clear {
+[data-theme="dark"] .ink-panel .ink-panel-clear {
   color: #ff8787;
 }
 .ink-panel-confirm p {
@@ -413,7 +420,7 @@
   justify-content: flex-end;
   gap: 8px;
 }
-.ink-toolbar .ink-panel button.button {
+.ink-menu.ink-panel button.button {
   display: inline-flex;
   min-width: 0;
   height: 34px;
@@ -421,14 +428,14 @@
   border-radius: var(--radius-control);
   color: var(--text);
 }
-.ink-toolbar .ink-panel button.button.danger-solid {
+.ink-menu.ink-panel button.button.danger-solid {
   color: var(--on-danger);
 }
 @media (hover: hover) {
-  .ink-toolbar .ink-panel button.button:hover:not(:disabled) {
+  .ink-menu.ink-panel button.button:hover:not(:disabled) {
     background: var(--hover);
   }
-  .ink-toolbar .ink-panel button.button.danger-solid:hover:not(:disabled) {
+  .ink-menu.ink-panel button.button.danger-solid:hover:not(:disabled) {
     background: var(--danger-solid-hover);
     color: var(--on-danger);
   }
@@ -441,9 +448,47 @@
   gap: 4px;
   min-height: 40px;
 }
-.ink-toolbar .ink-panel-favs button {
+.ink-panel .ink-panel-favs button {
   min-width: 32px;
   height: 32px;
+}
+
+/* On phones, in a bottom sheet (modules/notebooks/ui/ink/ink-sheet.tsx): that has the
+   frame, the title, the button to close and the room at the sides; what a
+   finger hits is 44 px. */
+.ink-sheet > .ink-menu.ink-panel {
+  --ink-bar-active: var(--blue);
+  width: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.ink-sheet .ink-panel :is(.ink-panel-sec, .ink-panel-sec-head, .ink-panel-setting, .ink-panel-more, .ink-panel-fills) {
+  padding-inline: 0;
+}
+.ink-sheet .ink-panel-head-favs {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+}
+.ink-sheet .ink-panel :is(.ink-panel-head-favs, .ink-panel-favs, .ink-panel-flyout-head) button {
+  min-width: var(--control-touch);
+}
+.ink-sheet .ink-panel .ink-panel-select {
+  height: var(--control-touch);
+}
+/* These keep their look: the area around them belongs to them. */
+.ink-sheet .ink-menu .ink-panel-setting button.switch {
+  min-height: 0;
+}
+.ink-sheet .ink-panel .switch::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - var(--control-touch)) / 2);
+}
+.ink-sheet .ink-panel .ink-slider-track input[type="range"] {
+  inset: -8px 0;
+  height: var(--control-touch);
 }
 
 /* ===== Paper dialog (modules/notebooks/ui/paper-dialog.tsx) =====
@@ -831,7 +876,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
 }
-.ink-toolbar .ink-segmented.ink-panel-kinds button {
+.ink-panel .ink-segmented.ink-panel-kinds button {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
@@ -847,13 +892,13 @@
 }
 /* Line style: the line samples alone (their names as tooltips and for
    screen readers) – the names do not fit in every language. */
-.ink-toolbar .ink-segmented.ink-panel-dashes button {
+.ink-panel .ink-segmented.ink-panel-dashes button {
   justify-content: center;
   padding: 0 4px;
 }
 /* Measuring tools: icon tiles like the kinds, names on up to two lines
    ("Équerre rapporteur"). */
-.ink-toolbar .ink-segmented.ink-panel-rulers button {
+.ink-panel .ink-segmented.ink-panel-rulers button {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
@@ -865,10 +910,10 @@
   white-space: normal;
   text-align: center;
 }
-.ink-toolbar .ink-segmented.ink-panel-rulers button span {
+.ink-panel .ink-segmented.ink-panel-rulers button span {
   max-width: 100%;
   overflow-wrap: break-word;
 }
-.ink-toolbar .ink-panel .ink-swatch.ink-swatch-same {
+.ink-menu.ink-panel .ink-swatch.ink-swatch-same {
   background: linear-gradient(135deg, var(--swatch) 50%, color-mix(in srgb, var(--swatch) 25%, #fff) 50%) !important;
 }

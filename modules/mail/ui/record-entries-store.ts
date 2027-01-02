@@ -15,12 +15,12 @@ import type { RecordHistory } from "@/modules/mail/record-history";
 const denied = (cause: Error) => cause instanceof ApiError && [401, 403, 404, 423].includes(cause.status);
 
 // `run`: the newest request; an older answer that comes later is dropped.
-type Slot = { data: RecordHistory | null; failed: boolean; key: string | null; run: number; listeners: Set<() => void> };
+type Slot = { data: RecordHistory | null; failed: unknown; key: string | null; run: number; listeners: Set<() => void> };
 const slots = new Map<string, Slot>();
 const slotOf = (rowId: string) => {
   let slot = slots.get(rowId);
   if (!slot) {
-    slot = { data: null, failed: false, key: null, run: 0, listeners: new Set() };
+    slot = { data: null, failed: null, key: null, run: 0, listeners: new Set() };
     slots.set(rowId, slot);
   }
   return slot;
@@ -33,12 +33,12 @@ export async function loadRecordHistory(pageId: string, rowId: string) {
   const slot = slotOf(rowId);
   const run = ++slot.run;
   let data = slot.data;
-  let failed = false;
+  let failed: Slot["failed"] = null;
   try {
     data = await api<RecordHistory>(`/api/record-history?page=${pageId}&row=${rowId}`);
   } catch (cause) {
     console.warn("A record's history could not be loaded", cause);
-    failed = true;
+    failed = cause;
     if (cause instanceof Error && denied(cause)) data = null;
   }
   if (run !== slot.run) return;
@@ -101,7 +101,7 @@ export async function changeRecordEntries(body: RecordEntryChange): Promise<Reco
 export function useRecordHistory(pageId: string, rowId: string, refreshKey: string | number) {
   const subscribe = useCallback((listener: () => void) => subscribeTo(rowId, listener), [rowId]);
   const data = useSyncExternalStore(subscribe, () => slotOf(rowId).data, () => null);
-  const failed = useSyncExternalStore(subscribe, () => slotOf(rowId).failed, () => false);
+  const failed = useSyncExternalStore(subscribe, () => slotOf(rowId).failed, () => null);
   const read = useCallback(async () => await readOnce(pageId, rowId, refreshKey), [pageId, rowId, refreshKey]);
   useAbortableTask(read, { onError: console.error });
   return { data, failed };

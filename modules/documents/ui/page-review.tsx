@@ -2,7 +2,7 @@
 // Page owner and review date ("Prüfdatum"): a quiet hint on pages whose
 // review is due, with "Geprüft", and the dialog to set owner and date. The
 // page menu opens the dialog with the event "flowplan:page-review".
-// Verified pages (#806, modules/documents/page-verification.ts): the badge "Geprüft bis …"
+// Verified pages (#806, modules/document-model/page-verification.ts): the badge "Geprüft bis …"
 // once the owner confirmed the review. Archived pages (modules/document-model/page-archive.ts):
 // the banner "Archiviert – Wiederherstellen".
 import { documentFailed, useDocumentScope } from "./document-action";
@@ -13,7 +13,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { Archive, SealCheck, SealWarning } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { localeTag } from "@/modules/i18n/i18n";
-import { dayLabel, verificationOf } from "@/modules/documents/page-verification";
+import { dayLabel, verificationOf } from "@/modules/document-model/page-verification";
 import { Select } from "@/modules/ui/ui/select";
 import { Modal } from "@/modules/ui/ui/ui";
 import { Segmented, SettingsBlock, SettingsGroup, SettingsRow } from "@/modules/settings-kit/ui/settings-dialog";

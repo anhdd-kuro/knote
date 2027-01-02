@@ -27,6 +27,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { useMasonry } from "./use-masonry";
 import { ApiError, Modal, PageIcon, api, friendlyError, reportError } from "@/modules/ui/ui/ui";
@@ -197,6 +198,7 @@ export default function DashboardView({
     save(next).catch(reportError);
   };
   const canEdit = editable && editing;
+  const titleOf = (tile: Tile) => tile.title || defaultTitle(tile, dashboard?.data[tile.id], typeNames);
   // Short tiles next to a tall one fill the gap below them (#218).
   const gridRef = useMasonry();
   const menuTile = menu && tiles.find((tile) => tile.id === menu.id);
@@ -228,7 +230,6 @@ export default function DashboardView({
           <button
             type="button"
             className={`button compact${editing ? " primary" : ""}`}
-            aria-pressed={editing}
             disabled={saving}
             onClick={() => setEditing(!editing)}
           >
@@ -295,13 +296,15 @@ export default function DashboardView({
             <header className="dashboard-tile-header flex items-center gap-fixed-6 min-h-fixed-28">
               {canEdit && <DotsSixVertical size={16} className="dashboard-grip" aria-hidden="true" />}
               {tile.type === "number" && tile.look?.icon && <TagSymbol icon={tile.look.icon} size={18} />}
-              <h2>{tile.title || defaultTitle(tile, dashboard.data[tile.id], typeNames)}</h2>
+              <h2>{titleOf(tile)}</h2>
               {tile.type === "flowlet" && !canEdit && <FlowletMenu menu={flowletMenus[tile.id] ?? null} />}
               {canEdit && (
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={t("Kachel-Menü", "Tile menu")}
+                  aria-label={t(`Kachel-Menü: ${titleOf(tile)}`, `Tile menu: ${titleOf(tile)}`)}
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.id === tile.id}
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     setMenu({ id: tile.id, x: rect.left, y: rect.bottom + 4 });
@@ -1036,7 +1039,7 @@ function TileEditor({
         {type === "recent" && (
           <label>
             {t("Anzahl Seiten", "Number of pages")}
-            <input type="number" min={1} max={20} value={Number(draft.limit) || 6} onChange={(e) => set({ limit: Number(e.target.value) })} />
+            <NumberInput min={1} max={20} value={Number(draft.limit) || 6} onValue={(limit) => set({ limit })} />
           </label>
         )}
         {type === "flowlet" && (

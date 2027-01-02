@@ -5,12 +5,12 @@
 // key, the signing keys, the Expo fallback, Web Push and the deliveries of
 // 24 hours. "Erreichbarkeit prüfen" checks again at once (otherwise the
 // checks are a minute old at most).
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { adminRequestError } from "../admin-directory";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import { ArrowClockwise, ArrowsClockwise, PaperPlaneTilt } from "@phosphor-icons/react";
 import type { PushStatus } from "@/modules/notifications/push-status";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal } from "@/modules/ui/ui/ui";
@@ -44,44 +44,28 @@ export default function PushSection() {
   const t = useT();
   const docs = useDocs();
   const { onError } = useAdmin();
-  const [status, setStatus] = useState<PushStatus | null>(null);
+  const { data: status, error, reload, set: setStatus } = useLoad(() => api<PushStatus>("/api/admin/push"), { onError });
   const [checking, setChecking] = useState(false);
   const [rotating, setRotating] = useState<null | "ask" | "busy">(null);
   const [immediate, setImmediate] = useState(false);
-  const [failed, setFailed] = useState("");
-  const pending = useRef<AbortController | null>(null);
-  const errorRef = useLiveRef(onError);
-  const load = useCallback((check = false) => {
-    pending.current?.abort();
-    const request = new AbortController();
-    pending.current = request;
-    setFailed("");
-    setChecking(check);
-    return api<PushStatus>("/api/admin/push", check ? { action: "check" } : undefined, {}, request.signal)
-      .then((result) => {
-        if (request.signal.aborted) return false;
-        setStatus(result);
-        return true;
-      })
-      .catch((error) => {
-        if (request.signal.aborted) return false;
-        const message = adminRequestError(error, t);
-        setFailed(message);
-        errorRef.current?.(message);
-        return false;
-      })
-      .finally(() => {
-        if (!request.signal.aborted) setChecking(false);
-      });
-  }, [errorRef, t]);
-  const initialLoad = useCallback(async (signal: AbortSignal) => {
-    signal.addEventListener("abort", () => pending.current?.abort(), { once: true });
-    await load();
-  }, [load]);
-  useAbortableTask(initialLoad, { onError: (error) => setFailed(adminRequestError(error, t)) });
-  if (!status) return failed ? (
-    <p role="alert">{failed} <button type="button" className="button" onClick={() => load()}>{t("Erneut versuchen", "Try again")}</button></p>
-  ) : <AdminLoading />;
+  const check = async () => {
+    setChecking(true);
+    try {
+      setStatus(await api<PushStatus>("/api/admin/push", { action: "check" }));
+      return true;
+    } catch (e) {
+      onError((e as Error).message);
+      return false;
+    } finally {
+      setChecking(false);
+    }
+  };
+  if (!status)
+    return (
+      <LoadState error={error} onRetry={reload}>
+        <AdminLoading />
+      </LoadState>
+    );
 
   const r = status.relay;
   const guide = docs("configuration-ai-push", "push-relay-und-ende-zu-ende-verschluesselung", "push-relay-and-end-to-end-encryption");
@@ -98,21 +82,21 @@ export default function PushSection() {
   const sentence = !r.enabled
     ? `${relayReason(t, r.reason)} ${
         r.reason === "off"
-          ? t("Die Apps bekommen Mitteilungen nur noch über Expo, wenn sie ein Expo-Token haben (ältere App-Versionen).", "The apps only get notifications through Expo when they have an Expo token (older app versions).")
-          : t("Bis das behoben ist, bekommen die K-Note-Apps für iPhone, iPad und Android keine Mitteilungen über das Relay.", "Until that is fixed, the K-Note apps for iPhone, iPad and Android get no notifications through the relay.")
+          ? t("Die Apps bekommen Benachrichtigungen nur noch über Expo, wenn sie ein Expo-Token haben (ältere App-Versionen).", "The apps only get notifications through Expo when they have an Expo token (older app versions).")
+          : t("Bis das behoben ist, bekommen die K-Note-Apps für iPhone, iPad und Android keine Benachrichtigungen über das Relay.", "Until that is fixed, the K-Note apps for iPhone, iPad and Android get no notifications through the relay.")
       }`
     : r.health && !r.health.ok
       ? t(
-          `Die Instanz erreicht ${relayHost(r.url)} nicht – Mitteilungen an die Apps warten und werden erneut versucht. Sie braucht ausgehenden HTTPS-Zugang zum Relay.`,
+          `Die Instanz erreicht ${relayHost(r.url)} nicht – Benachrichtigungen an die Apps warten und werden erneut versucht. Sie braucht ausgehenden HTTPS-Zugang zum Relay.`,
           `The instance cannot reach ${relayHost(r.url)} – notifications to the apps wait and are retried. It needs outgoing HTTPS access to the relay.`,
         )
       : t(
-          `Mitteilungen an die Apps gehen Ende-zu-Ende-verschlüsselt über ${relayHost(r.url)}.`,
+          `Benachrichtigungen an die Apps gehen Ende-zu-Ende-verschlüsselt über ${relayHost(r.url)}.`,
           `Notifications to the apps go end-to-end encrypted through ${relayHost(r.url)}.`,
         );
 
   const checkButton = (
-    <ConfirmButton className="button compact" onClick={() => load(true)} disabled={checking || !r.enabled} icon={<ArrowClockwise size={15} aria-hidden />} done={t("Geprüft", "Checked||verified")}>
+    <ConfirmButton className="button compact" onClick={check} disabled={checking || !r.enabled} icon={<ArrowClockwise size={15} aria-hidden />} done={t("Geprüft", "Checked||verified")}>
       {t("Erreichbarkeit prüfen", "Check now")}
     </ConfirmButton>
   );
@@ -140,7 +124,7 @@ export default function PushSection() {
         id="relay"
         title={t("Push-Relay", "Push relay")}
         description={t(
-          "Über das Relay gehen Mitteilungen an die Apps für iPhone, iPad und Android – Ende-zu-Ende-verschlüsselt, signiert mit dem Schlüssel dieser Instanz.",
+          "Über das Relay gehen Benachrichtigungen an die Apps für iPhone, iPad und Android – Ende-zu-Ende-verschlüsselt, signiert mit dem Schlüssel dieser Instanz.",
           "Notifications to the apps for iPhone, iPad and Android go through the relay – end-to-end encrypted, signed with this instance's key.",
         )}
         actions={checkButton}
@@ -207,7 +191,7 @@ export default function PushSection() {
         <SettingRow label={t("Anleitung", "Guide")} description={t("Einrichtung, eigenes Relay und Datenschutz.", "Setup, running your own relay and privacy.")}>
           <span className="push-status-links">
             <FixLink href={guide}>{t("Push-Relay", "Push relay")}</FixLink>
-            {!r.official && <FixLink href={ownRelay}>{t("Eigenes Relay", "Own relay")}</FixLink>}
+            {!r.official && <FixLink href={ownRelay}>{t("Eigenes Relay", "Custom relay")}</FixLink>}
           </span>
         </SettingRow>
       </SettingGroup>
@@ -338,7 +322,7 @@ export default function PushSection() {
           <StatusBadge tone={status.mobile.enabled ? "ok" : "off"}>{status.mobile.enabled ? t("An", "On") : t("Aus", "Off")}</StatusBadge>
         </SettingRow>
         <SettingRow
-          label={t("Text der Mitteilung", "Notification text")}
+          label={t("Text der Benachrichtigung", "Notification text")}
           description={
             status.mobile.content === "on"
               ? t("MOBILE_PUSH_CONTENT=on: auch über Expo und in Live-Aktivitäten – lesbar für Expo, Apple und Google.", "MOBILE_PUSH_CONTENT=on: also through Expo and in Live Activities – readable for Expo, Apple and Google.")
@@ -411,9 +395,9 @@ export default function PushSection() {
                   await api("/api/admin/operations", { action: "pushRelay.rotate", immediate });
                   setRotating(null);
                   setImmediate(false);
-                  await load();
+                  await reload();
                 } catch (e) {
-                  errorRef.current?.(adminRequestError(e, t));
+                  onError(adminRequestError(e, t));
                   setRotating("ask");
                 }
               }}

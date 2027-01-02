@@ -1,6 +1,7 @@
 "use client";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { tr } from "@/modules/i18n/locale-tag";
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { useCallback, useState } from "react";
@@ -315,23 +316,19 @@ export default function SavedTemplates({
           <option value="">{t("Ohne Kategorie", "No category")}</option>
         </Select>
         {canCreate && (
-          <label className="button compact">
+          <FileButton
+            className="button compact"
+            accept={marketplace ? `.zip,${PACKAGE_EXTENSION},application/zip` : ".zip,application/zip"}
+            inputLabel={t("Vorlagendatei importieren", "Import template file")}
+            disabled={busy}
+            onFiles={([file]) => {
+              // A marketplace package (.flowplan-template): the preview first.
+              if (marketplace && file.name.toLowerCase().endsWith(PACKAGE_EXTENSION)) openTemplateFile(file);
+              else importFile(file).catch(reportError);
+            }}
+          >
             {t("Vorlage importieren", "Import template")}
-            <input
-              type="file"
-              accept={marketplace ? `.zip,${PACKAGE_EXTENSION},application/zip` : ".zip,application/zip"}
-              hidden
-              aria-label={t("Vorlagendatei importieren", "Import template file")}
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                // A marketplace package (.flowplan-template): the preview first.
-                if (file && marketplace && file.name.toLowerCase().endsWith(PACKAGE_EXTENSION)) openTemplateFile(file);
-                else if (file) return importFile(file);
-              }}
-            />
-          </label>
+          </FileButton>
         )}
       </div>
       <label className="checkbox-label">
@@ -578,7 +575,7 @@ export default function SavedTemplates({
         )}
         {editing && contentEditable(editing) && (
           <section className="display-grid gap-2 mt-4.5 pt-3.5 border-t border-t-border" aria-labelledby="template-content-heading">
-            <h4 id="template-content-heading" className="m-0 text-base">{t("Inhalt", "Content")}</h4>
+            <h3 id="template-content-heading" className="m-0 text-base">{t("Inhalt", "Content")}</h3>
             <p className="muted m-0">
               {t(
                 "Bearbeite den Inhalt in einem Entwurf, den nur du siehst, und speichere ihn mit „Vorlage speichern“ – oder nimm den Inhalt einer Seite. Bereits erstellte Seiten werden nicht verändert.",

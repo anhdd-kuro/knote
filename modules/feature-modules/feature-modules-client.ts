@@ -32,10 +32,6 @@ export const moduleShown = (module: FeatureModule | undefined) => moduleShownIn(
 registerAiShown(() => moduleShown("ai"));
 // Switched off for the instance (#386): what exists of it is read-only.
 export const moduleOffHere = (module: FeatureModule | undefined) => !!module && resolveLevels({ instanceOff: current.off }).instance.includes(module);
-// Switched off for the open workspace (#836): nothing new of it here; what
-// exists stays editable.
-export const moduleOffInWorkspace = (module: FeatureModule | undefined) =>
-  !!module && resolveLevels({ instanceOff: current.off, workspaceOff: current.workspaceOff }).workspace.includes(module);
 
 function stateOf(boot: Partial<FeatureModulesBoot> | null | undefined): State {
   return withEffective({

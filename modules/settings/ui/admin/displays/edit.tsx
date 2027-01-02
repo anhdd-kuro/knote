@@ -6,12 +6,16 @@
 // (`view.own`, #1516) has no kind, no room and no presenting.
 import { useId, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarBlank, PencilSimple, PlayCircle, Plus, SlidersHorizontal, Trash, WarningCircle, Wrench } from "@phosphor-icons/react";
+import { isoWeekdayOrder } from "@/modules/shared/date-grid";
 import type { AdminDisplay, AdminDisplayItem, AdminDisplays } from "@/modules/displays/admin";
 import type { DisplayWindow } from "@/modules/displays/schedule";
 import { newIdempotencyKey } from "@/modules/platform/idempotency-key";
 import { LANGUAGES, LOCALES } from "@/modules/i18n/i18n";
+import { WEEK_START } from "@/modules/i18n/locale-tag";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
+import { useAfterMove } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { Segmented, SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsNote, SettingsRow, SettingsSection, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
@@ -238,12 +242,15 @@ function ContentTab({ value, onChange, onTyped, display, view, endpoint }: { end
   const slotOf = (item: Item) => (known.has(item.slot) ? item.slot : "");
   const playlists = [{ id: "", name: value.schedule.slots.length ? t("Sonst", "Otherwise") : t("Playlist", "Playlist") }, ...value.schedule.slots.map((s) => ({ id: s.id, name: `${s.name} · ${s.from}–${s.to}` }))];
   const put = (item: Item, patch: Partial<Item>) => onChange({ items: value.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) });
+  const moved = useAfterMove();
   // Among the items of the same playlist.
-  const move = (item: Item, by: 1 | -1) => {
+  const move = (item: Item, by: 1 | -1, pressed: Element) => {
     const peers = value.items.filter((i) => slotOf(i) === slotOf(item));
-    const other = peers[peers.indexOf(item) + by];
+    const at = peers.indexOf(item) + by;
+    const other = peers[at];
     if (!other) return;
     onChange({ items: value.items.map((i) => (i === item ? other : i === other ? item : i)) });
+    moved(pressed, itemName(item, names, t), at, peers.length);
   };
   if (editing)
     return (
@@ -300,23 +307,13 @@ function ContentTab({ value, onChange, onTyped, display, view, endpoint }: { end
                   )}
                   <span className="display-item-tools display-tools">
                     <span className="number-field inline-flex items-center [background:var(--bg)] overflow-hidden">
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={5}
-                        max={3600}
-                        aria-label={t(`Sekunden für ${name}`, `Seconds for ${name}`)}
-                        placeholder={String(value.rotateSeconds)}
-                        value={item.seconds ?? ""}
-                        onChange={(e) => put(item, { seconds: e.target.value === "" ? null : Math.min(3600, Math.max(1, Math.round(Number(e.target.value)) || 1)) })}
-                        onBlur={() => item.seconds !== null && item.seconds < 5 && put(item, { seconds: 5 })}
-                      />
+                      <NumberInput min={5} max={3600} aria-label={t(`Sekunden für ${name}`, `Seconds for ${name}`)} placeholder={String(value.rotateSeconds)} value={item.seconds} empty live onValue={(seconds) => put(item, { seconds })} />
                       <span aria-hidden>{t("Sek.", "sec")}</span>
                     </span>
-                    <button type="button" className="icon-button" aria-label={t(`${name} nach oben`, `Move ${name} up`)} disabled={!index} onClick={() => move(item, -1)}>
+                    <button type="button" className="icon-button" aria-label={t(`${name} nach oben`, `Move ${name} up`)} disabled={!index} onClick={(e) => move(item, -1, e.currentTarget)}>
                       <ArrowUp size={16} aria-hidden />
                     </button>
-                    <button type="button" className="icon-button" aria-label={t(`${name} nach unten`, `Move ${name} down`)} disabled={index === items.length - 1} onClick={() => move(item, 1)}>
+                    <button type="button" className="icon-button" aria-label={t(`${name} nach unten`, `Move ${name} down`)} disabled={index === items.length - 1} onClick={(e) => move(item, 1, e.currentTarget)}>
                       <ArrowDown size={16} aria-hidden />
                     </button>
                     <button type="button" className="icon-button" aria-label={t(`${name} ändern`, `Change ${name}`)} disabled={!display.workspace?.member} onClick={() => setEditing({ slot: playlist.id, item })}>
@@ -342,21 +339,7 @@ function ContentTab({ value, onChange, onTyped, display, view, endpoint }: { end
       <SettingsGroup>
         <SettingsRow label={t("Wechsel", "Rotation")} htmlFor={`${id}-rotate`} hint={t("Wie lange ein Inhalt ohne eigene Zeit steht.", "How long an item without a time of its own stays.")}>
           <span className="number-field inline-flex items-center [background:var(--bg)] overflow-hidden">
-            <input
-              id={`${id}-rotate`}
-              type="number"
-              inputMode="numeric"
-              min={5}
-              max={3600}
-              defaultValue={value.rotateSeconds}
-              onChange={(e) => onTyped(e.target.value !== String(value.rotateSeconds))}
-              onBlur={(e) => {
-                onTyped(false);
-                const seconds = Math.min(3600, Math.max(5, Math.round(Number(e.target.value)) || 30));
-                e.target.value = String(seconds);
-                if (seconds !== value.rotateSeconds) onChange({ rotateSeconds: seconds });
-              }}
-            />
+            <NumberInput id={`${id}-rotate`} min={5} max={3600} value={value.rotateSeconds} live onValue={(rotateSeconds) => onChange({ rotateSeconds })} />
             <span aria-hidden>{t("Sek.", "sec")}</span>
           </span>
         </SettingsRow>
@@ -371,16 +354,16 @@ function WindowFields({ value, label, onChange }: { value: DisplayWindow; label:
   return (
     <div className="display-window" role="group" aria-label={label}>
       <span className="sla-days">
-        {days.map((day, i) => (
-          <label key={i} className="sla-day">
+        {isoWeekdayOrder(WEEK_START).map((day) => (
+          <label key={day} className="sla-day">
             <input
               type="checkbox"
-              checked={value.days.includes(i + 1)}
+              checked={value.days.includes(day)}
               // At least one day: a window without any would never apply.
-              disabled={value.days.length === 1 && value.days[0] === i + 1}
-              onChange={(e) => onChange({ days: e.target.checked ? [...value.days, i + 1].sort((a, b) => a - b) : value.days.filter((d) => d !== i + 1) })}
+              disabled={value.days.length === 1 && value.days[0] === day}
+              onChange={(e) => onChange({ days: e.target.checked ? [...value.days, day].sort((a, b) => a - b) : value.days.filter((d) => d !== day) })}
             />
-            <span>{day}</span>
+            <span>{days[day - 1]}</span>
           </label>
         ))}
       </span>

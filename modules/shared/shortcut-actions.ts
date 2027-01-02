@@ -25,6 +25,8 @@ export const SHORTCUT_ACTIONS = [
   "goTasks",
   "goHome",
   "goInbox",
+  "callAccept",
+  "callDecline",
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];

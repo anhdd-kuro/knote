@@ -2,19 +2,20 @@
 // Settings → API & KI-Assistenten: personal API tokens (modules/auth/api-tokens.ts),
 // connected apps (modules/auth/ui/connected-apps.tsx) and how AI assistants connect over MCP (modules/mcp/mcp.ts). The workspace's
 // webhooks have their own section (modules/notifications/ui/webhook-settings.tsx).
-import { accountMessage } from "./account-message";
+import { accountMessage, readAccount } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { tr } from "@/modules/i18n/locale-tag";
-import { useSubscription } from "@/modules/ui/ui/effects";
-import { useCallback, useState } from "react";
+import { useState, useId } from "react";
 import { Key, Trash } from "@phosphor-icons/react";
 import { api } from "@/modules/ui/ui/ui";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { Select } from "@/modules/ui/ui/select";
-import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { SettingGroup, SettingRow, GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { FreshSecret } from "@/modules/settings-kit/ui/fresh-secret";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { CONTROL, EmptyState, ResponsiveTable, StatusBadge, type Tone } from "@/modules/ui/ui/form-primitives";
 import { useModuleShown } from "@/modules/feature-modules/feature-modules-client";
 import { ConnectedAppsSettings, useConnectedApps } from "./connected-apps";
@@ -90,7 +91,7 @@ function McpSettings({ url, token, signIn }: { url: string; token: string; signI
       id="mcp"
       title={t("KI-Assistenten (MCP)", "AI assistants (MCP)")}
       description={t(
-        "Verbinde Claude, ChatGPT oder andere MCP-Clients mit deinem K-Note. Sie suchen, lesen und erstellen Seiten und Datensätze (wenn du Schreiben erlaubst), immer nur mit deinen Rechten.",
+        "Verbinde Claude, ChatGPT oder andere MCP-Clients mit deinem K-Note. Sie suchen, lesen und erstellen Seiten und Einträge (wenn du Schreiben erlaubst), immer nur mit deinen Rechten.",
         "Connect Claude, ChatGPT or other MCP clients to your K-Note. They search, read and create pages and records (if you allow writing), always with your permissions only.",
       )}
     >
@@ -108,7 +109,7 @@ function McpSettings({ url, token, signIn }: { url: string; token: string; signI
           <small>{hints[client]}</small>
         </div>
         <div className="setting-control min-w-[0] mcp-client-control">
-          <div className="segmented mcp-clients" role="tablist" aria-labelledby="mcp-client-label">
+          <div className="segmented mcp-clients" role="tablist" aria-labelledby="mcp-client-label" onKeyDown={choiceKeys}>
             {(
               [
                 ["claude-code", "Claude Code"],
@@ -117,18 +118,20 @@ function McpSettings({ url, token, signIn }: { url: string; token: string; signI
                 ["other", t("Andere", "Other")],
               ] satisfies [McpClient, string][]
             ).map(([id, label]) => (
-              <button key={id} role="tab" type="button" aria-selected={client === id} data-active={client === id} onClick={() => setClient(id)}>
+              <button key={id} role="tab" type="button" id={`mcp-tab-${id}`} aria-selected={client === id} aria-controls="mcp-client-panel" tabIndex={client === id ? 0 : -1} data-active={client === id} onClick={() => setClient(id)}>
                 {label}
               </button>
             ))}
           </div>
-          <pre className="mcp-config" aria-label={t("Beispielkonfiguration", "Example configuration")}>
-            {config}
-          </pre>
-          <div className="api-row-actions flex flex-wrap gap-fixed-8">
-            <CopyButton className="button" value={config}>
-              {t("Konfiguration kopieren", "Copy configuration")}
-            </CopyButton>
+          <div className="mcp-client-control" role="tabpanel" id="mcp-client-panel" aria-labelledby={`mcp-tab-${client}`}>
+            <pre className="mcp-config" aria-label={t("Beispielkonfiguration", "Example configuration")}>
+              {config}
+            </pre>
+            <div className="api-row-actions flex flex-wrap gap-fixed-8">
+              <CopyButton className="button" value={config}>
+                {t("Konfiguration kopieren", "Copy configuration")}
+              </CopyButton>
+            </div>
           </div>
         </div>
       </div>
@@ -149,29 +152,17 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
   const t = useT();
   // The AI switched off in Funktionen (#1374): tokens without AI, no assistants.
   const aiShown = useModuleShown("ai");
-  const [tokens, setTokens] = useState<Token[] | null>(null),
-    [tokenName, setTokenName] = useState(""),
+  const { data: tokens, error: failed, reload: load } = useLoad(() => readAccount<Token[]>("/api/tokens"), { onError });
+  const [tokenName, setTokenName] = useState(""),
     [scope, setScope] = useState<"read" | "write" | "clipper">("read"),
+    [days, setDays] = useState(""),
     // Off unless chosen (#199): AI, transcription and meeting notes.
     [ai, setAi] = useState(false),
     // Off unless chosen: the import check of marketplace packages only.
     [marketplaceCheck, setMarketplaceCheck] = useState(false),
     [fresh, setFresh] = useState<{ label: string; value: string } | null>(null),
     [busy, setBusy] = useState(false);
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const result = await api<Token[]>("/api/tokens", undefined, {}, signal);
-    if (!signal?.aborted) setTokens(result);
-  }, []);
-  const refresh = useCallback((signal: AbortSignal) => {
-    load(signal).catch((cause) => {
-      if (!signal.aborted) onError(accountMessage(cause));
-    });
-  }, [load, onError]);
-  useSubscription(() => {
-    const controller = new AbortController();
-    refresh(controller.signal);
-    return () => controller.abort();
-  }, [refresh]);
+  const explained = useId();
   const apps = useConnectedApps(onError);
   const origin = globalThis.location?.origin ?? "";
   const scopes = {
@@ -202,7 +193,9 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
           </div>
         )}
         <div className="setting-row wide">
-          {tokens && !tokens.length ? (
+          {!tokens ? (
+            <GroupLoading error={failed} onRetry={load} />
+          ) : !tokens.length ? (
             <EmptyState icon={<Key size={20} />} title={t("Noch keine Tokens", "No tokens yet")}>
               {t("Erstelle unten ein Token, z. B. für Home Assistant oder einen KI-Assistenten.", "Create a token below, e.g. for Home Assistant or an AI assistant.")}
             </EmptyState>
@@ -210,7 +203,7 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
             <div className="integration-list [list-style:none] m-[0] p-[0]">
               <ResponsiveTable
                 label={t("Persönliche API-Tokens", "Personal API tokens")}
-                rows={tokens || []}
+                rows={tokens}
                 rowKey={(token) => token.id}
                 columns={[
                   {
@@ -234,6 +227,7 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
                   },
                   { key: "used", header: t("Zuletzt benutzt", "Last used"), render: (token) => when(token.last_used_at) },
                   { key: "created", header: t("Erstellt", "Created"), hideOnPhone: true, render: (token) => when(token.created_at) },
+                  { key: "expires", header: t("Gültig bis", "Valid until"), render: (token) => (token.expires_at ? when(token.expires_at) : t("Unbegrenzt", "No limit")) },
                   {
                     key: "actions",
                     header: t("Aktionen", "Actions"),
@@ -256,9 +250,10 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
             e.preventDefault();
             setBusy(true);
             try {
-              const r = await api<{ token: string }>("/api/command", { action: "token.create", name: tokenName, scope, ai: aiShown && ai && scope !== "clipper", marketplaceCheck: marketplaceCheck && scope !== "clipper" });
+              const r = await api<{ token: string }>("/api/command", { action: "token.create", name: tokenName, scope, days: days ? Number(days) : null, ai: aiShown && ai && scope !== "clipper", marketplaceCheck: marketplaceCheck && scope !== "clipper" });
               setFresh({ label: t(`Token „${tokenName}“`, `Token “${tokenName}”`), value: r.token });
               setTokenName("");
+              setDays("");
               setAi(false);
               setMarketplaceCheck(false);
               await load();
@@ -283,16 +278,34 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
               <option value="clipper">{t("Nur Browser-Erweiterung (Web-Clipper)", "Browser extension only (web clipper)")}</option>
             </Select>
           </label>
-          {aiShown && (
-          <label className="api-token-ai" title={t("KI-Funktionen, Transkription und Besprechungsnotizen – zählen gegen dieselben KI-Grenzen wie die Oberfläche", "AI features, transcription and meeting notes – count against the same AI limits as the interface")}>
-            <input type="checkbox" checked={ai && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setAi(e.target.checked)} />
-            {t("KI und Transkription", "AI and transcription")}
+          <label>
+            {t("Gültig", "Valid")}
+            <Select className={CONTROL.md} value={days} onChange={(e) => setDays(e.target.value)} aria-label={t("Gültigkeit des Tokens", "Token validity")}>
+              <option value="">{t("Unbegrenzt", "No limit")}</option>
+              <option value="30">{t("30 Tage", "30 days")}</option>
+              <option value="90">{t("90 Tage", "90 days")}</option>
+              <option value="365">{t("1 Jahr", "1 year")}</option>
+            </Select>
           </label>
-          )}
-          <label className="api-token-ai" title={t("Prüft Marketplace-Pakete wie ein Import und nimmt alles wieder zurück – importiert nie wirklich", "Checks marketplace packages like an import and undoes everything – never really imports")}>
-            <input type="checkbox" checked={marketplaceCheck && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setMarketplaceCheck(e.target.checked)} />
-            {t("Marketplace-Prüfung", "Marketplace check")}
-          </label>
+          {/* One group: the two wrap together. */}
+          <div className="api-token-checks">
+            {aiShown && (
+            <div className="api-token-option">
+              <label className="api-token-ai">
+                <input type="checkbox" aria-describedby={`${explained}-ai`} checked={ai && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setAi(e.target.checked)} />
+                {t("KI und Transkription", "AI and transcription")}
+              </label>
+              <small id={`${explained}-ai`}>{t("KI-Funktionen, Transkription und Besprechungsnotizen – zählen gegen dieselben KI-Grenzen wie die Oberfläche", "AI features, transcription and meeting notes – count against the same AI limits as the interface")}</small>
+            </div>
+            )}
+            <div className="api-token-option">
+              <label className="api-token-ai">
+                <input type="checkbox" aria-describedby={`${explained}-check`} checked={marketplaceCheck && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setMarketplaceCheck(e.target.checked)} />
+                {t("Marketplace-Prüfung", "Marketplace check")}
+              </label>
+              <small id={`${explained}-check`}>{t("Prüft Marketplace-Pakete wie ein Import und nimmt alles wieder zurück – importiert nie wirklich", "Checks marketplace packages like an import and undoes everything – never really imports")}</small>
+            </div>
+          </div>
           <button className="button primary" disabled={busy}>
             {t("Token erstellen", "Create token")}
           </button>

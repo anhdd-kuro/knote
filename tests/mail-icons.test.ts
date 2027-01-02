@@ -44,7 +44,7 @@ after(() => {
 const { all, id, one, run } = await import("../modules/platform/db");
 const { saveInstanceSettings } = await import("../modules/instance/instance-settings");
 const icons = await import("../modules/mail/mail-icons");
-const { putMailVault, deleteMailVault } = await import("../modules/mail/mail-vault-server");
+const { putMailVault, vaultPutSchema, deleteMailVault } = await import("../modules/mail/mail-vault-server");
 const { createVault } = await import("../modules/mail/mail-vault");
 const { emptyContents } = await import("../modules/mail/mail-app/accounts");
 const handler = await import("../app/api/mail/icons/handler");
@@ -171,7 +171,7 @@ async function person(name: string, on = true) {
   const token = randomBytes(16).toString("hex");
   await run("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)", createHash("sha256").update(token).digest("hex"), uid, "[]", Date.now() + 3600_000);
   const { body } = await createVault("a mail passphrase", emptyContents());
-  const { version } = await putMailVault({ id: uid }, { baseVersion: null, ...body, icons: on });
+  const { version } = await putMailVault({ id: uid }, vaultPutSchema.parse({ baseVersion: null, ...body, icons: on }));
   return { id: uid, cookie: `flowplan_session=${token}`, version, body };
 }
 const ICON = { kind: "icon" as const, png: await picture(64) };
@@ -220,7 +220,7 @@ test("nobody learns what someone else has: a domain is asked for each person", a
   const keys = await all<{ domain_key: string }>("SELECT domain_key FROM mail_icons WHERE user_id IN (?,?)", ben.id, cleo.id);
   assert.equal(new Set(keys.map((k) => k.domain_key)).size, 2);
   // Switched off, and with the vault, everything kept goes.
-  await putMailVault({ id: ben.id }, { baseVersion: ben.version, ...ben.body, icons: false });
+  await putMailVault({ id: ben.id }, vaultPutSchema.parse({ baseVersion: ben.version, ...ben.body, icons: false }));
   await deleteMailVault({ id: cleo.id });
   assert.deepEqual([await stored(ben.id), await stored(cleo.id)], [0, 0]);
 });
@@ -324,6 +324,6 @@ test("POST /api/mail/icons: signed in, mail on, the switch on, strict input, a l
   for (let i = 0; i < 60 && last === 200; i++) last = (await post(hugo.cookie, ask)).status;
   assert.equal(last, 429);
   // An older browser leaves the switch out: it stays.
-  await putMailVault({ id: hugo.id }, { baseVersion: hugo.version, ...hugo.body });
+  await putMailVault({ id: hugo.id }, vaultPutSchema.parse({ baseVersion: hugo.version, ...hugo.body }));
   assert.equal(await icons.mailIconsOn(hugo.id), true);
 });

@@ -76,7 +76,7 @@ async function fixture(page: Page, kind: string) {
     fields: [
       { id: "title", name: "Name", type: "text" },
       { id: "n", name: "Aufwand", type: "number" },
-      { id: "constructor", name: "Importierte Zahl", type: "number" },
+      { id: "constructor", name: "Importierte Zahl", type: "number", format: "eur" },
       { id: "__proto__", name: "Importierte leere Spalte", type: "number" },
       {
         id: "status",
@@ -253,7 +253,8 @@ test("column counts, percentages, dates and formula failures show accurate resul
 }) => {
   const f = await fixture(page, "types");
   await f.configure("Name", "Einträge zählen", "Name: Einträge zählen 4");
-  await f.configure("Importierte Zahl", "Summe", "Importierte Zahl: Σ 5");
+  await f.configure("Importierte Zahl", "Summe", /Importierte Zahl: Σ 5,00\s€/);
+  await expect(f.footer.getByRole("button", { name: /^Importierte Zahl: / })).toHaveAccessibleName(/^Importierte Zahl: Σ 5,00\s€$/);
   await f.configure(
     "Importierte leere Spalte",
     "Leere Werte zählen",

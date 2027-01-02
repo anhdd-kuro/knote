@@ -258,7 +258,12 @@
   gap: 6px;
   min-width: 0;
 }
+/* Farther from each other than each word from its own plus. */
+.collection-group-actions {
+  column-gap: 16px;
+}
 .collection-not {
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -282,7 +287,7 @@
   font: inherit;
   font-size: var(--text-md);
 }
-.collection-empty {
+.collection-group > .collection-empty {
   margin: 0;
   font-size: var(--text-md);
 }

@@ -59,7 +59,6 @@ import { actionSchemas, widgetActions } from "./mobile-widget-schema";
 import { markLiveActivity } from "@/modules/notifications/live-activity-queue";
 import { publishUpload } from "@/modules/platform/storage";
 
-export { actionSchemas, widgetActions, type WidgetAction } from "./mobile-widget-schema";
 const url = (pageId: string, rowId?: string | null) => `/#page=${pageId}${rowId ? `&row=${rowId}` : ""}`;
 const createdItem = z.object({ id: z.string() });
 // `skipped`: properties set in the capture that the server did not take.

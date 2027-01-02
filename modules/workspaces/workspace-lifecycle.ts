@@ -144,7 +144,7 @@ export async function manageSpace(user: Identity, input: { spaceId?: unknown; ve
     )
       throw new HttpError(
         409,
-        "Lege zuerst einen weiteren Bereich an. Der letzte aktive Bereich muss erhalten bleiben.",
+        "Erstelle zuerst einen weiteren Bereich. Der letzte aktive Bereich muss erhalten bleiben.",
       );
     if (space.deleted_at)
       throw new HttpError(409, "Der Bereich liegt bereits im Papierkorb.");
@@ -208,7 +208,7 @@ export async function manageWorkspace(
     if (!next)
       throw new HttpError(
         409,
-        "Lege zuerst einen weiteren Arbeitsbereich an. Dein einziger Arbeitsbereich kann nicht gelöscht werden.",
+        "Erstelle zuerst einen weiteren Arbeitsbereich. Dein einziger Arbeitsbereich kann nicht gelöscht werden.",
       );
     confirmName(input.confirmName, workspace.name);
     await purgeWorkspace(wid);

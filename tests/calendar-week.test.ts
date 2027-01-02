@@ -1,8 +1,8 @@
-// Calendar weeks (#1904, modules/database-model/calendar-week.ts) around the ends of years,
+// Calendar weeks (#1904, modules/shared/calendar-week.ts) around the ends of years,
 // for weeks from Monday (ISO 8601), Sunday (as in the US) and Saturday.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekNumber, type WeekFirstDay } from "../modules/database-model/calendar-week";
+import { weekNumber, type WeekFirstDay } from "../modules/shared/calendar-week";
 import { addDays } from "../modules/shared/date-grid";
 
 const weeks = (first: WeekFirstDay, days: Record<string, [number, number]>) => {

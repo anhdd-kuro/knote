@@ -12,7 +12,7 @@ import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { ResponsiveTable, SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { AdminTableFrame } from "./admin-table-frame";
 import { useAdminData } from "../admin-context";
-import { AdminLoading } from "../shell";
+import { AdminPending } from "../shell";
 import { AdminStatus, InstanceNumber, InstanceText, NumberInput } from "./parts";
 import { WorkflowLimits } from "./workflow-limits";
 import { GroupPicker, groupLabel } from "./group-picker";
@@ -28,7 +28,7 @@ import { counted } from "@/modules/i18n/counted";
 export default function LimitsSection() {
   const t = useT();
   const { data } = useAdminData();
-  if (!data) return <AdminLoading />;
+  if (!data) return <AdminPending />;
   const s = data.settings;
   const unlimited = t("unbegrenzt", "unlimited");
   const quota = s.defaultQuotaMb ?? data.metrics.defaultQuotaMb;
@@ -82,7 +82,7 @@ export default function LimitsSection() {
         />
         <InstanceNumber
           field="defaultUserWorkspaces"
-          label={t("Eigene Arbeitsbereiche je Person", "Own workspaces per person")}
+          label={t("Eigene Arbeitsbereiche je Person", "Owned workspaces per person")}
           description={t("Wie viele Arbeitsbereiche eine Person besitzen darf.", "How many workspaces a person may own.")}
           max={10000}
           placeholder={unlimited}
@@ -325,8 +325,8 @@ function GroupLimits() {
               },
               {
                 key: "workspaces",
-                header: t("Eigene Arbeitsbereiche", "Own workspaces"),
-                render: (r) => <NumberInput value={r.limits.workspaces ?? null} max={10_000} label={t(`${name(r.target)}: eigene Arbeitsbereiche`, `${name(r.target)}: own workspaces`)} placeholder={s.defaultUserWorkspaces ? String(s.defaultUserWorkspaces) : unlimited} onCommit={(v) => set(r, "workspaces", v)} />,
+                header: t("Eigene Arbeitsbereiche", "Owned workspaces"),
+                render: (r) => <NumberInput value={r.limits.workspaces ?? null} max={10_000} label={t(`${name(r.target)}: eigene Arbeitsbereiche`, `${name(r.target)}: owned workspaces`)} placeholder={s.defaultUserWorkspaces ? String(s.defaultUserWorkspaces) : unlimited} onCommit={(v) => set(r, "workspaces", v)} />,
               },
               {
                 key: "upload",

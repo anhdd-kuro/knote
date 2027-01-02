@@ -44,7 +44,7 @@ export const folderEntry = (view: View, { selected = false, over = false, shared
 export const folderLink = (view: View, shared = false) =>
   cn(
     "flex min-w-0 text-foreground no-underline [-webkit-touch-callout:none]",
-    view === "tiles" ? "col-span-full flex-col items-stretch gap-1" : "items-center gap-3 min-h-10 pointer-coarse:min-h-11 folder-narrow:row-start-1 folder-narrow:min-h-8",
+    view === "tiles" ? "col-span-full flex-col items-stretch gap-1" : "items-center gap-3 min-h-10 pointer-coarse:min-h-11 folder-narrow:row-start-1 folder-narrow:pointer-fine:min-h-8",
     view === "list" && (shared ? "col-start-1" : "col-start-2"),
   );
 

@@ -13,7 +13,8 @@ import { useCallback, useRef, useState } from "react";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { Microphone, Stop, Trash } from "@phosphor-icons/react";
-import { Modal } from "@/modules/ui/ui/ui";
+import { reportError, Modal } from "@/modules/ui/ui/ui";
+import { useAnnounced } from "@/modules/ui/ui/focus-after";
 import type { AiAvailability } from "@/modules/ui/ui/ai-context";
 import type { Transcript } from "@/modules/shared/transcription";
 import { speechTranscript, type SpeechTranscript } from "@/modules/ui/native-speech";
@@ -48,7 +49,9 @@ export function VoiceRecorder({
   open: boolean;
   transcription: boolean;
   onClose: () => void;
-  onInsert: (file: File, transcribe: boolean, summarize: boolean, actions: boolean, seconds: number, transcript: Transcript | null) => void;
+  // The dialog steps aside until the recording is uploaded; when that fails
+  // (the page stays open then) it comes back with the recording.
+  onInsert: (file: File, transcribe: boolean, summarize: boolean, actions: boolean, seconds: number, transcript: Transcript | null) => Promise<void>;
   // A summary of the transcript by the AI ("summarize"), below it.
   summarize?: AiAvailability;
   summarizeHint?: string;
@@ -59,6 +62,7 @@ export function VoiceRecorder({
   const [state, setState] = useState<"idle" | "recording" | "finishing" | "done">("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
+  const [away, setAway] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [toText, setToText] = useState(transcription);
   const [summary, setSummary] = useState(false);
@@ -202,13 +206,26 @@ export function VoiceRecorder({
       setError(t("Dieser Browser kann nicht aufnehmen.", "This browser cannot record."));
     });
   };
+  const insert = async () => {
+    if (!file || away) return;
+    const asText = canText && toText && !usedUp;
+    setAway(true);
+    try {
+      await onInsert(file, asText, asText && summary && summarize === "ok", asText && tasks && actions === "ok", seconds, own?.transcript ?? null);
+    } finally {
+      setAway(false);
+    }
+  };
+  const body = useRef<HTMLDivElement>(null);
+  // Only the phase is said, never the running time.
+  useAnnounced(state === "recording" ? t("Aufnahme läuft", "Recording||running") : state === "finishing" ? t("Der Text wird fertig …", "Finishing the text …") : state === "done" ? t("Aufnahme beendet", "Recording finished") : "", body);
   return (
-    <Modal sheet open={open} onClose={onClose} dirty={state !== "idle"} discardText={t("Aufnahme verwerfen?", "Discard the recording?")} title={t("Sprachnotiz", "Voice note")}>
-      <div className="voice-recorder">
+    <Modal sheet open={open && !away} onClose={onClose} dirty={state !== "idle"} discardText={t("Aufnahme verwerfen?", "Discard the recording?")} title={t("Sprachnotiz", "Voice note")}>
+      <div className="voice-recorder" ref={body}>
         {state === "recording" ? (
           <>
             <span className="voice-live rounded-[50%] [background:theme(--color-recording)]" aria-hidden="true" />
-            <strong className="voice-time [font-size:var(--text-display-34)] [font-weight:650] [font-variant-numeric:tabular-nums]" aria-live="polite">{formatTimestamp(seconds)}</strong>
+            <strong className="voice-time [font-size:var(--text-display-34)] [font-weight:650] [font-variant-numeric:tabular-nums]" role="timer">{formatTimestamp(seconds)}</strong>
             <small>{t("Höchstens", "At most")}{" "}{Math.floor(maxSeconds / 60)} {t("Minuten", "minutes")}</small>
             {quota && transcription && quota.leftSeconds !== null && quota.leftSeconds < maxSeconds && seconds >= quota.leftSeconds && (
               <small className="voice-quota text-center warn" role="status">{t("Länger als deine übrigen Transkriptionsminuten – die Aufnahme wird nur als Audio eingefügt werden können.", "Longer than your remaining transcription minutes – the recording can only be inserted as audio.")}</small>
@@ -218,7 +235,7 @@ export function VoiceRecorder({
             </button>
           </>
         ) : state === "finishing" ? (
-          <small role="status">{t("Der Text wird fertig …", "Finishing the text …")}</small>
+          <small>{t("Der Text wird fertig …", "Finishing the text …")}</small>
         ) : state === "done" && file ? (
           <>
             <audio controls ref={preview} aria-label={t("Aufnahme anhören", "Listen to the recording")} />
@@ -268,9 +285,7 @@ export function VoiceRecorder({
               <button type="button" className="button" onClick={() => { setFile(null); setState("idle"); }}>
                 <Trash size={16} /> {t("Verwerfen", "Discard")}
               </button>
-              <button type="button" className="button primary" onClick={() =>
-                  onInsert(file, canText && toText && !usedUp, canText && toText && !usedUp && summary && summarize === "ok", canText && toText && !usedUp && tasks && actions === "ok", seconds, own?.transcript ?? null)
-                }>
+              <button type="button" className="button primary" onClick={() => insert().catch(reportError)}>
                 {t("Einfügen", "Insert")}
               </button>
             </div>

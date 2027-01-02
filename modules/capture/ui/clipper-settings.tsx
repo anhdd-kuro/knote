@@ -2,6 +2,7 @@
 // Settings → Web-Clipper: a bookmarklet for the browser's bookmarks bar, the
 // browser extension, the default capture database and importing the
 // bookmarks file browsers export.
+import { FileButton } from "@/modules/ui/ui/file-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
@@ -88,7 +89,7 @@ export function ClipperSettings({
         title={t("Browser-Lesezeichen importieren", "Import browser bookmarks")}
         description={t(
           "Exportiere deine Lesezeichen als HTML-Datei (Chrome, Edge, Firefox, Safari: „Lesezeichen exportieren“). Sie landen in der Datenbank „Lesezeichen“ des gewählten Bereichs, mit Ordnern und Datum; doppelte Links werden übersprungen.",
-          "Export your bookmarks as an HTML file (Chrome, Edge, Firefox, Safari: “Export bookmarks”). They land in the “Lesezeichen” database of the chosen space, with folders and dates; duplicate links are skipped.",
+          "Export your bookmarks as an HTML file (Chrome, Edge, Firefox, Safari: “Export bookmarks”). They land in the “Bookmarks” database of the chosen space, with folders and dates; duplicate links are skipped.",
         )}
       >
         <SettingRow id="bookmarks-space" label={t("Bereich für Lesezeichen", "Space for bookmarks")}>
@@ -106,30 +107,24 @@ export function ClipperSettings({
               {result.text}
             </span>
           )}
-          <label className={cn("button file-label relative focus-within:shadow-field-focus", (!canWrite || busy) && "disabled")}>
+          <FileButton
+            accept=".html,.htm"
+            disabled={!canWrite || !space || busy}
+            onFiles={async ([file]) => {
+              setBusy(true);
+              setResult(null);
+              try {
+                setResult({ text: await onImport(space, await file.text()) });
+              } catch (err) {
+                setResult({ text: (err as Error).message, error: true });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
             <UploadSimple aria-hidden />
             {t("Lesezeichen-Datei wählen", "Choose bookmarks file")}
-            <input
-              type="file"
-              accept=".html,.htm"
-              className="absolute size-px opacity-0"
-              disabled={!canWrite || !space || busy}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                setBusy(true);
-                setResult(null);
-                try {
-                  setResult({ text: await onImport(space, await file.text()) });
-                } catch (err) {
-                  setResult({ text: err instanceof Object && "message" in err ? String(err.message) : String(err), error: true });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          </label>
+          </FileButton>
         </SettingRow>
       </SettingGroup>
     </div>

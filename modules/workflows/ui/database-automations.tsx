@@ -17,6 +17,7 @@ import { isOneOf } from "@/modules/shared/is-one-of";
 import { browserZone } from "@/modules/shared/date-values";
 import { conditionTimeZone, filterOperators, movedByOperator, operatorNames, valuelessOperators } from "@/modules/database-model/database-filters";
 import { isDateValueType } from "@/modules/database-model/date-field-types";
+import { buttonLabel, isButton, withoutButtons } from "@/modules/shared/record-button";
 import { MovingDate } from "@/modules/databases/ui/moving-date";
 import { DateField } from "@/modules/ui/ui/date-picker";
 import type { Field, User } from "@/modules/shared/types";
@@ -38,6 +39,8 @@ type Props = {
   pageId?: string;
   // The workspace's databases, for "Aufgabe erstellen" into one (#380).
   databases?: DatabaseRef[];
+  // Opens with a new rule for this button (#2087, "Automation einrichten").
+  startButton?: string;
 };
 type SetValue = Extract<AutomationAction, { type: "set" }>["value"];
 type Condition = Automation["conditions"][number];
@@ -50,7 +53,7 @@ const newId = () => crypto.randomUUID().slice(0, 12);
 // The natural first value of a "set" action for a property.
 const startValue = (f: Field | undefined): string | boolean =>
   !f ? "" : f.type === "date" ? "@today" : f.type === "person" ? "@actor" : f.type === "checkbox" ? true : f.type === "select" ? f.options?.[0] || "" : "";
-const settable = (f: Field) => !["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "files", "relation", "checklist", "aliases"].includes(f.type);
+const settable = (f: Field) => !["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "files", "relation", "checklist", "aliases", "button"].includes(f.type);
 
 // "Apply template" with the default (or first) record template.
 const templateAction = (templates: RowTemplateRef[]): AutomationAction => ({
@@ -58,6 +61,20 @@ const templateAction = (templates: RowTemplateRef[]): AutomationAction => ({
   template: (templates.find((x) => x.is_default) || templates[0])?.id || "",
   mode: "empty",
 });
+
+// A rule for a button (#2087): the record is done, as far as the database
+// has a done rule; else the first property to set, or a notification.
+function buttonRule(button: Field, fields: Field[], settings: DatabaseSettings): Automation {
+  const done = doneRule(fields, settings);
+  return {
+    id: newId(),
+    name: buttonLabel(button).slice(0, 120),
+    enabled: true,
+    trigger: { type: "button", field: button.id },
+    conditions: [],
+    actions: [done ? { type: "set", field: done.field.id, value: done.field.type === "checkbox" ? true : done.values[0] } : { type: "notify", to: "@creator", message: "" }],
+  };
+}
 
 // Rules of a database: "When …, only if …, then …". Each rule can be
 // switched off; suggestions fill in the usual cases.
@@ -67,10 +84,13 @@ const openPage = (id: string) => {
   window.location.hash = `page=${id}`;
 };
 
-export function DatabaseAutomations({ fields, settings, members, editable, save, onDirty, templates = [], pageId, databases = [] }: Props) {
+export function DatabaseAutomations({ fields, settings, members, editable, save, onDirty, templates = [], pageId, databases = [], startButton }: Props) {
   const t = useT();
   const rules = settings.automations || [];
-  const [draft, setDraft] = useState<Automation | null>(null);
+  const [draft, setDraft] = useState<Automation | null>(() => {
+    const button = fields.find((f) => f.id === startButton && isButton(f));
+    return button ? buttonRule(button, fields, settings) : null;
+  });
   const [busy, setBusy] = useState(false);
   const status = doneRule(fields, settings);
   const dates = fields.filter((f) => f.type === "date");
@@ -145,7 +165,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
     });
   // A record every Monday at 09:00, from the default (or first) template.
   suggestions.push({
-    label: t(`Jeden Montag ${formatClockTime("09:00")} einen Datensatz erstellen`, `Create a record every Monday at ${formatClockTime("09:00")}`),
+    label: t(`Jeden Montag ${formatClockTime("09:00")} einen Eintrag erstellen`, `Create a record every Monday at ${formatClockTime("09:00")}`),
     rule: () => ({
       id: newId(),
       name: t("Wöchentlicher Eintrag", "Weekly record"),
@@ -180,7 +200,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
     <div>
       <p className="muted mx-0 mt-0 mb-3.5">
         {t(
-          "Regeln erledigen wiederkehrende Handgriffe: Wenn etwas passiert und eine Bedingung zutrifft, setzt K-Note Eigenschaften, benachrichtigt jemanden, wendet eine Datensatzvorlage an oder erstellt eine Aufgabe.",
+          "Regeln erledigen wiederkehrende Handgriffe: Wenn etwas passiert und eine Bedingung zutrifft, setzt K-Note Eigenschaften, benachrichtigt jemanden, wendet eine Eintragsvorlage an oder erstellt eine Aufgabe.",
           "Rules take care of recurring steps: when something happens and a condition holds, K-Note sets properties, notifies someone, applies a record template or creates a task.",
         )}
       </p>
@@ -212,7 +232,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
                   >
                     <span />
                   </button>
-                  <button type="button" className="icon-button" aria-label={t("Bearbeiten", "Edit")} onClick={() => setDraft(rule)}>
+                  <button type="button" className="icon-button" aria-label={t(`„${rule.name || t("Regel", "Rule")}“ bearbeiten`, `Edit “${rule.name || t("Regel", "Rule")}”`)} onClick={() => setDraft(rule)}>
                     <PencilSimple />
                   </button>
                   {pageId && (
@@ -244,7 +264,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={t("Löschen", "Delete")}
+                    aria-label={t(`„${rule.name || t("Regel", "Rule")}“ löschen`, `Delete “${rule.name || t("Regel", "Rule")}”`)}
                     disabled={busy}
                     onClick={async () => {
                       const name = rule.name || t("Regel", "Rule");
@@ -299,6 +319,8 @@ function describe(rule: Automation, fields: Field[], members: Pick<User, "id" | 
           ? t(`${name(tr.field)} überschritten`, `${name(tr.field)} passed`)
           : tr.type === "sla"
             ? slaTriggerLabel(tr, t)
+          : tr.type === "button"
+            ? t(`Knopf „${name(tr.field)}“ gedrückt`, `Button “${name(tr.field)}” pressed`)
           : tr.to
             ? `${name(tr.field)} → ${tr.to}`
             : t(`${name(tr.field)} ändert sich`, `${name(tr.field)} changes||trigger`);
@@ -307,7 +329,7 @@ function describe(rule: Automation, fields: Field[], members: Pick<User, "id" | 
       a.type === "task"
         ? taskLabel(a, databases, t)
         : a.type === "create"
-        ? t("Datensatz erstellen", "create a record") +
+        ? t("Eintrag erstellen", "create a record") +
           Object.entries(a.dates)
             .map(([id, days]) => ` · ${name(id)} ${days >= 0 ? "+" : "−"}${counted(t, "days", Math.abs(days))}`)
             .join("")
@@ -397,7 +419,7 @@ function AutomationEditor({
       }
     >
       {scheduled ? (
-        <option value="create">{t("Datensatz erstellen", "Create record")}</option>
+        <option value="create">{t("Eintrag erstellen", "Create record")}</option>
       ) : (
         <>
           <option value="set">{t("Eigenschaft setzen", "Set property")}</option>
@@ -411,7 +433,8 @@ function AutomationEditor({
     </Select>
   );
   const triggerField = "field" in trigger ? fields.find((f) => f.id === trigger.field) : undefined;
-  const watchable = fields.filter((f) => !["created_at", "updated_at", "created_by", "updated_by", "id", "formula", "rollup"].includes(f.type));
+  const watchable = fields.filter((f) => !["created_at", "updated_at", "created_by", "updated_by", "id", "formula", "rollup", "button"].includes(f.type));
+  const buttons = fields.filter(isButton);
   const setAction = (i: number, a: AutomationAction) => setR({ ...r, actions: r.actions.map((x, j) => (j === i ? a : x)) });
   // "is" on a date property keeps the browser's time zone for timestamps (#176).
   const setCondition = (i: number, c: Condition) => {
@@ -438,7 +461,7 @@ function AutomationEditor({
           value={trigger.type}
           onChange={(e) => {
             const type = e.target.value;
-            if (!isOneOf(["created", "form", "changed", "overdue", "schedule", "sla"], type)) return;
+            if (!isOneOf(["created", "form", "changed", "overdue", "schedule", "sla", "button"], type)) return;
             const firstDate = fields.find((f) => f.type === "date")?.id || fields[0].id;
             // Scheduled rules create records or tasks (into a database); the
             // other rules create no records.
@@ -466,6 +489,8 @@ function AutomationEditor({
                       ? scheduledTrigger(browserZone())
                       : type === "sla"
                         ? { type, level: "missed", target: "any" }
+                        : type === "button"
+                          ? { type, field: buttons[0]?.id || fields[0].id }
                         : { type },
             });
           }}
@@ -475,6 +500,9 @@ function AutomationEditor({
           <option value="changed">{t("sich eine Eigenschaft ändert", "a property changes")}</option>
           <option value="overdue" disabled={!fields.some((f) => f.type === "date")}>
             {t("ein Datum überschritten ist", "a date has passed")}
+          </option>
+          <option value="button" disabled={!buttons.length}>
+            {t("ein Knopf gedrückt wird", "a button is pressed")}
           </option>
           <option value="schedule">{t("es so weit ist (Zeitplan)", "it is time (schedule)")}</option>
           {/* SLA tracking (#1264): once the database has it switched on. */}
@@ -499,13 +527,13 @@ function AutomationEditor({
           </>
         )}
         {trigger.type === "schedule" && <ScheduleFields trigger={trigger} onChange={(next) => setR({ ...r, trigger: next })} />}
-        {(trigger.type === "changed" || trigger.type === "overdue") && (
+        {(trigger.type === "changed" || trigger.type === "overdue" || trigger.type === "button") && (
           <Select
             aria-label={t("Eigenschaft des Auslösers", "Trigger property")}
             value={trigger.field}
             onChange={(e) => setR({ ...r, trigger: { ...trigger, field: e.target.value, ...(trigger.type === "changed" && { to: undefined }) } })}
           >
-            {(trigger.type === "overdue" ? fields.filter((f) => f.type === "date") : watchable).map((f) => (
+            {(trigger.type === "overdue" ? fields.filter((f) => f.type === "date") : trigger.type === "button" ? buttons : watchable).map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
               </option>
@@ -546,7 +574,7 @@ function AutomationEditor({
                   setCondition(i, { ...c, field: e.target.value, op: comparisonsFor(next).includes(c.op) ? c.op : "eq", value: "" });
                 }}
               >
-                {fields.map((f) => (
+                {withoutButtons(fields).map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
                   </option>
@@ -615,7 +643,7 @@ function AutomationEditor({
             {actionSelect(i, a)}
             {a.type === "template" ? (
               <>
-                <Select aria-label={t("Datensatzvorlage", "Record template")} value={a.template} onChange={(e) => setAction(i, { ...a, template: e.target.value })}>
+                <Select aria-label={t("Eintragsvorlage", "Record template")} value={a.template} onChange={(e) => setAction(i, { ...a, template: e.target.value })}>
                   {!templates.some((x) => x.id === a.template) && <option value={a.template}>{t("Vorlage fehlt", "Template missing")}</option>}
                   {templates.map((x) => (
                     <option key={x.id} value={x.id}>

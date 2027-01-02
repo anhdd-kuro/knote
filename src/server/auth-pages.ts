@@ -6,13 +6,13 @@ import { currentUser } from "@/modules/auth/auth"
 import { serverT } from "@/modules/auth/i18n-server"
 import { demoEnabled } from "@/modules/auth/demo"
 import { isAppPasskeyReturn } from "@/modules/auth/app-passkey"
-import { appPasskeyTokenAccount, loginOptions } from "@/modules/auth/local-auth"
+import { appPasskeyTokenAccount, loginOptions, resetLinkWorks } from "@/modules/auth/local-auth"
 import { pendingLinkInfo } from "@/modules/auth/oidc-link"
 import { welcomeAccount } from "@/modules/admin/account-create"
 import { clientAddress } from "@/modules/platform/client-address"
 import { cookies, headers } from "@/modules/platform/http-context"
 import { siteUrl } from "@/modules/publishing/seo"
-import { requestBrand } from "@/modules/publishing/branding"
+import { brandedTitle } from "@/modules/publishing/branding"
 
 // Tokens and callback URLs are opaque strings. Repeated values are invalid,
 // including two identical callbacks. Do not JSON-coerce search parameters.
@@ -32,13 +32,10 @@ export async function loginData(mode: "login" | "register") {
   const t = await serverT()
   const get = search()
   const register = mode === "register"
-  const [options, brand] = await readPair(
+  const [options, title] = await readPair(
     async () => register ? loginOptions(get("setup"), get("invite"), get("join"), clientAddress(await headers())) : loginOptions(),
-    requestBrand,
+    () => brandedTitle(register ? t("Konto erstellen", "Create account") : t("Anmelden", "Sign in")),
   )
-  // The host's or the instance's own app name (#1127).
-  const app = brand?.appName || "K-Note"
-  const title = register ? t("Konto erstellen · K-Note", "Create account · K-Note") : t(`Anmelden · ${app}`, `Sign in · ${app}`)
   const description = register
     ? t(
         "Erstelle ein K-Note-Konto: Dokumente, Datenbanken, Whiteboards und Journal in einem Arbeitsbereich.",
@@ -53,7 +50,7 @@ export async function loginData(mode: "login" | "register") {
     props: {
       ...(await authFrame()),
       ...options,
-      mode: register ? (options.signupOpen ? ("register" as const) : ("signin" as const)) : undefined,
+      mode: register ? (options.signupOpen ? ("register" as const) : ("signin" as const)) : get("forgot") && options.localLogin && options.mail ? ("forgot" as const) : undefined,
       error: register ? undefined : get("authError"),
     },
   }
@@ -61,7 +58,7 @@ export async function loginData(mode: "login" | "register") {
 
 export async function linkAccountData() {
   const info = await pendingLinkInfo((await cookies()).get("flowplan_link")?.value)
-  return { title: (await serverT())("Konto verbinden · K-Note", "Connect account · K-Note"), props: { info, ...(await authFrame()) } }
+  return { title: await brandedTitle((await serverT())("Konto verbinden", "Connect account")), props: { info, ...(await authFrame()) } }
 }
 
 export async function passkeyAddData() {
@@ -74,7 +71,7 @@ export async function passkeyAddData() {
   const returnTo = !query.has("return") ? null : callback && isAppPasskeyReturn(callback) ? callback : (false as const)
   const account = returnTo === false ? null : await appPasskeyTokenAccount(token)
   return {
-    title: (await serverT())("Passkey hinzufügen · K-Note", "Add a passkey · K-Note"),
+    title: await brandedTitle((await serverT())("Passkey hinzufügen", "Add a passkey")),
     props: { token: account ? token : "", returnTo, account, ...(await authFrame()) },
   }
 }
@@ -83,7 +80,7 @@ export async function welcomeData() {
   const token = search()("token") ?? ""
   const account = await welcomeAccount(token)
   return {
-    title: (await serverT())("Passwort festlegen · K-Note", "Set your password · K-Note"),
+    title: await brandedTitle((await serverT())("Passwort festlegen", "Set your password")),
     props: { token: account ? token : "", account, ...(await authFrame()) },
   }
 }
@@ -91,7 +88,7 @@ export async function welcomeData() {
 export async function demoData() {
   await loggedOutOnly()
   if (!(await demoEnabled())) throw redirect({ href: "/login", statusCode: 307 })
-  return { title: (await serverT())("Demo · K-Note", "Demo · K-Note"), props: await authFrame() }
+  return { title: await brandedTitle((await serverT())("Demo", "Demo")), props: await authFrame() }
 }
 
 // Link scanners follow these URLs too. Only the action on the page changes
@@ -99,7 +96,7 @@ export async function demoData() {
 export async function emailChangeData() {
   const get = search()
   return {
-    title: (await serverT())("E-Mail-Adresse ändern · K-Note", "Change e-mail address · K-Note"),
+    title: await brandedTitle((await serverT())("E-Mail-Adresse ändern", "Change e-mail address")),
     props: { token: get("token") ?? "", cancel: !!get("cancel"), ...(await authFrame()) },
   }
 }
@@ -107,16 +104,18 @@ export async function emailChangeData() {
 export async function reactivateData() {
   const get = search()
   return {
-    title: (await serverT())("Konto reaktivieren · K-Note", "Reactivate account · K-Note"),
+    title: await brandedTitle((await serverT())("Konto reaktivieren", "Reactivate account")),
     props: { token: get("token") ?? "", keep: !!get("keep"), ...(await authFrame()) },
   }
 }
 
 export async function resetData() {
   const get = search()
+  const token = get("token") ?? ""
+  const [valid, options] = await readPair(() => resetLinkWorks(token), () => loginOptions())
   return {
-    title: (await serverT())("Neues Passwort · K-Note", "New password · K-Note"),
-    props: { token: get("token") ?? "", confirmed: !!get("confirmed"), ...(await authFrame()) },
+    title: await brandedTitle((await serverT())("Neues Passwort", "New password")),
+    props: { token: valid ? token : "", newLink: options.localLogin && options.mail, confirmed: !!get("confirmed"), ...(await authFrame()) },
   }
 }
 
@@ -154,7 +153,7 @@ export async function uiKitData() {
 // nothing on the server: the browser hands code and state to the mail
 // client's tab and closes the window.
 export async function mailOAuthData() {
-  return { title: (await serverT())("Mail-Anmeldung · K-Note", "Mail sign-in · K-Note") }
+  return { title: await brandedTitle((await serverT())("Mail-Anmeldung", "Mail sign-in")) }
 }
 
 // The unsubscribe link of a serial mail (#1441, modules/mail/serial-mail.ts):
@@ -162,7 +161,7 @@ export async function mailOAuthData() {
 // button does.
 export async function unsubscribeData() {
   return {
-    title: (await serverT())("Abmelden · K-Note", "Unsubscribe · K-Note"),
+    title: await brandedTitle((await serverT())("Abmelden", "Unsubscribe")),
     props: { token: search()("token") ?? "", ...(await authFrame()) },
   }
 }

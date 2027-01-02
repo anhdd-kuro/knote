@@ -36,6 +36,7 @@ export type ContactCardData = {
   missing: boolean;
 };
 export type DatabaseData = {
+  buttonWorkflows?: Record<string, { id: string; title: string }[]>;
   images?: PageImage[];
   relationPairs?: RelationPair[];
   database: Database;

@@ -7,6 +7,7 @@
 //   GET /api/chat/messages?channel=&before=&after=&limit=
 //                                            a page of messages (cursor: seq)
 //   GET /api/chat/thread?message=            a message with its replies
+//   GET /api/chat/pins?channel=              the pinned messages
 //   GET /api/chat/search?workspace=&q=       messages with these words
 //   GET /api/chat/scheduled?channel=         one's own messages sent later (modules/chat/chat-extras.ts)
 //   GET /api/chat/presence?workspace=&active=1  online, away, in a call, status of
@@ -27,7 +28,7 @@ import { checkOrigin, requireUser } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
 import { withRequestLocale } from "@/modules/platform/content-locale";
 import { withReadMemo } from "@/modules/platform/read-memo";
-import { channelInfo, channelMessages, searchChat, threadMessages } from "@/modules/chat/chat";
+import { channelInfo, channelMessages, pinnedMessages, searchChat, threadMessages } from "@/modules/chat/chat";
 import { listChannelsInTurn } from "@/modules/chat/list-turns";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
@@ -89,6 +90,8 @@ export const GET = withRequestLocale(async (req: Request, { params }: Context) =
           });
         case "thread":
           return await threadMessages(user, uuid.parse(q("message")));
+        case "pins":
+          return await pinnedMessages(user, uuid.parse(q("channel")));
         case "scheduled":
           return await (await import("@/modules/chat/chat-extras")).scheduledMessages(user, uuid.parse(q("channel")));
         case "presence":

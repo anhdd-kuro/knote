@@ -79,6 +79,7 @@ const CODE_ALLOWED = {
   "modules/ui/ui/brand-mark.tsx": "the mark's default colours (CSS variables override them)",
   "modules/settings/ui/user/workspace-look.tsx": "Flowplan's own accent as a choice and in the preview",
   "modules/settings/ui/user/look-pickers.tsx": "Flowplan's own accent as a choice (workspace and personal look)",
+  "modules/shared/color-names.ts": "the names of the palettes' colours, Flowplan's own accent among them",
   "modules/publishing/ui/publication-domain.tsx": "a custom domain's own accent setting",
   "modules/math/plot-config.ts": "plot palette (content)",
   "modules/api/demo-content.ts": "demo text colour (content)",

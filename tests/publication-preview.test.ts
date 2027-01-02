@@ -11,12 +11,15 @@ import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-publication-preview-"));
 process.env.APP_URL = "https://flowplan.example.test";
+const { inRequestScope } = await import("./helpers/next-request");
 const { id, run, one } = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { publicPage } = await import("../modules/publishing/publication");
 const { excerpt } = await import("../modules/shared/excerpt");
 const { publicationMetadata, publicationPreview } = await import("../modules/publishing/publication-meta");
+const metaOf = async (token: string, row?: string) =>
+  (await inRequestScope(new Request("https://flowplan.example.test/", { headers: { host: "flowplan.example.test", "accept-language": "de" } }), () => publicationMetadata(token, undefined, row))).value;
 
 async function user(name: string): Promise<Identity> {
   const uid = id();
@@ -55,7 +58,7 @@ test("a published page previews with its text and cover", async () => {
   const cover = await withCover(page);
   const token = await publish(page);
   const preview = await publicationPreview(token, await publicPage(token));
-  assert.equal(preview.description, "Einladung Wir feiern am 12. Juli im Garten & am See.");
+  assert.equal(preview.description, "Einladung · Wir feiern am 12. Juli im Garten & am See.");
   assert.equal(preview.image, `https://flowplan.example.test/api/share/${token}/files/${cover}`);
 });
 
@@ -71,9 +74,25 @@ test("behind a password the preview names nothing of the page", async () => {
   await withDocument(page, "<p>Streng vertraulich</p>");
   const token = await publish(page);
   await command(owner, { action: "publication.protect", pageId: page, password: "geheim-123" });
-  const meta = await publicationMetadata(token);
-  assert.equal(meta.title, undefined);
+  const meta = await metaOf(token);
+  // The tab says what is asked for, not the page's name.
+  assert.equal(meta.title, "Passwort erforderlich");
   assert.equal(meta.description, undefined);
   assert.equal(meta.openGraph, undefined);
   assert.equal(meta.twitter, undefined);
+});
+
+// "public-page-titles" (#2025): a record of a published database has its own
+// title, unless visitors may not read it or it is private.
+test("a record's address is titled after the record", async () => {
+  const db = ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: space, title: "Katalog", kind: "database" })) as { id: string }).id;
+  const row = async (title: string) => ((await command(owner, { action: "row.create", pageId: db, cells: { title } })) as { id: string }).id;
+  const lamp = await row("Lampe");
+  const hidden = await row("Geheim");
+  await run("UPDATE rows SET access='private' WHERE id=?", hidden);
+  const token = await publish(db);
+  assert.equal((await metaOf(token, lamp)).title, "Lampe");
+  assert.equal((await metaOf(token)).title, "Katalog");
+  assert.equal((await metaOf(token, hidden)).title, "Katalog");
+  assert.equal((await metaOf(token, "unknown")).title, "Katalog");
 });

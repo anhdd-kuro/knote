@@ -24,6 +24,7 @@ import { WhiteboardDefs, WhiteboardItemView, type PageRef, type RowCard } from "
 import { useBoardColors } from "./board-colors";
 import { connectorPoint, type WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { frameMembers } from "@/modules/whiteboards/whiteboard-frames";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import type { FrameFolding } from "./frame-collapse";
 import { pastThreshold, TOUCH_SLOP, towards } from "@/modules/ui/pointer-drag";
 
@@ -107,6 +108,7 @@ export function FramesPanel({
   onClose: () => void;
 }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const [notesOpen, setNotesOpen] = useState<string | null>(null);
   // `y`: where the grip was pressed; `roamed`: the pointer has left it since.
   const [drag, setDragState] = useState<GripDrag | null>(null);
@@ -180,7 +182,7 @@ export function FramesPanel({
       </header>
       {!frames.length ? (
         <p className="muted wb-side-empty">
-          {t("Noch keine Rahmen. Mit dem Rahmen-Werkzeug (F) Bereiche erstellen – sie werden zu Folien.", "No frames yet. Create areas with the frame tool (F) – they become slides.")}
+          {t(`Noch keine Rahmen. Mit dem Rahmen-Werkzeug${keyHints.suffix("F")} Bereiche erstellen – sie werden zu Folien.`, `No frames yet. Create areas with the frame tool${keyHints.suffix("F")} – they become slides.`)}
         </p>
       ) : (
         <ol ref={list} className="m-0 flex-1 list-none display-grid content-start gap-1 overflow-y-auto p-1.5" onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={() => setDrag(null)}>
@@ -259,7 +261,6 @@ export function FramesPanel({
                         <button
                           type="button"
                           className={ACTION_DEFAULT}
-                          aria-pressed={!frame.presentHidden}
                           aria-label={frame.presentHidden ? t("In der Präsentation zeigen", "Show in the presentation") : t("In der Präsentation ausblenden", "Hide from the presentation")}
                           title={frame.presentHidden ? t("In der Präsentation zeigen", "Show in the presentation") : t("In der Präsentation ausblenden", "Hide from the presentation")}
                           onClick={() => onToggleHidden(frame.id)}

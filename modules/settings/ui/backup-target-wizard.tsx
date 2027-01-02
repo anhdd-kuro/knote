@@ -1,5 +1,5 @@
 "use client";
-// "Backup-Ziel einrichten": the SFTP target of the scheduled backup
+// "Sicherungsziel einrichten": the SFTP target of the scheduled backup
 // (modules/admin/sftp-backup.ts) step by step, on the step dialog
 // (modules/ui/ui/step-dialog.tsx), opened from Administration → Speicher &
 // Sicherung → SFTP-Ziel while none is set up. The form there stays for
@@ -45,12 +45,14 @@ import {
 } from "@/modules/admin/backup-setup";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { api } from "@/modules/ui/ui/ui";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
 import { Switch } from "@/modules/ui/ui/form-primitives";
 import { showToast } from "@/modules/ui/ui/toast";
 import { useAdminData } from "./admin-context";
 import { RunProgress, SpaceText, type SftpCommand, type SftpState, type SftpTest } from "./admin/sftp-backup-parts";
+import { invalid } from "@/modules/shared/field-error";
 import { CopyBlock, CopyValue, SetupNote, SetupSummary, SetupTiles, type SummaryRow } from "@/modules/settings-kit/ui/setup-wizard-parts";
 
 type T = (de: string, en: string) => string;
@@ -251,7 +253,7 @@ export function BackupTargetWizard({ onClose }: { onClose: () => void }) {
           return;
         }
       } else {
-        showToast({ text: t("Das Backup-Ziel ist eingerichtet.", "The backup target is set up.") });
+        showToast({ text: t("Das Sicherungsziel ist eingerichtet.", "The backup target is set up.") });
         onClose();
       }
     } finally {
@@ -303,7 +305,7 @@ export function BackupTargetWizard({ onClose }: { onClose: () => void }) {
   ];
   return (
     <StepDialog
-      title={t("Backup-Ziel einrichten", "Set up a backup target")}
+      title={t("Sicherungsziel einrichten", "Set up a backup target")}
       className="setup-wizard backup-wizard"
       steps={steps}
       step={step}
@@ -359,8 +361,8 @@ function KindStep({ draft, onChoose }: { draft: Draft; onChoose: (kind: BackupTa
       />
       <p className="wizard-hint text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45]">
         {t(
-          "S3 (Bucket mit Litestream) richtest du über die Umgebungsvariablen S3_* ein – siehe die Karte „Sicherungen“. SMB- oder NFS-Freigaben hängst du als Docker-Volume ein.",
-          "S3 (a bucket with Litestream) is set up through the S3_* environment variables – see the “Backups” card. Mount SMB or NFS shares as a Docker volume.",
+          "S3 (Bucket mit Litestream) richtest du über die Umgebungsvariablen S3_* ein – siehe die Karte „Einstellungen der Sicherung“. SMB- oder NFS-Freigaben hängst du als Docker-Volume ein.",
+          "S3 (a bucket with Litestream) is set up through the S3_* environment variables – see the “Backup settings” card. Mount SMB or NFS shares as a Docker volume.",
         )}
       </p>
     </div>
@@ -370,9 +372,11 @@ function KindStep({ draft, onChoose }: { draft: Draft; onChoose: (kind: BackupTa
 function ConnectionStep({ draft, change }: StepProps) {
   const t = useT();
   const box = draft.kind === "storagebox";
-  const problems = targetProblems(draft);
+  // A Storage Box has one field for server and user.
+  const problems = targetProblems(draft).filter((p) => !box || p === "storagebox" || p === "folder");
   const login = storageBoxLogin(draft.box);
   const touched = box ? !!draft.box.trim() : !!(draft.host.trim() || draft.username.trim());
+  const wrong = (p: TargetProblem) => invalid(`backup-problem-${p}`, touched && problems.includes(p));
   return (
     <div className="setup-step display-grid gap-fixed-14 min-w-[0]">
       {box ? (
@@ -380,6 +384,7 @@ function ConnectionStep({ draft, change }: StepProps) {
           <label className="setup-field">
             {t("Benutzer der Storage Box", "Storage Box user")}
             <input
+              {...wrong("storagebox")}
               value={draft.box}
               autoComplete="off"
               spellCheck={false}
@@ -417,26 +422,26 @@ function ConnectionStep({ draft, change }: StepProps) {
         <div className="setup-fields display-grid gap-fixed-12">
           <label>
             {t("Server", "Server")}
-            <input value={draft.host} autoComplete="off" spellCheck={false} placeholder="backup.example.org" onChange={(e) => change({ host: e.target.value })} />
+            <input {...wrong("host")} value={draft.host} autoComplete="off" spellCheck={false} placeholder="backup.example.org" onChange={(e) => change({ host: e.target.value })} />
           </label>
           <label>
             {t("Port", "Port")}
-            <input type="number" min={1} max={65535} value={draft.port} onChange={(e) => change({ port: Number(e.target.value) || 0 })} />
+            <NumberInput {...wrong("port")} min={1} max={65535} value={draft.port} live onValue={(port) => change({ port })} />
           </label>
           <label className="wide">
             {t("Benutzer", "User")}
-            <input value={draft.username} autoComplete="off" spellCheck={false} onChange={(e) => change({ username: e.target.value })} />
+            <input {...wrong("user")} value={draft.username} autoComplete="off" spellCheck={false} onChange={(e) => change({ username: e.target.value })} />
           </label>
         </div>
       )}
       <label className="setup-field">
         {t("Ordner auf dem Server", "Folder on the server")}
-        <input value={draft.directory} spellCheck={false} placeholder={DEFAULT_BACKUP_FOLDER} onChange={(e) => change({ directory: e.target.value })} />
+        <input {...wrong("folder")} value={draft.directory} spellCheck={false} placeholder={DEFAULT_BACKUP_FOLDER} onChange={(e) => change({ directory: e.target.value })} />
         <small>{t("Relativ zum Anmeldeordner oder absolut (/srv/backups). K-Note erstellt ihn.", "Relative to the login folder or absolute (/srv/backups). K-Note creates it.")}</small>
       </label>
       {touched &&
         problems.map((p) => (
-          <p key={p} className="setup-field-error" role="status">
+          <p key={p} id={`backup-problem-${p}`} className="setup-field-error" role="status">
             {targetProblemText(t, p)}
           </p>
         ))}
@@ -448,6 +453,7 @@ function KeyStep({ draft, change }: StepProps) {
   const t = useT();
   const box = draft.kind === "storagebox";
   const commands = keyCommands(draft);
+  const noKey = !!draft.privateKey.trim() && !/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(draft.privateKey);
   return (
     <div className="setup-step display-grid gap-fixed-14 min-w-[0]">
       <SetupTiles
@@ -489,6 +495,7 @@ function KeyStep({ draft, change }: StepProps) {
               {t("Privater Schlüssel (OpenSSH oder PEM)", "Private key (OpenSSH or PEM)")}
               <textarea
                 className="setup-key"
+                {...invalid("backup-problem-key", noKey)}
                 rows={5}
                 value={draft.privateKey}
                 spellCheck={false}
@@ -502,8 +509,8 @@ function KeyStep({ draft, change }: StepProps) {
               {t("Passphrase (optional)", "Passphrase (optional)")}
               <input type="password" value={draft.passphrase} autoComplete="new-password" onChange={(e) => change({ passphrase: e.target.value })} />
             </label>
-            {draft.privateKey.trim() && !/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(draft.privateKey) && (
-              <p className="setup-field-error" role="status">
+            {noKey && (
+              <p id="backup-problem-key" className="setup-field-error" role="status">
                 {t("Das sieht nicht nach einem privaten Schlüssel aus: Er beginnt mit -----BEGIN … PRIVATE KEY-----. Die Datei mit .pub ist der öffentliche.", "This does not look like a private key: it starts with -----BEGIN … PRIVATE KEY-----. The file ending in .pub is the public one.")}
               </p>
             )}
@@ -658,8 +665,8 @@ function ScheduleStep({ draft, change }: StepProps) {
     <div className="setup-step display-grid gap-fixed-14 min-w-[0]">
       <p className="wizard-hint text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45]">
         {t(
-          "Jede geplante Sicherung geht auch auf dieses Ziel. Den Zeitplan teilen sich alle Ziele (Datenordner, S3, SFTP); ändern kannst du ihn später unter „Sicherungen“.",
-          "Every scheduled backup also goes to this target. All targets (data folder, S3, SFTP) share the schedule; change it later under “Backups”.",
+          "Jede geplante Sicherung geht auch auf dieses Ziel. Den Zeitplan teilen sich alle Ziele (Datenordner, S3, SFTP); ändern kannst du ihn später unter „Einstellungen der Sicherung“.",
+          "Every scheduled backup also goes to this target. All targets (data folder, S3, SFTP) share the schedule; change it later under “Backup settings”.",
         )}
       </p>
       <div className="setup-switch-row justify-between">
@@ -678,7 +685,7 @@ function ScheduleStep({ draft, change }: StepProps) {
       </div>
       <label className="setup-field">
         {t("Aufbewahrte Sicherungen auf dem Ziel", "Backups kept on the target")}
-        <input type="number" min={1} max={365} value={draft.keep} onChange={(e) => change({ keep: Math.min(365, Math.max(1, Number(e.target.value) || 1)) })} />
+        <NumberInput min={1} max={365} value={draft.keep} live onValue={(keep) => change({ keep })} />
         <small>
           {t(
             `Die neuesten ${draft.keep} bleiben, ältere werden entfernt – das reicht ${Math.round(keptSpan(draft) / 24) || 1} Tage zurück.`,
@@ -799,7 +806,7 @@ function RunningView({ initial, onDone }: { initial: SftpState; onDone: () => vo
   const last = state.status.last;
   return (
     <div className="setup-done display-grid gap-fixed-14">
-      <SetupNote tone="ok" title={t("Das Backup-Ziel ist eingerichtet.", "The backup target is set up.")}>
+      <SetupNote tone="ok" title={t("Das Sicherungsziel ist eingerichtet.", "The backup target is set up.")}>
         <p>{t("Die erste Sicherung läuft im Hintergrund – du kannst den Dialog schließen.", "The first backup runs in the background – you can close the dialog.")}</p>
       </SetupNote>
       {running && state.status.run ? (

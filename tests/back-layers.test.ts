@@ -18,15 +18,13 @@ const REGISTERS = /\b(useBackLayer|useMenuKeys|useBarPopover|addBackCloser)(<[^>
 
 // Layers back does not close, each with its reason.
 const EXEMPT = {
-  "modules/chat/ui/chat-call.tsx": "the notice of a call that begins: it lies beside the page and waits for no answer",
   "modules/ui/ui/confirm-dialog.tsx": "Radix' dialog (data-state) with its role set",
   "modules/documents/ui/link-preview.tsx": "a contact's card at its link: leaving the link closes it",
   "modules/ui/ui/menu-sheet.tsx": "the menu inside Radix' sheet, which carries the data-state back looks for",
-  "modules/publishing/ui/public-calendar-grid.tsx": "a page for visitors, without the app's back",
   "modules/documents/ui/text-menu.tsx": "the tools of a text selection: they go with the selection",
   "modules/whiteboards/ui/rack-panels.tsx": "the library beside the board; on phones a Modal",
   "modules/whiteboards/ui/shape-library.tsx": "the library beside the board; on phones a Modal",
-  "modules/whiteboards/ui/facilitation.tsx": "whiteboard.tsx registers its panel (toolPanel)",
+  "modules/whiteboards/ui/board-sheet.tsx": "whiteboard.tsx registers the panel (toolPanel), useBarPopover and useMenuKeys the bar's menus; on phones a Modal",
 } satisfies Record<string, string>;
 
 const LAYER = /^(dialog|menu|alertdialog)$/;

@@ -227,9 +227,11 @@ export function SplitPane({
   offlineQueue,
   variant = "split",
   panelId = "frame-panel-1",
+  tabId,
 }: {
   // The id of the frame's tab panel (its tab bar's tabs point to it).
   panelId?: string;
+  tabId?: string;
   pageId: string;
   userId: string;
   userName: string;
@@ -581,7 +583,7 @@ export function SplitPane({
           <ReadOnlyNote />
         </div>
       )}
-      <div className={center ? "center-pane-scroll" : "split-pane-scroll"} {...(center ? {} : { id: panelId, role: "tabpanel" })}>
+      <div className={center ? "center-pane-scroll" : "split-pane-scroll"} {...(center ? {} : { id: panelId, role: "tabpanel", "aria-labelledby": tabId })}>
         {loading && <SlowLoad key={pageId} onRetry={() => { loadPane().catch(reportError); }} />}
         {/* The same layout and classes as the main frame's page (#652). */}
         <div className={loading ? pageLoadingLayoutClass(pageSkeletonVariant(page?.kind)) : `page-layout${boardFull ? " board-full" : ""}`}>
@@ -639,6 +641,7 @@ export function SplitUnsupported({
   onOpenMain,
   stacked,
   panelId = "frame-panel-1",
+  tabId,
 }: {
   tabBar: React.ReactNode;
   title: string;
@@ -646,12 +649,13 @@ export function SplitUnsupported({
   // The main frame stands above this one (else beside it).
   stacked?: boolean;
   panelId?: string;
+  tabId?: string;
 }) {
   const t = useT();
   return (
     <section className="split-pane" aria-label={t(`Geteilte Ansicht: ${title}`, `Split view: ${title}`)}>
       {tabBar}
-      <div className="split-pane-scroll" id={panelId} role="tabpanel">
+      <div className="split-pane-scroll" id={panelId} role="tabpanel" aria-labelledby={tabId}>
         <div className="page-content split-unsupported justify-items-start gap-fixed-12">
           <p>
             {stacked

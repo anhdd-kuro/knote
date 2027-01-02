@@ -32,7 +32,7 @@ Drag **⋮⋮** in tables, lists, feeds, boards and galleries. With a mouse, dra
 
 - Edit cells directly; open records as a page via their title.
 - Drag columns by their header onto another column – they land before it (blue line) – and resize them at their edges. On touch screens, hold the header briefly first. Click it for [its menu](/properties-and-formulas#column-header-menu).
-- **Footer** {since=0.15.0}: **New row** adds a row to type in at once (**Open** opens the record, **+** at a row's left inserts below), then the count and each column's calculation; a click on it opens the choices. {since=0.15.1}
+- **Footer** {since=0.15.0}: **New record** adds a row to type in at once (**Open** opens the record, **+** at a row's left inserts below), then the count and each column's calculation; a click on it opens the choices. {since=0.15.1}
 - **Grouping:** **View settings → Group** → **Group by** (**No grouping** by default) groups the table, **Sub-groups by** adds a level and **More levels …** up to five. Groups fold and show summaries.
 - **Freeze columns** {since=0.15.0}: the title column stays in place while the table scrolls sideways. **Freeze column** in the [column menu](/properties-and-formulas#column-header-menu) keeps more at the left, **Unfreeze column** lets them go; their cells stay editable. On a phone only the first stays (at most 40 % wide).
 - **Pages** {since=0.15.0} under **More settings**: 20 to 200 records per page instead of loading while scrolling, turned in the footer ("1–50 of 65,904"). A new search, filter or sort starts on page 1.
@@ -59,21 +59,22 @@ The kanban view groups cards into columns, for example by status, select, person
 Month, week and day by a date field.
 
 - Week and day: an hourly grid with an all-day row, overlaps side by side.
-- **Week overview** replaces the hourly grid with large day cells, all-day records first, then timed records. Phones show two columns. The eighth cell shows the first day of next week. {since=0.17.1}
+- **Week overview** shows large day cells, all-day records first, then by time. Phones show two columns including next week’s first day. {since=0.17.1}
 - **Week numbers** follow ISO 8601 for Monday starts. For Sunday starts, week 1 includes 1 January. {since=0.17.1}
+- **Colour by** (view settings → **General**) shows records in [their option's colour](/database-properties#option-colours), e.g. one per person. {since=0.18.0}
 - Move appointments in 15-minute steps, extend or shorten them at their edges.
-- Drag whole-day entries (month view and the all-day row) to another day with the mouse, on touch devices after holding them briefly {since=0.16.1}; <kbd>Esc</kbd> cancels. With the keyboard, ++Alt ←/→++ moves a focused entry by one day, ++Alt ↑/↓++ in the month view by one week.
+- Drag all-day records between days (month or all-day row). On touchscreens, hold briefly first {since=0.16.1}. <kbd>Esc</kbd> cancels. ++Alt ←/→++ moves by one day, ++Alt ↑/↓++ by one week in month view.
 - Each view defaults to the browser’s time zone. A different zone appears below the header, otherwise in options. {since=0.11.0}
 - Set **week start** per view. It defaults to Sunday in [English (US)](/languages), Monday otherwise.
-- In week and day, ++Alt ↑/↓++ moves by 15 minutes.
+- In week and day, ++Alt ↑/↓++ moves by 15 minutes, ++Alt ←/→++ by one day. Arrow keys change the hour, <kbd>Enter</kbd> creates an appointment. {since=0.18.0}
 - **Header:** the month at the left, **Subscribe** and **‹ Today ›** at the right. The **Calendar options** hold the view (month, week, week overview, day), week numbers, date property, open as, weekends, icons, **Wrap titles**, week start, **Go to date**, time zone and **Plan a meeting**. {since=0.15.1}
 - New records: a month day's **+** (on hover or by keyboard), an hour or **All day +**. Records over several days are one bar per week; right-clicking opens their menu with **Edit date …**. {since=0.15.1}
 - Below the calendar, **Show … more** loads undated records in batches of 100. {since=0.17.1}
-- **On a phone** {since=0.11.0}: the month shows all seven days with the titles as short bars. A tap on a day lists its records below – with the ⋮⋮ handle to move, the calendar icon for the date and **+ New**. The week shows three days at a time and swipes sideways.
+- **On phones** {since=0.11.0} the month shows seven days with title bars. Tap a day for records, ⋮⋮ to move, the date icon and **+ New**. Swipe through the week three days at a time.
 
 ### Subscribe to a calendar
 
-**Subscribe** in a calendar or timeline (also in the view's menu) creates your personal link for Apple Calendar, Google Calendar or Outlook. It shows the records of this view with its filters – only what you may see – and recurrences as series. The link is secret and shown only once; **Create new link** invalidates the old one, **End subscription** switches it off. If you lose access to the database, the link returns nothing anymore.
+**Subscribe** in a calendar or timeline (also in the view's menu) creates your personal link for Apple Calendar, Google Calendar or Outlook. It shows this view's records with its filters – only what you may see – and recurrences as series. The link is secret and shown only once; **Create new link** invalidates the old one, **End subscription** switches it off. Without access to the database it returns nothing.
 
 ### Sync both ways (CalDAV)
 
@@ -161,7 +162,7 @@ Records with their document below each other, like a blog. Title, **Open record*
 
 ## Checklist {since=0.14.2}
 
-Tick off tasks with large boxes, grouped: [Checklist](/databases-on-phones#checklist).
+Grouped tasks with large boxes: [Checklist](/databases-on-phones#checklist).
 
 ## Chart
 
@@ -170,7 +171,7 @@ Tick off tasks with large boxes, grouped: [Checklist](/databases-on-phones#check
 Charts fit the width; dates and numbers follow their property's format. {since=0.17.0}
 
 - **Series** split every group by another property, side by side or stacked.
-- **More values** put up to four additional calculations next to the main value. Every value becomes a series of its own with a legend; series and more values cannot be combined.
+- **More values** put up to four additional calculations next to the main value. Every value becomes a series with a legend; the two cannot be combined.
 
 **Sankey diagram (flows)** lets every record flow from the value of its **source** to the value of its **target** – such as *From* and *To* – with one per record (count) or the sum of a number property as the amount; optionally with a **unit** (`€`). Equal values are one node, so flows chain over stages. The value table lists every flow; a click shows its records. Flows that close a cycle or have negative amounts are left out of the picture (a note counts them) but stay in the table and the CSV.
 

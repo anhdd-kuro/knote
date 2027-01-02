@@ -35,6 +35,7 @@ win.document.documentElement.lang = "de";
 const browser = {
   window: win,
   fetch: win.fetch.bind(win),
+  EventTarget: win.EventTarget,
   document: win.document,
   HTMLElement: win.HTMLElement,
   HTMLInputElement: win.HTMLInputElement,

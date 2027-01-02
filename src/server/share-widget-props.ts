@@ -1,3 +1,4 @@
+import { OPTION_COLORS } from "@/modules/shared/option-colors"
 import { z } from "zod"
 import { field } from "@/modules/databases/database-schema"
 import * as occlusion from "@/modules/document-model/study-occlusion"
@@ -55,7 +56,7 @@ export const publicProps = {
   }),
   PublicNotebook: z.object({
     label: text, sheets: z.array(z.object({
-      id: text, label: text, width: number, height: number, svg: text.optional(),
+      id: text, label: text, text, width: number, height: number, svg: text.optional(),
       background: z.object({ src: text, page: number }).optional(), ink: text.optional(),
     })),
   }),
@@ -76,6 +77,9 @@ export const publicProps = {
     }),
   }),
   SharedCanvas: z.object({ token: text, pageId: text, kind: z.enum(["whiteboard", "notebook"]), title: text, pages: z.array(page) }),
+  PublicBrand: z.object({ brand: z.object({ logo: text.nullable(), name: text }), href: text.optional(), place: text.optional() }),
+  PublicViewTabs: z.object({ label: text, tabs: z.array(z.object({ id: text, name: text, href: text, active: flag })) }),
+  PublicWidthToggle: z.object({ id: text, own: flag }),
   PublicThemeToggle: z.object({}),
   PublicSiteNav: z.object({
     title: text, homeHref: text, currentId: text, open: texts, searchUrl: text,
@@ -89,8 +93,8 @@ export const publicProps = {
     pages: z.object({ previous: text.optional(), next: text.optional() }), memberHref: text.optional(),
   }),
   PublicCalendarGrid: z.object({
-    days: texts, month: text, labels: texts, weekends: flag, editable: flag, token: text, pageId: text, startField: text,
-    endField: text.optional(), entries: z.array(z.object({ rowId: text, title: text, href: text, start: text, end: text, occurrence: flag })),
+    days: texts, month: text, labels: texts, weekends: flag, weeks: z.array(number).optional(), editable: flag, token: text, pageId: text, startField: text,
+    endField: text.optional(), entries: z.array(z.object({ rowId: text, title: text, href: text, start: text, end: text, occurrence: flag, color: z.enum(OPTION_COLORS).optional() })),
   }),
   PublicTimelineGrid: z.object({
     id: text, entries: z.array(z.object({

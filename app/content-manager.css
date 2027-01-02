@@ -42,7 +42,7 @@
 .content-manager-item + .content-manager-item {
   border-top: 1px solid var(--border);
 }
-.content-manager-item > input[type="checkbox"] {
+.content-manager-item > .hit-check {
   flex: none;
 }
 .content-manager-title {
@@ -84,7 +84,7 @@
   align-items: center;
   gap: 5px;
 }
-.content-manager-set select,
+.content-manager-set .fp-select,
 .content-manager-set input {
   max-width: 100%;
 }

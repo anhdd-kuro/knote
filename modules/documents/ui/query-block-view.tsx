@@ -19,6 +19,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowsClockwise, CheckSquare, FunnelSimple, GearSix } from "@phosphor-icons/react";
 import { LocaleProvider, useT } from "@/modules/i18n/ui/i18n";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { Select } from "@/modules/ui/ui/select";
 import { GroupEditor, type FilterBoot } from "@/modules/database-model/ui/collection-editor";
 import { typeName } from "@/modules/database-model/ui/collection-type-name";
@@ -450,13 +451,15 @@ function TaskList({ tasks, ticked, onTick, t }: { tasks: QueryTask[]; ticked: Re
 
 function QuerySettings({ pageId, config, onChange, onDone, t }: { pageId: string; config: QueryBlockConfig; onChange: (c: QueryBlockConfig) => void; onDone: () => void; t: T }) {
   const [options, setOptions] = useState<Options | null>(null);
-  const loadOptions = useCallback(() => api<Options>(`/api/query-block/options?${new URLSearchParams({ page: pageId })}`), [pageId]);
-  useAbortableTask(loadOptions, {
+  const [failed, setFailed] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  const load = useCallback((signal: AbortSignal) =>
+    api<Options>(`/api/query-block/options?${new URLSearchParams({ page: pageId })}`, undefined, {}, signal), [pageId]);
+  useAbortableTask(load, {
+    reload: attempt,
+    onStart: () => { setOptions(null); setFailed(null); },
     onSuccess: setOptions,
-    onError: (error) => {
-      setOptions(null);
-      documentFailed(error);
-    },
+    onError: setFailed,
   });
   const set = (patch: Partial<QueryBlockConfig>) => onChange({ ...config, ...patch });
   const setTasks = (patch: Partial<QueryTaskFilter>) => onChange({ ...config, tasks: { ...config.tasks, ...patch } });
@@ -466,10 +469,10 @@ function QuerySettings({ pageId, config, onChange, onDone, t }: { pageId: string
     onChange({ ...fresh, title: config.title, limit: config.limit, query: config.query, collection: config.collection, source: config.source, tasks: config.tasks });
   };
   return (
-    <div className="query-settings gap-fixed-10 [border-top:theme(--spacing-fixed-1)_solid_var(--border)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--surface)] [font-size:var(--text-md)] text-secondary-text" role="group" aria-label={t("Einstellungen der Abfrage", "Query settings")}>
-      <div className="query-settings-row flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
-        <span className="query-settings-label [font-size:var(--text-sm)] [font-weight:600] text-secondary-text">{t("Zeigt", "Shows")}</span>
-        <div className="query-segments inline-flex flex-wrap overflow-hidden">
+    <div className="query-settings" role="group" aria-label={t("Einstellungen der Abfrage", "Query settings")}>
+      <div className="query-settings-row">
+        <span className="query-settings-label">{t("Zeigt", "Shows")}</span>
+        <div className="segmented">
           <button type="button" aria-pressed={config.mode === "items"} onClick={() => switchMode("items")}>
             {t("Seiten und Einträge", "Pages and records")}
           </button>
@@ -482,6 +485,12 @@ function QuerySettings({ pageId, config, onChange, onDone, t }: { pageId: string
         <span className="query-settings-label [font-size:var(--text-sm)] [font-weight:600] text-secondary-text">{t("Überschrift", "Heading")}</span>
         <HeadingInput value={config.title} placeholder={config.mode === "tasks" ? t("Aufgaben-Abfrage", "Task query") : t("Abfrage", "Query")} onChange={(title) => set({ title })} />
       </label>
+      {/* What there is to choose from: tags, properties, spaces, collections. */}
+      {!options && (
+        <LoadState size="sm" error={failed} onRetry={() => setAttempt((n) => n + 1)}>
+          {null}
+        </LoadState>
+      )}
       {config.mode === "items" ? <ItemSettings config={config} options={options} set={set} t={t} /> : <TaskSettings config={config} options={options} setTasks={setTasks} t={t} />}
       <div className="query-settings-row flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
         <label className="query-settings-field display-grid gap-fixed-3 min-w-[0]">
@@ -578,9 +587,9 @@ function ItemSettings({ config, options, set, t }: { config: QueryBlockConfig; o
   const propColumns = [...new Set([...properties, ...config.columns.filter(isPropKey).map(propName)])];
   return (
     <>
-      <div className="query-settings-row flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
-        <span className="query-settings-label [font-size:var(--text-sm)] [font-weight:600] text-secondary-text">{t("Quelle", "Source")}</span>
-        <div className="query-segments inline-flex flex-wrap overflow-hidden">
+      <div className="query-settings-row">
+        <span className="query-settings-label">{t("Quelle", "Source")}</span>
+        <div className="segmented">
           <button type="button" aria-pressed={config.source === "filter"} onClick={() => set({ source: "filter" })}>
             {t("Filter", "Filters")}
           </button>
@@ -592,7 +601,7 @@ function ItemSettings({ config, options, set, t }: { config: QueryBlockConfig; o
       {config.source === "collection" ? (
         <label className="query-settings-row flex flex-row flex-wrap items-center mb-0 gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
           <span className="query-settings-label [font-size:var(--text-sm)] [font-weight:600] text-secondary-text">{t("Sammlung", "Collection")}</span>
-          <Select value={config.collection} onChange={(e) => set({ collection: e.target.value })}>
+          <Select value={config.collection} disabled={!options} onChange={(e) => set({ collection: e.target.value })}>
             <option value="">{options && !options.collections.length ? t("Noch keine Sammlungen", "No collections yet") : t("Sammlung wählen …", "Choose a collection …")}</option>
             {(options?.collections ?? []).map((c) => (
               <option key={c.id} value={c.id}>
@@ -613,7 +622,7 @@ function ItemSettings({ config, options, set, t }: { config: QueryBlockConfig; o
                 value={text}
                 maxLength={1000}
                 spellCheck={false}
-                placeholder={'#Projekt -#Erledigt updated:-7d'}
+                placeholder={t("#Projekt -#Erledigt updated:-7d", "#Project -#Done updated:-7d")}
                 onChange={(e) => {
                   setText(e.target.value);
                   set({ query: e.target.value });
@@ -633,9 +642,9 @@ function ItemSettings({ config, options, set, t }: { config: QueryBlockConfig; o
           </button>
         </div>
       )}
-      <div className="query-settings-row flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)] min-w-[0]">
-        <span className="query-settings-label [font-size:var(--text-sm)] [font-weight:600] text-secondary-text">{t("Darstellung", "Display")}</span>
-        <div className="query-segments inline-flex flex-wrap overflow-hidden">
+      <div className="query-settings-row">
+        <span className="query-settings-label">{t("Darstellung", "Display")}</span>
+        <div className="segmented">
           {(
             [
               ["list", t("Liste", "List")],

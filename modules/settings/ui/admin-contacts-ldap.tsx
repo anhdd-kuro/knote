@@ -11,9 +11,10 @@ import { useState } from "react";
 import { Plugs } from "@phosphor-icons/react";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import { useStoredDraft } from "@/modules/ui/ui/settings-draft";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
-import { StatusBadge, CONTROL } from "@/modules/ui/ui/form-primitives";
+import { StatusBadge, CONTROL, SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { when } from "@/modules/settings/ui/admin/format";
 import type { ScimOverview } from "@/modules/auth/scim";
 import type { LdapStatus } from "@/modules/auth/ldap-auth";
@@ -61,6 +62,7 @@ export function AdminContactsLdap({
   const { draft, setDraft, dirty } = useStoredDraft(fieldsOf(status));
   const { baseDn, filter, interval, attributes } = draft;
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const [allowed, saveAllowed] = useSaveState();
   const [test, setTest] = useState<NonNullable<DirectoryActionResult["test"]> | null>(null);
   useLeaveGuard(dirty && !busy);
   const tone = !status.server || !status.enabled ? "off" : status.lastSync && !status.lastSync.ok ? "error" : "ok";
@@ -83,8 +85,14 @@ export function AdminContactsLdap({
       {status.server && (
         <>
           <SettingRow label={t("Kontakte aus dem Verzeichnis", "Contacts from the directory")} description={t("Ausgeschaltet können keine Personen importiert werden und der Abgleich ruht.", "Switched off, nobody can import people and the sync rests.")}>
+            {allowed.state !== "idle" && <SaveState status={allowed} />}
             <label className="checkbox-label">
-              <input type="checkbox" checked={status.enabled} disabled={!!busy} onChange={(e) => act("contacts.ldap.save", { settings: { enabled: e.target.checked } })} />
+              <input type="checkbox" checked={status.enabled} disabled={!!busy} onChange={(e) => {
+                const enabled = e.target.checked;
+                saveAllowed(async () => {
+                  if (!(await act("contacts.ldap.save", { settings: { enabled } }))) throw new Error("");
+                }).catch(console.error);
+              }} />
               {t("Erlaubt", "Allowed")}
             </label>
           </SettingRow>
@@ -95,7 +103,7 @@ export function AdminContactsLdap({
             <input id="contacts-filter" className={CONTROL.lg} value={filter} placeholder={status.filterSource === "admin" ? "" : status.filter} spellCheck={false} onChange={(e) => set({ filter: e.target.value })} />
           </SettingRow>
           <SettingRow id="contacts-interval" label={t("Abgleich alle", "Sync every")} description={t("Minuten (15 bis 1440)", "minutes (15 to 1440)")}>
-            <input id="contacts-interval" className={CONTROL.sm} type="number" min={15} max={1440} value={interval} onChange={(e) => set({ interval: Number(e.target.value) })} />
+            <NumberInput id="contacts-interval" className={CONTROL.sm} min={15} max={1440} value={interval} live onValue={(interval) => set({ interval })} />
           </SettingRow>
           <SettingRow
             id="contacts-attributes"

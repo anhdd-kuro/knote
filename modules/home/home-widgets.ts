@@ -46,7 +46,7 @@ import { datedTasks, editableIn, tickOf } from "@/modules/tasks/calendar-tasks";
 import { deviceCalendarColors } from "@/modules/record-access/device-calendar-records";
 import { icalEvents, icalSources, type IcalSource } from "@/modules/home/ical-calendars";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
-import { htmlText } from "@/modules/search/search-index";
+import { excerptText } from "@/modules/search/search-index";
 import { dueMinutes, sortTasks, type OrderedTask } from "@/modules/database-model/task-order";
 import { myTaskLists } from "@/modules/tasks/task-badges";
 import { widgetTaskFilters } from "@/modules/tasks/home-task-filters";
@@ -67,12 +67,13 @@ import {
 } from "@/modules/mobile/mobile-widgets";
 import { widgetAction } from "@/modules/mobile/mobile-widget-actions";
 import { searchTimeTargets, timeSuggestions } from "./time-targets";
-import { MAX_HOME_WIDGETS, serverWidgetKinds, widgetConfigs, type ServerWidgetKind, type WidgetConfig } from "@/modules/shared/home-layout-schema";
+import { MAX_HOME_WIDGETS, widgetConfigs, type WidgetConfig, dataWidgetKinds, type DataWidgetKind } from "@/modules/shared/home-layout-schema";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync, findAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { fitMonth, monthDays, monthOfDay } from "./home-month";
 import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
+import { topPageValues } from "@/modules/documents/space-card-values";
 
 // Bytes per widget answer (the phone's widgets get 2 KB).
 export const HOME_WIDGET_BYTES = 12_000;
@@ -325,7 +326,7 @@ const journal = async (ctx: Context, scope: Scope, config: WidgetConfig<"journal
     const today = await one<Page>("SELECT * FROM pages WHERE parent_id=? AND journal_date=? AND deleted_at IS NULL", journalId, ctx.today);
     if (today && await pageRole(ctx.user, today)) {
       const [doc] = await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, today.id)).limit(1);
-      excerpt = clip(htmlText(await withRecordValues(ctx.user, await labelsFor(ctx.user, doc?.html || ""))), 280);
+      excerpt = clip(excerptText(await withRecordValues(ctx.user, await labelsFor(ctx.user, doc?.html || ""))), 280);
     }
   }
   return { journal: entry ? { ...entry, excerpt } : null };
@@ -523,7 +524,7 @@ const instance = async (ctx: Context) => await widgetData(ctx, "incident", {}, H
 // their numbers, never anyone else's.
 const myActivity = async (ctx: Context, scope: Scope, config: WidgetConfig<"myActivity">) => await myActivityData(scope.user, scope.workspaceId, ctx.today, ctx.zone, config.period);
 
-// "Fällige Karten": what is left today per deck (modules/study/study-stats.ts, the
+// "Karten für heute": what is left today per deck (modules/study/study-stats.ts, the
 // same counts as #study), the person's own; at most 8 decks.
 const study = async (ctx: Context, scope: Scope, config: WidgetConfig<"study">) => {
   const { studyDue } = await import("@/modules/study/study-stats");
@@ -537,11 +538,20 @@ const study = async (ctx: Context, scope: Scope, config: WidgetConfig<"study">) 
   };
 };
 
-const builders = { tasks, calendar, journal, database, pinned, focus, habits, counter, activity, stats, instance, myActivity, study };
-type BuilderResults = { [K in ServerWidgetKind]: ReturnType<(typeof builders)[K]> };
-type WidgetBuilders = { [K in ServerWidgetKind]: (ctx: Context, scope: Scope, config: WidgetConfig<K>) => BuilderResults[K] };
+// "In deinem Arbeitsbereich" (#2121): the chosen property of the top-level
+// pages, by page id, as the cards of a space's overview get it. Long texts
+// are cut: the widget shows two lines.
+const pages = async (_ctx: Context, scope: Scope, config: WidgetConfig<"pages">) => {
+  const values = config.propertyId ? await topPageValues(scope.user, scope.workspaceId, config.propertyId, config.spaceId) : {};
+  return { values: Object.fromEntries(Object.entries(values).map(([pageId, value]) => [pageId, z.util.getParsedType(value) === "string" ? clip(String(value), 300) : value])) };
+};
+
+const builders = { pages, tasks, calendar, journal, database, pinned, focus, habits, counter, activity, stats, instance, myActivity, study };
+
+type BuilderResults = { [K in DataWidgetKind]: ReturnType<(typeof builders)[K]> };
+type WidgetBuilders = { [K in DataWidgetKind]: (ctx: Context, scope: Scope, config: WidgetConfig<K>) => BuilderResults[K] };
 const build: WidgetBuilders = builders;
-const configs: { [K in ServerWidgetKind]: z.ZodType<WidgetConfig<K>> } = widgetConfigs;
+const configs: { [K in DataWidgetKind]: z.ZodType<WidgetConfig<K>> } = widgetConfigs;
 
 export const homeDataSchema = z.object({
   workspaceId: uuid,
@@ -549,7 +559,7 @@ export const homeDataSchema = z.object({
   today: day.optional(),
   zone: z.string().max(100).optional(),
   widgets: z
-    .array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/i), kind: z.enum(serverWidgetKinds), config: z.record(z.string(), z.unknown()).default({}) }))
+    .array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/i), kind: z.enum(dataWidgetKinds), config: z.record(z.string(), z.unknown()).default({}) }))
     .max(MAX_HOME_WIDGETS),
 });
 
@@ -560,7 +570,7 @@ export async function homeData(user: Identity, input: Parameters<typeof homeData
   limit(user, "data");
   const ctx = widgetContext(user, request.today, request.zone, now);
   const scope = scopeOf(user, request.workspaceId);
-  const dataFor = <K extends ServerWidgetKind>(kind: K, config: (typeof request.widgets)[number]["config"]) =>
+  const dataFor = <K extends DataWidgetKind>(kind: K, config: (typeof request.widgets)[number]["config"]) =>
     build[kind](ctx, scope, configs[kind].parse(config));
   return {
     at: now,

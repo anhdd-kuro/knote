@@ -20,10 +20,24 @@ test("customize the start page and tick off a task from it", async ({ page }, in
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   // Customize: the bar, tools on each widget.
-  await page.getByRole("button", { name: "Anpassen" }).click();
+  await page.getByRole("button", { name: "Anpassen", exact: true }).click();
   const bar = page.getByRole("toolbar", { name: "Startseite anpassen" });
   await expect(bar).toBeVisible();
   await expect(page.getByRole("button", { name: "Begrüßung verschieben" })).toBeVisible();
+
+  // The header's colours have names and move with the arrow keys (#2024).
+  await bar.getByRole("button", { name: "Darstellung" }).click();
+  const look = page.getByRole("dialog", { name: "Darstellung der Startseite" });
+  await look.getByRole("group", { name: "Kopfbereich" }).getByRole("radio", { name: "Farbe" }).check();
+  const colours = look.getByRole("radiogroup", { name: "Farbe" });
+  for (const colour of await colours.getByRole("radio").all()) await expect(colour).not.toHaveAccessibleName(/#/);
+  await colours.getByRole("radio").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(colours.getByRole("radio").nth(1)).toBeFocused();
+  await expect(colours.getByRole("radio").nth(1)).toBeChecked();
+  await look.getByRole("group", { name: "Kopfbereich" }).getByRole("radio", { name: "Keiner" }).check();
+  await look.locator(".modal-actions").getByRole("button", { name: "Schließen" }).click();
+  await expect(look).toHaveCount(0);
 
   // Add a scratchpad and a tasks widget from the gallery.
   await bar.getByRole("button", { name: "Widget hinzufügen" }).click();

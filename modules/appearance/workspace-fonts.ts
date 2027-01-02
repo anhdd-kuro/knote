@@ -34,7 +34,6 @@ export const FONT_LIMITS = { bytes: 5 * 1024 * 1024, perWorkspace: 20, nameLengt
 export type FontFormat = ThemeFont["format"];
 const MIME = { woff2: "font/woff2", woff: "font/woff", truetype: "font/ttf", opentype: "font/otf" } satisfies Record<FontFormat, string>;
 const formatName = z.custom<FontFormat>((value) => z.string().safeParse(value).success && Object.hasOwn(MIME, String(value)));
-export const fontMime = (format: FontFormat) => MIME[format];
 
 // ---- What a file is ----
 

@@ -323,7 +323,6 @@ export function PdfBoardPage({ item, src, interactive }: { item: WhiteboardItem;
             type="button"
             className={`${PDF_BUTTON} aria-pressed:text-wb-pdf-ink`}
             data-wb-pdf="ink"
-            aria-pressed={showInk}
             aria-label={showInk ? t("Anmerkungen ausblenden", "Hide annotations") : t("Anmerkungen einblenden", "Show annotations")}
             title={showInk ? t("Anmerkungen ausblenden", "Hide annotations") : t("Anmerkungen einblenden", "Show annotations")}
           >

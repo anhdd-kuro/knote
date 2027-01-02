@@ -14,6 +14,7 @@ import { menuItems } from "./menu-keys";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 import { useBackLayer } from "./use-back-layer";
 import { onWindowResize } from "./window-resize";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
 // The phone's sheet loads when a menu first opens there: the Modal
 // (modules/ui/ui/ui.tsx) stays out of the pages that only import this file
@@ -29,10 +30,23 @@ export type { ContextMenuItem, ContextMenuAction, ContextMenuLevel } from "./con
 export const moreItems = (t: (de: string, en: string) => string, items: ContextMenuItem[]): ContextMenuItem[] =>
   items.length > 1 ? [{ icon: <DotsThreeOutline />, label: t("Mehr", "More"), items }] : items;
 
+type Shortcut = string | { label: string; keys: string };
+const isCombo = (combo: Shortcut | undefined): combo is string => typeof combo === "string";
+export function MenuShortcut({ combo }: { combo: Shortcut }) {
+  const hints = useKeyboardHints();
+  const keys = isCombo(combo) ? hints.keys(combo) : hints.visible ? combo.label : "";
+  return keys ? <kbd className="block-menu-shortcut" aria-hidden>{keys}</kbd> : null;
+}
+
 // `onlyOpener`: the focus goes back only to what opened the menu. When the
 // chosen entry took that away, the caller finds the place itself; an older
 // one would look to it as if someone had gone there.
-type ContextMenuProps = { x: number; y: number; label: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean; className?: string };
+// `above`: the top of the button that opened it below itself (`y`). Without
+// room there the menu stands above the button instead of over it.
+// `button`: that button, where pressing it again closes the menu: the press
+// is not one beside the menu, which would close it before the click opens it
+// again.
+type ContextMenuProps = { x: number; y: number; above?: number; button?: HTMLElement; label: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean; className?: string };
 
 // A small menu at the pointer (right-click, a long press): on phones the
 // one sheet of dialogs and menus (#1354) – the same items as rows, the
@@ -57,18 +71,19 @@ export function ContextMenu(input: ContextMenuProps) {
 // click elsewhere close it. The focus goes back to where it was, unless the
 // chosen entry or the caller moved it. A second level opens on pointing at
 // its entry, a click, Right or Enter; Left and Escape close it alone.
-function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, className }: ContextMenuProps) {
+function FloatingContextMenu({ x, y, above, button, label, items, onClose, onlyOpener, className }: ContextMenuProps) {
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const close = useEffectEvent(onClose);
   const [level, setLevel] = useState<{ index: number; entry: HTMLElement; focus: boolean } | null>(null);
+  const keyHints = useKeyboardHints();
   const hover = useRef(0);
   useSubscription(() => {
     const shut = () => close();
     // Scrolling closes the menu – not the layout settling right after opening.
     const opened = Date.now();
     const scrolled = (e: Event) => Date.now() - opened > 300 && !root.current?.contains(nodeOf(e.target)) && shut();
-    const away = (e: Event) => !root.current?.contains(nodeOf(e.target)) && shut();
+    const away = (e: Event) => !root.current?.contains(nodeOf(e.target)) && !button?.contains(nodeOf(e.target)) && shut();
     // Not the Escape that closed the second level (React listens on the
     // document as well, so stopping it there is not enough).
     const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && shut();
@@ -89,7 +104,7 @@ function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, classNam
       window.removeEventListener("scroll", scrolled, true);
       unwatch();
     };
-  }, [onlyOpener]);
+  }, [onlyOpener, button]);
   useBackLayer(true, onClose);
   const closeLevel = () => {
     level?.entry.focus({ preventScroll: true });
@@ -120,6 +135,20 @@ function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, classNam
   const safe = safeInsets();
   const left = Math.max(8 + safe.left, Math.min(x, (typeof window === "undefined" ? 1200 : window.innerWidth) - 240 - safe.right));
   const top = Math.max(8 + safe.top, Math.min(y, (typeof window === "undefined" ? 800 : window.innerHeight) - height - 16 - safe.bottom));
+  const at = above !== undefined && top < y && above - height > 8 + safe.top ? { left, bottom: window.innerHeight - above } : { left, top };
+  // Rows taller than reckoned (44 px for a finger): up, until the last one,
+  // which deletes, is inside the window. One that stands above its button and
+  // would reach out at the top goes below it, as far as there is room.
+  useLayoutSync(() => {
+    const el = menu.current!,
+      insets = safeInsets(),
+      first = 8 + insets.top,
+      last = window.innerHeight - 8 - insets.bottom - el.offsetHeight;
+    const over = !!el.style.bottom && el.style.bottom !== "auto" && el.offsetTop < first;
+    if (!over && !(el.style.top && el.offsetTop > last)) return;
+    el.style.bottom = "auto";
+    el.style.top = `${Math.max(first, over ? Math.min(y, last) : last)}px`;
+  }, [y]);
   const rows = (list: ContextMenuItem[], first: boolean) =>
     list.map((item, index) =>
       item === "separator" ? (
@@ -153,7 +182,7 @@ function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, classNam
           type="button"
           role={item.checked === undefined ? "menuitem" : item.checkbox ? "menuitemcheckbox" : "menuitemradio"}
           aria-checked={item.checked}
-          aria-keyshortcuts={item.shortcut?.keys}
+          aria-keyshortcuts={isCombo(item.shortcut) ? keyHints.aria(item.shortcut) : item.shortcut?.keys}
           disabled={item.disabled}
           className={`dropdown-item${item.danger ? " danger" : ""}`}
           onPointerEnter={first ? (e) => pointAt(e.pointerType, null) : undefined}
@@ -164,8 +193,8 @@ function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, classNam
         >
           {item.icon}
           <span>{item.label}</span>
-          {item.hint && <span className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground [font-size:var(--text-xs)] [font-variant-numeric:tabular-nums] whitespace-nowrap">{item.hint}</span>}
-          {item.shortcut && <kbd className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground [font-family:inherit] [font-size:var(--text-xs)] whitespace-nowrap" aria-hidden="true">{item.shortcut.label}</kbd>}
+          {item.hint && <span className="dropdown-item-hint">{item.hint}</span>}
+          {item.shortcut && <MenuShortcut combo={item.shortcut} />}
         </button>
       ),
     );
@@ -183,7 +212,7 @@ function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, classNam
   const open = level ? items[level.index] : undefined;
   return (
     <div ref={root} style={{ display: "contents" }}>
-      <div ref={menu} className={`dropdown record-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} data-layer="" style={{ position: "fixed", left, top, maxHeight: `calc(100dvh - ${top + 8 + safe.bottom}px)`, overflowY: "auto" }} onKeyDown={onKeyDown}>
+      <div ref={menu} className={`dropdown record-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} data-layer="" style={{ position: "fixed", ...at, maxHeight: `calc(100dvh - ${16 + safe.top + safe.bottom}px)`, overflowY: "auto" }} onKeyDown={onKeyDown}>
         {rows(items, true)}
       </div>
       {level && open && open !== "separator" && open.items && (

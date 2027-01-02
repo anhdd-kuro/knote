@@ -5,7 +5,8 @@
 // duplicate, to the front or back, "In Text umwandeln" or "Mit KI auswerten"
 // (ai-convert.tsx), "Als Überschrift
 // ins Inhaltsverzeichnis" (text in the selection, notebooks), "Als Sticker
-// speichern" (notebooks) and delete; with text in the selection a second
+// speichern" (notebooks), "Mehr" with the size (ink-size-menu.tsx) and
+// delete; with text in the selection a second
 // row for its look (modules/notebooks/ui/ink/text-style-bar.tsx). Every
 // button is one undo step. Kept inside the page surface's width.
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -31,12 +32,16 @@ import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import type { PageSize } from "@/modules/shared/ink/coords";
 import type { Box } from "@/modules/notebooks/ink/geometry";
 import type { InkItem } from "@/modules/shared/ink/model";
+import { colorName } from "@/modules/shared/color-names";
 import { PEN_COLORS } from "@/modules/notebooks/ink/presets";
 import { sharedWidthStep, WIDTH_STEPS } from "@/modules/notebooks/ink/selection";
+import { resizeInk } from "@/modules/notebooks/ink/size";
 import { sharedTextLook } from "@/modules/notebooks/ink/text-style";
 import { TextStyleBar } from "./text-style-bar";
 import { MenuAvoid } from "./menu-placement";
+import { InkSizeMenu } from "./ink-size-menu";
 import { useAiAvailability, useAiBlockedHint } from "@/modules/ui/ui/ai-context";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { ColorPicker } from "./color-picker";
 import { InkPopover } from "./ink-style-picker";
 import type { InkAiInsert } from "./ai-convert";
@@ -154,11 +159,13 @@ export function InkSelectionBar({
       role="toolbar"
       aria-label={t("Auswahl", "Selection")}
       style={place ? { left: place.left, top: place.top } : { left: 0, top: 0, visibility: "hidden" }}
-      onPointerDown={(e) => e.stopPropagation()}
+      // Not what comes from a sheet or dialog opened here: a press beside it
+      // reaches the document, which closes it.
+      onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
     >
       <MenuAvoid.Provider value={avoid}>
         <div className="ink-selection-row">
-        <div className="ink-bar-scroll">
+        <div className="ink-bar-scroll" ref={fadeAtEnd}>
         <InkPopover
           label={t("Farbe und Stärke", "Colour and width")}
           className="ink-selection-style"
@@ -171,7 +178,7 @@ export function InkSelectionBar({
                 type="button"
                 className={`ink-swatch${color === c ? " active" : ""}`}
                 style={swatchStyle(c)}
-                aria-label={t(`Farbe ${c}`, `Colour ${c}`)}
+                aria-label={PEN_COLORS.includes(c) ? t(`Farbe ${colorName(c, t)}`, `Colour ${colorName(c, t)}`) : t(`Farbe ${c}`, `Colour ${c}`)}
                 aria-pressed={color === c}
                 onClick={() => editor.recolorSelection(c)}
               />
@@ -213,6 +220,7 @@ export function InkSelectionBar({
         {onOutline && heading && button(t("Als Überschrift ins Inhaltsverzeichnis", "Add to the contents as a heading"), <TextHOne size={17} />, () => onOutline(heading, Math.max(0, box.y)), "", { className: "ink-outline" })}
         {onSticker && button(t("Als Sticker speichern", "Save as sticker"), <Sticker size={17} />, () => onSticker(items), "", { className: "ink-sticker" })}
         </div>
+        <InkSizeMenu items={items} onSave={(to) => editor.change(page, (list) => resizeInk(list, new Set(items.map((i) => i.id)), to))} />
         {button(t("Auswahl löschen", "Delete selection"), <Trash size={17} />, () => editor.deleteSelection(), "Delete", { className: "ink-bar-delete" })}
       </div>
       {look && <TextStyleBar className="ink-selection-row" look={look} onChange={(patch, merge) => editor.styleSelectionText(patch, merge)} />}

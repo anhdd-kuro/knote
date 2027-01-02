@@ -8,6 +8,7 @@ import { openShare } from "./page-top-bar";
 import { animationsDone } from "./frame-signals";
 import type { JsonValue } from "../../modules/shared/json-value";
 import { press } from "./phone-bar";
+import { boardInsert } from "./whiteboard-ui";
 
 // Touch targets on a phone (390 px): every button, link, tab, checkbox and
 // handle can be hit in an area of at least 44 × 44 px – its own box, its
@@ -95,6 +96,9 @@ async function smallTargets(page: Page, scope = "body", dense = false, required 
         // its end lets its sticky first column slide over the selection).
         for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollLeft) p.scrollLeft = 0;
         el.scrollIntoView({ block: "center", inline: "nearest" });
+        // Two frames: a sidebar row that scrolls into view is drawn only
+        // after the first one (content-visibility, app/globals.css).
+        await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
         const r = el.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) continue;
@@ -196,6 +200,8 @@ async function setup(page: Page, title = `Tabelle ${Date.now()}`) {
   const row = await command({ action: "row.create", pageId: db.id, cells: { title: rowTitle } });
   // A real unlinked mention, independent of documents left by other specs.
   await command({ action: "page.import", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Notizen ${Date.now()}`, format: "html", content: `<p>${rowTitle}</p>` });
+  // A favourite in the sidebar, as specs before this one may leave it.
+  await command({ action: "favorite.row", pageId: db.id, rowId: row.id, value: true });
   return { doc, db, row, rowTitle };
 }
 
@@ -452,6 +458,8 @@ test("icons, colours, table handles and a meeting's people reach 44 × 44 px on 
   await setup(page);
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const { id } = await command(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "document", title: `Finger ${Date.now()}` });
+  await command(page, { action: "comment.create", pageId: id, body: "Passt so" });
+  await command(page, { action: "page.update", pageId: id, patch: { cover: "#cdded8" } });
   const meeting = randomUUID();
   await page.route(`**/api/meetings/${meeting}`, (r) =>
     r.fulfill({ json: { id: meeting, status: "done", error: null, durationMs: 60_000, sessions: [], audio: [], audioUntil: null, summarizedAt: null, consentRequired: false, transcription: true } }),
@@ -470,6 +478,14 @@ test("icons, colours, table handles and a meeting's people reach 44 × 44 px on 
       `<div data-meeting="${meeting}" data-meeting-title="Runde" data-meeting-date="2026-11-11" data-meeting-attendees='[{"name":"Gast Grace"},{"name":"Gast Gustav"}]' class="meeting-block"><p class="meeting-title">Runde</p><div class="meeting-parts"><div data-meeting-part="agenda"><p>Budget</p></div></div></div><p></p>`,
   );
   const found: string[] = [];
+  // A comment's reaction, edit and delete, side by side.
+  const comments = page.locator(".topbar .comments-button");
+  await comments.tap();
+  await expect(page.locator(".comments-panel .page-comment-actions .icon-button")).toHaveCount(3);
+  await animationsDone(page);
+  found.push(...report("comment", await smallTargets(page, ".comments-panel .page-comment-actions")));
+  await comments.tap();
+  await expect(page.locator(".comments-panel")).toHaveCount(0);
   await expect(page.locator(".meeting-meta > span > button")).toHaveCount(2);
   found.push(...report("meeting", await smallTargets(page, ".meeting-meta")), ...report("meeting", await smallTargets(page, ".meeting-tabs")));
 
@@ -487,7 +503,35 @@ test("icons, colours, table handles and a meeting's people reach 44 × 44 px on 
   await expect(dialog.locator(".icon-color").first()).toBeVisible();
   await animationsDone(page);
   found.push(...report("icons", await smallTargets(page, ".icon-tabs")), ...report("icons", await smallTargets(page, ".icon-colors")));
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // The ordinary buttons of a dialog.
+  await page.getByRole("button", { name: "Cover ändern", exact: true }).tap();
+  await page.getByRole("dialog", { name: "Cover auswählen" }).getByRole("button", { name: "Zeichnen", exact: true }).tap();
+  await expect(page.getByRole("dialog", { name: "Cover zeichnen" })).toBeVisible();
+  await animationsDone(page);
+  found.push(...report("dialog", await smallTargets(page, ".cover-draw .modal-actions")));
   expect(found, found.join("\n")).toEqual([]);
+});
+
+test("a whiteboard's stamps reach 44 × 44 px on a phone, the shape library cuts no name", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "A phone's touch targets.");
+  await setup(page);
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const { id } = await command(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "whiteboard", title: `Stempel ${Date.now()}` });
+  await page.goto(`/#page=${id}`);
+  const board = page.locator(".whiteboard");
+  await boardInsert(board, "Stempel");
+  await expect(board.locator(".wb-stamp-choice").first()).toBeVisible();
+  await animationsDone(page);
+  const found = report("stamps", await smallTargets(page, ".wb-shape-menu"));
+  expect(found, found.join("\n")).toEqual([]);
+  await board.getByRole("button", { name: "Form", exact: true }).tap();
+  await board.getByRole("menuitem", { name: "Weitere Formen …" }).tap();
+  const names = page.locator(".wb-lib-shape span");
+  await expect(names.first()).toBeVisible();
+  expect(await names.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent))).toEqual([]);
 });
 
 test("a survey, the sign-in page and the chat reach 44 × 44 px on a phone", async ({ page, browser }, info) => {
@@ -539,6 +583,103 @@ test("a survey, the sign-in page and the chat reach 44 × 44 px on a phone", asy
   expect(found, found.join("\n")).toEqual([]);
 });
 
+// #2099: the ✕ that takes a tag, an option or a saved view away, drawn as
+// small as it was. Its area covers neither the tag's own link nor the next
+// chip's ✕, and nothing gets wider than the screen for it.
+test("the ✕ of a tag, an option and a saved view reaches 44 × 44 px on touch screens", async ({ page, browser }, info) => {
+  test.skip(info.project.name !== "mobile", "Touch targets; the iPad's width has a context of its own.");
+  const { db, row } = await setup(page);
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const where = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
+  const check = async (removes: Locator, count: number, drawn: string) => {
+    await expect(removes).toHaveCount(count);
+    for (const remove of await removes.all()) {
+      const name = await remove.getAttribute("aria-label");
+      const measured = await remove.evaluate(reachOf);
+      expect(measured.drawn, `${name}`).toBe(drawn);
+      expect(Math.min(measured.width, measured.height), `${name}: ${measured.width} × ${measured.height}`).toBeGreaterThanOrEqual(43);
+    }
+  };
+
+  // A page's tags: one of a single letter, one too long for the line.
+  const tags = ["A", "Küche", "Renovierung", "Bad", "Ein Tag mit einem sehr langen Namen, der gekürzt wird", "Zu", "Garten"];
+  const { id } = await command(page, { action: "page.create", ...where, kind: "document", title: `Tags für Finger ${Date.now()}` });
+  await command(page, { action: "page.properties", pageId: id, addTags: tags });
+  await command(page, { action: "page.collapseProperties", pageId: id, collapsed: false });
+  const tablet = await touchContext(browser, 810, 1080);
+  const wide = await tablet.newPage();
+  await wide.request.post(`${origin}/api/auth/demo`, { headers: { origin } });
+  for (const at of [wide, page]) {
+    await at.goto(`${origin}/#page=${id}`);
+    const bar = at.getByRole("region", { name: "Tags und Eigenschaften" });
+    await expect(bar).toBeVisible({ timeout: 30_000 });
+    const removes = bar.locator(".page-tag-remove");
+    await check(removes, tags.length, "24×24");
+    // The links to the tags' pages: large enough for the shortest name too,
+    // and hit from one end to where the ✕ begins (its round edge lies over
+    // the last two pixels).
+    const small = await bar.locator("button.page-tag-name").evaluateAll((names) => names.map((name) => name.getBoundingClientRect()).filter((r) => r.width < 25 || r.height < 24).length);
+    expect(small).toBe(0);
+    const covered = await bar.locator("button.page-tag-name").evaluateAll((names) =>
+      names
+        .filter((name) => {
+          name.scrollIntoView({ block: "center" });
+          const r = name.getBoundingClientRect();
+          return [r.left + 2, r.left + r.width / 2, r.right - 4].some((x) => !name.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+        })
+        .map((name) => name.textContent),
+    );
+    expect(covered).toEqual([]);
+    expect(await removes.evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right + 20 > innerWidth).length)).toBe(0);
+    expect(await at.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await tablet.close();
+  // A tap beside the ✕ takes its tag away, one on a name opens that tag.
+  const bar = page.getByRole("region", { name: "Tags und Eigenschaften" });
+  const kitchen = bar.getByRole("button", { name: "Tag Küche entfernen", exact: true });
+  const box = (await kitchen.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width + 12, box.y + box.height / 2);
+  await expect(kitchen).toHaveCount(0);
+  await expect(bar.locator(".page-tag-remove")).toHaveCount(tags.length - 1);
+  await bar.getByRole("button", { name: "Garten", exact: true }).tap();
+  await expect(page).toHaveURL(/#tags\//);
+
+  // A record's options, above the search in its sheet.
+  const options = ["Rot", "Blau", "Dunkelgrün", "Hellgelb", "Orange", "A", "Violett"];
+  const read = async () => (await page.request.get(`/api/pages/${db.id}`)).json();
+  const { database } = await read();
+  await command(page, {
+    action: "database.update",
+    pageId: db.id,
+    version: database.version,
+    fields: [
+      { id: "title", name: "Name", type: "text" },
+      { id: "labels", name: "Labels", type: "multiselect", options },
+    ],
+    views: [{ id: "table", name: "Tabelle", type: "table", filters: [], sorts: [] }],
+  });
+  const { version } = z.array(z.object({ id: z.string(), version: z.number() })).parse((await read()).rows).find((r) => r.id === row.id)!;
+  await command(page, { action: "row.update", pageId: db.id, rowId: row.id, version, cells: { labels: options } });
+  await page.goto(`/#page=${db.id}&row=${row.id}`);
+  await page.getByRole("dialog", { name: /^Eintrag „/ }).getByRole("button", { name: /^Labels: .*, ändern$/ }).click();
+  const chosen = page.getByRole("group", { name: "Gewählt: Labels" });
+  await expect(chosen).toBeVisible();
+  // A tap that only tries waits until the sheet has come up and stands still.
+  await chosen.locator(".page-tag-remove").first().tap({ trial: true });
+  await check(chosen.locator(".page-tag-remove"), options.length, "24×24");
+
+  // The saved views of "Meine Aufgaben".
+  const views: string[] = [];
+  for (const name of ["Kurz", "Alles vom Umbau"]) views.push((await command(page, { action: "recordView.save", workspaceId: boot.workspace.id, name: `${name} ${db.id.slice(0, 6)}`, filter: {} })).id);
+  await page.goto("about:blank");
+  await page.goto("/#tasks");
+  await check(page.getByRole("button", { name: new RegExp(`^Ansicht .* ${db.id.slice(0, 6)} löschen$`) }), 2, "40×40");
+  for (const viewId of views) await command(page, { action: "recordView.delete", viewId });
+  const known = z.array(z.object({ id: z.string(), name: z.string() })).parse((await (await page.request.get(`/api/tags?workspace=${boot.workspace.id}`)).json()).tags);
+  for (const tag of known.filter((tag) => tags.includes(tag.name))) await command(page, { action: "tag.delete", workspaceId: boot.workspace.id, tagId: tag.id });
+  await command(page, { action: "page.delete", pageId: id });
+});
+
 fixedToolbarTest("on a touch screen of desktop width the controls keep their drawn sizes", async ({ browser }, info) => {
   test.skip(info.project.name !== "mobile", "The test sets its own viewports.");
   const sizes: Record<string, string>[] = [];
@@ -558,7 +699,7 @@ fixedToolbarTest("on a touch screen of desktop width the controls keep their dra
     await expect(page.locator(".ProseMirror li[data-checked]").first()).toBeVisible({ timeout: 30_000 });
     // Check each visible sidebar control on each screen.
     const checkSidebar = async () => {
-      for (const selector of [".sidebar-account > button", ".main-nav > button", ".nav-section-title > *", ".sidebar-tools > button"]) {
+      for (const selector of [".sidebar-account > button", ".main-nav > button", ".nav-section-title > :not(.space-toggle)", ".sidebar-tools > button"]) {
         const dimensions = await page.locator(selector).evaluateAll((elements) => elements.map((el) => {
           const r = el.getBoundingClientRect();
           return { width: r.width, height: r.height };

@@ -12,6 +12,7 @@ import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
+import { ct } from "@/modules/platform/content-locale";
 import { createPage } from "@/modules/workspaces/seed";
 import { HttpError } from "@/modules/platform/http-error";
 import { safeFetch } from "@/modules/platform/safe-fetch";
@@ -180,21 +181,23 @@ export async function clipArticle(url: string) {
 
 // ---- Bookmarks database ----
 
-export const BOOKMARK_FIELDS: Field[] = [
-  { id: "title", name: "Titel", type: "text" },
-  { id: "bm_url", name: "Link", type: "url" },
-  { id: "bm_site", name: "Website", type: "select", options: [] },
-  { id: "bm_folder", name: "Ordner", type: "select", options: [] },
-  { id: "bm_note", name: "Notiz", type: "text" },
-  { id: "bm_added", name: "Hinzugefügt", type: "date" },
-  { id: "bm_read", name: "Gelesen", type: "checkbox" },
+// Named in the language of whoever creates it; found again by its property
+// ids, never by a name.
+const bookmarkFields = (): Field[] => [
+  { id: "title", name: ct("Titel", "Title"), type: "text" },
+  { id: "bm_url", name: ct("Link", "Link"), type: "url" },
+  { id: "bm_site", name: ct("Website", "Website"), type: "select", options: [] },
+  { id: "bm_folder", name: ct("Ordner", "Folder"), type: "select", options: [] },
+  { id: "bm_note", name: ct("Notiz", "Note"), type: "text" },
+  { id: "bm_added", name: ct("Hinzugefügt", "Added"), type: "date" },
+  { id: "bm_read", name: ct("Gelesen", "Read||property"), type: "checkbox" },
   // The link check's results (#1176, modules/capture/link-check.ts).
   ...CHECK_FIELDS,
 ];
-const BOOKMARK_VIEWS: View[] = [
-  { id: "bm_all", name: "Alle", type: "table", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
-  { id: "bm_gallery", name: "Karten", type: "gallery", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
-  { id: "bm_unread", name: "Ungelesen", type: "list", filters: [{ field: "bm_read", op: "unchecked", value: "" }], sorts: [{ field: "bm_added", direction: "desc" }] },
+const bookmarkViews = (): View[] => [
+  { id: "bm_all", name: ct("Alle", "All"), type: "table", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
+  { id: "bm_gallery", name: ct("Karten", "Cards"), type: "gallery", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
+  { id: "bm_unread", name: ct("Ungelesen", "Unread"), type: "list", filters: [{ field: "bm_read", op: "unchecked", value: "" }], sorts: [{ field: "bm_added", direction: "desc" }] },
   BROKEN_LINKS_VIEW,
 ];
 // The bookmarks database of a space; created on first use.
@@ -214,10 +217,10 @@ export async function bookmarksDatabase(workspaceId: string, spaceId: string, us
     .orderBy(asc(pagesTable.created_at), asc(pagesTable.id))
     .limit(1);
   if (existing) return existing.id;
-  const pageId = await createPage(workspaceId, spaceId, userId, "Lesezeichen", "database");
+  const pageId = await createPage(workspaceId, spaceId, userId, ct("Lesezeichen", "Bookmarks"), "database");
   await orm
     .update(databasesTable)
-    .set({ fields: JSON.stringify(BOOKMARK_FIELDS), views: JSON.stringify(BOOKMARK_VIEWS) })
+    .set({ fields: JSON.stringify(bookmarkFields()), views: JSON.stringify(bookmarkViews()) })
     .where(eq(databasesTable.page_id, pageId));
   await orm.update(pagesTable).set({ icon: "🔖" }).where(eq(pagesTable.id, pageId));
   return pageId;

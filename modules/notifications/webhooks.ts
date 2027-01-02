@@ -232,7 +232,7 @@ export async function updateWebhook(user: Identity, input: Parameters<typeof upd
   const hook = await hookOf(b.id, b.workspaceId);
   if (!hook) throw new HttpError(404, "Unbekannter Webhook.");
   // It speaks for who set it up, also about bookings only they may see.
-  if (hook.created_by !== user.id && b.events.some(isBookingEvent)) throw new HttpError(403, "Buchungen bekommt nur ein Webhook, den du selbst angelegt hast.");
+  if (hook.created_by !== user.id && b.events.some(isBookingEvent)) throw new HttpError(403, "Buchungen bekommt nur ein Webhook, den du selbst erstellt hast.");
   await requireHookPage(user, b.workspaceId, b.pageId);
   const previous = openCredentials(hook);
   const merged = b.credentials === null ? {} : b.credentials ? { ...previous, ...b.credentials } : previous;

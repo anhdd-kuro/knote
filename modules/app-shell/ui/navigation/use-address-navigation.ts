@@ -1,3 +1,4 @@
+import { idleRingAction } from "@/modules/calls/ring-keys";
 import { leavesUnsaved, mayLeave } from "@/modules/ui/leave-guard";
 import { z } from "zod";
 import { elementOf } from "@/modules/ui/dom-target";
@@ -457,7 +458,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
         dismissToast(sequenceHint.current);
         sequenceHint.current = null;
       }
-      if (!action) return;
+      if (!action || idleRingAction(action)) return;
       // A whiteboard has its own search for ⌘F (it marks the event handled).
       if (action === "find" && e.defaultPrevented) return;
       e.preventDefault();

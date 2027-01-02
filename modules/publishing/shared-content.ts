@@ -33,7 +33,7 @@ import { rowSnapshotsTable } from "@/modules/platform/db-schema/row-snapshots";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { sharedCommentsTable } from "@/modules/platform/db-schema/shared-comments";
 import { snapshotsTable } from "@/modules/platform/db-schema/snapshots";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { shareLiveRequestsTable } from "./db-schema/share-live-requests";
 import { noteDangerousHtml } from "@/modules/auth/security-events";
 import { HttpError } from "@/modules/platform/http-error";
@@ -120,7 +120,7 @@ async function source(token: string, pageId?: string, rowId?: string) {
         page.id,
       ))
     : undefined;
-  if (rowId && !row) throw new HttpError(404, "Datensatz nicht gefunden.");
+  if (rowId && !row) throw new HttpError(404, "Eintrag nicht gefunden.");
   const doc = row
     ? (await ensureRowDocument(row))
     : (await one<{ html: string; state: Uint8Array | null; generation: string }>(

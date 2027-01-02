@@ -139,6 +139,8 @@ const SAMPLES = {
   sla: [{ value: "risk", text: "Gefährdet" }],
   last_contact: [{ value: "2026-12-01", text: "2026-12-01", places: localDate("1. Dez. 2026") }],
   next_step: [{ value: "2026-12-01", text: "2026-12-01", places: localDate("1. Dez. 2026") }],
+  // No value anywhere (#2087).
+  button: [{ field: { buttonLabel: "Freigeben" }, value: undefined, text: "" }],
 } satisfies Record<FieldType, Sample[]>;
 const de = (text: string) => text;
 const plain = (text: string) => text.replace(/[\u00a0\u202f\u2009]/g, " ");

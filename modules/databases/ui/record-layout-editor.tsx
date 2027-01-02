@@ -22,11 +22,17 @@ export function RecordLayoutEditor({
 }: {
   layout: RecordLayout;
   fields: Field[];
+  // Nothing comes back when it failed (the reason is already shown).
   save: (layout: RecordLayout) => ReturnType<Parameters<Hosts["databaseView"]["default"]>[0]["mutate"]>;
 }) {
   const t = useT();
-  const [draft, setDraft] = useState(layout);
+  // The choice being saved, over the stored layout it was made on: it shows
+  // until the stored one changes, or saving failed.
+  const [choice, setChoice] = useState<{ layout: RecordLayout; over: string } | null>(null);
   const { busy, run } = useDatabaseAction();
+  const stored = JSON.stringify(layout);
+  if (choice && !busy && choice.over !== stored) setChoice(null);
+  const draft = choice?.layout ?? layout;
   async function change(next: RecordLayout) {
     // The order and the sections (#646) are changed on the properties
     // themselves (modules/databases/ui/record-property-order.tsx): the current ones
@@ -34,10 +40,10 @@ export function RecordLayoutEditor({
     const { order: _order, sections: _sections, ...rest } = next;
     next = { ...rest, ...(layout.order && { order: layout.order }), ...(layout.sections && { sections: layout.sections }) };
     const result = await run(() => {
-      setDraft(next);
+      setChoice({ layout: next, over: stored });
       return save(next);
     });
-    if (result === null || result === false) setDraft(draft);
+    if (result === null || result === false) setChoice(choice);
   }
   return (
     <div

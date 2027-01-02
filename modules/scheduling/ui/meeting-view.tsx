@@ -9,13 +9,15 @@
 import { Suspense, useCallback, useRef, useState, useContext } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ArrowsClockwise, CalendarBlank, CalendarCheck, CalendarPlus, CaretLeft, Copy, DotsThree, FileText, Hourglass, LinkBreak, MapPin, PencilSimple, PhoneCall, Plus, UserCirclePlus } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, CalendarCheck, CalendarPlus, Copy, DotsThree, FileText, Hourglass, LinkBreak, MapPin, PencilSimple, PhoneCall, Plus, UserCirclePlus } from "@phosphor-icons/react";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { Select } from "@/modules/ui/ui/select";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ApiError, Avatar, api, reportError } from "@/modules/ui/ui/ui";
 import { showToast } from "@/modules/ui/ui/toast";
 import { LoadState } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -102,33 +104,22 @@ function dayLabel(t: ReturnType<typeof useT>, ms: number, now: number) {
 export default function MeetingScreen({ ctx, selected, databases, navigate, openPage }: MeetingScreenProps) {
   const t = useT();
   const hidden = useHiddenModules();
-  const [items, setItems] = useState<MeetingListItem[] | null>(null);
-  const [failed, setFailed] = useState<unknown>(null);
   const mayPlan = useContext(MayPlanMeetings);
   const [creating, setCreating] = useState<"time" | "poll" | null>(null);
   const rooms = useRooms(ctx.workspaceId);
   const [roomsOpen, setRoomsOpen] = useState(false);
-  const latest = useRef(0);
-  const load = useCallback(() => {
-    const request = ++latest.current;
-    const from = Date.now() - DAY_MS;
-    const q = new URLSearchParams({ workspace: ctx.workspaceId, from: String(from), to: String(from + WEEKS * 7 * DAY_MS) });
-    api<{ meetings: MeetingListItem[] }>(`/api/scheduling/meetings?${q}`)
-      .then(({ meetings }) => {
-        if (request !== latest.current) return;
-        setItems(meetings);
-        setFailed(null);
-      })
-      .catch((e) => {
-        if (request === latest.current) setFailed(e);
-      });
-  }, [ctx.workspaceId]);
-  useSubscription(() => {
-    load();
-    return () => {
-      latest.current++;
-    };
-  }, [load]);
+  const {
+    data: items,
+    error: failed,
+    reload: load,
+  } = useLoad(
+    async () => {
+      const from = Date.now() - DAY_MS;
+      const q = new URLSearchParams({ workspace: ctx.workspaceId, from: String(from), to: String(from + WEEKS * 7 * DAY_MS) });
+      return (await api<{ meetings: MeetingListItem[] }>(`/api/scheduling/meetings?${q}`)).meetings;
+    },
+    { key: ctx.workspaceId },
+  );
   // A meeting's call started or ended (#1126): the list asks again, so a
   // meeting whose call runs past its end stays with "Beitreten" – and goes
   // once the call is over. A moment later: several changes come together.
@@ -138,7 +129,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
       const keys: unknown = e instanceof CustomEvent ? e.detail : null;
       if (Array.isArray(keys) && !keys.some((k) => !!z.string().safeParse(k).data?.startsWith("meeting:"))) return;
       window.clearTimeout(soon);
-      soon = window.setTimeout(load, 1000);
+      soon = window.setTimeout(() => load().catch(reportError), 1000);
     };
     window.addEventListener("flowplan:calls-changed", changed);
     return () => {
@@ -183,7 +174,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
         data-selected={selected === i.id ? "true" : "false"} data-live={live ? "true" : "false"}>
         <button
           type="button"
-          className="meetings-item-open flex min-w-0 flex-1 cursor-pointer items-center justify-start gap-3.5 rounded-control [border:0] [background:none] px-2.5 py-2.25 text-left text-inherit font-inherit hover:[background:var(--hover)]"
+          className="meetings-item-open flex min-w-0 flex-1 cursor-pointer items-center justify-start gap-3.5 rounded-control [border:0] [background:none] px-2.5 py-2.25 text-left text-inherit font-inherit hover:bg-transparent"
           aria-current={selected === i.id ? "true" : undefined} onClick={() => navigate(meetingHash(i.id))}>
           <span className="flex w-18 flex-none flex-col items-start font-semibold whitespace-nowrap tabular-nums">
             {i.status === "poll" ? (
@@ -213,7 +204,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
   };
   const subtitle =
     items === null
-      ? t("Lädt …", "Loading …")
+      ? t("Wird geladen …", "Loading …")
       : upcoming.length
         ? upcoming.length === 1
           ? t(`1 Termin in den nächsten ${WEEKS} Wochen`, `1 meeting in the next ${WEEKS} weeks`)
@@ -282,13 +273,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
           data-split={split ? "true" : "false"}
         >
           {items === null && !selected && (
-            <LoadState
-              error={failed}
-              onRetry={() => {
-                setFailed(null);
-                load();
-              }}
-            >
+            <LoadState error={failed} onRetry={load}>
               <ListSkeleton rows={4} />
             </LoadState>
           )}
@@ -310,22 +295,11 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
           )}
           {selected && (
             <div className="meeting-detail flex min-w-0 flex-col gap-4">
-              <a
-                className="button compact hidden self-start text-foreground no-underline meetings-narrow:inline-flex"
-                href={meetingHash()}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate(meetingHash());
-                }}
-              >
-                <CaretLeft size={14} aria-hidden /> {t("Alle Meetings", "All meetings")}
-              </a>
-              <MeetingDetailView key={selected} id={selected} ctx={ctx} databases={databases} onChanged={load} navigate={navigate} openPage={openPage} />
+              <MeetingDetailView key={selected} id={selected} ctx={ctx} databases={databases} onChanged={() => load().catch(reportError)} navigate={navigate} openPage={openPage} />
             </div>
           )}
         </div>
       )}
-      {items === null && failed === null && <p className="loading-content p-fixed-50 text-muted-foreground text-md">{t("Lädt …", "Loading …")}</p>}
       {roomsOpen && <RoomsDay workspaceId={ctx.workspaceId} onClose={() => setRoomsOpen(false)} />}
       {creating && (
         <MeetingWizard
@@ -334,7 +308,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
           onClose={() => setCreating(null)}
           onSaved={(id) => {
             setCreating(null);
-            load();
+            load().catch(reportError);
             navigate(meetingHash(id));
           }}
         />
@@ -444,14 +418,13 @@ function MeetingDetailView({
   if (!m)
     return (
       <LoadState
-        size="sm"
         error={failed}
         onRetry={() => {
           setFailed(null);
           refresh();
         }}
       >
-        <p className="muted">{t("Lädt …", "Loading …")}</p>
+        <ListSkeleton rows={4} />
       </LoadState>
     );
   const when = m.next ?? m.startsAt;
@@ -465,6 +438,7 @@ function MeetingDetailView({
   // Times are read where one is; the meeting's own zone is named when it is
   // another one.
   const zone = browserZone();
+  const slotTime = (at: number) => formatWhen(at, m.duration, zone, LOCALE_TAG);
   // A guest link belongs to the call.
   const guestsShown = m.guestLinks && (!place || !!m.callRunning || !!m.guest);
   const series = !!m.rule;
@@ -476,7 +450,7 @@ function MeetingDetailView({
   const minutesPage = async () => {
     if (!series) return m.pageId;
     const opened = await command({ action: "scheduling.minutes", meetingId: m.id, ...(!!m.next && { occurrence: m.next }) });
-    return opened?.pageId ?? m.pageId;
+    return opened ? opened.pageId ?? m.pageId : null;
   };
   const minutes = async () => {
     const pageId = await minutesPage();
@@ -487,15 +461,15 @@ function MeetingDetailView({
   const admittedGuests = m.waiting.filter((g) => g.state !== "waiting");
   return (
     <GroupHeading.Provider value="h2">
-      <div className="mv flex max-w-190 min-w-0 flex-col gap-4 at-sheet:[&_:is(input,select):not(.mv-link-field)]:text-[1rem]">
+      <div className="mv flex max-w-190 min-w-0 flex-col gap-4 at-sheet:[&_:is(input,select,.fp-select):not(.mv-link-field)]:text-[1rem]">
         {m.me.moderator && guestsShown && <WaitingBanner guests={m.waiting} onDecide={guest} onAll={admitAll} />}
         <section
-          className="mv-top flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-[0.875rem] border border-border bg-surface p-5 at-sheet:p-4"
+          className="mv-top flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-[0.875rem] border border-border bg-surface px-4 py-5 at-sheet:py-4"
           aria-labelledby="mv-title"
         >
           <div className="display-grid min-w-0 flex-[1_1_17.5rem] gap-1.5">
             <span
-              className="[justify-self:start] rounded-control bg-hover px-2.5 py-0.5 text-sm font-semibold text-secondary-text data-[status=poll]:bg-warn-soft data-[status=poll]:text-warn data-[status=running]:bg-ok-soft data-[status=running]:text-ok"
+              className="[justify-self:start] rounded-control bg-hover px-2.5 py-0.5 text-sm font-semibold text-secondary-text data-[status=poll]:bg-warn-soft data-[status=poll]:text-instance-warn-text dark:data-[status=poll]:text-push-problem-dark data-[status=running]:bg-ok-soft data-[status=running]:text-ok"
               data-status={status}
             >
               {status === "poll" ? t("Termin wird abgestimmt", "Time is being voted on") : status === "running" ? t("Läuft gerade", "Running now") : t("Geplant", "Planned")}
@@ -505,13 +479,15 @@ function MeetingDetailView({
               {m.title}
             </h1>
             {m.status !== "poll" && (
-              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-secondary-text">
-                <CalendarBlank size={16} className="flex-none text-muted-foreground" aria-hidden />
-                <span>{m.allDay ? formatWholeDay(when, m.timeZone, LOCALE_TAG) : formatWhen(when, m.duration, zone, LOCALE_TAG)}</span>
-                <small className="text-sm text-muted-foreground">{m.allDay ? t("Ganztägig", "All day") : zone}</small>
+              <p className="m-0 flex gap-2 text-base text-secondary-text">
+                <CalendarBlank size={16} className="mt-[calc((1lh-1rem)/2)] flex-none text-muted-foreground" aria-hidden />
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span>{m.allDay ? formatWholeDay(when, m.timeZone, LOCALE_TAG) : formatWhen(when, m.duration, zone, LOCALE_TAG)}</span>
+                  <small className="text-sm text-muted-foreground">{m.allDay ? t("Ganztägig", "All day") : zone}</small>
+                </span>
               </p>
             )}
-            {m.room && <RoomState room={m.room} minutes={m.duration} zone={zone} onChanged={refresh} />}
+            {m.room && <RoomState room={m.room} minutes={m.duration} zone={zone} onChanged={load} />}
           </div>
           {((callsShown && m.status === "scheduled") || m.pageId) && (
             <div className="no-select flex flex-wrap gap-2 at-sheet:flex-[1_1_100%]">
@@ -591,12 +567,12 @@ function MeetingDetailView({
         {m.poll && (
           <SettingsGroup title={t("Terminabstimmung", "Finding a time")}>
             {m.poll.map((s) => (
-              <SettingsRow key={s.id} label={formatWhen(s.startsAt, m.duration, zone, LOCALE_TAG)} hint={t(`${s.yes} ja · ${s.maybe} vielleicht · ${s.no} nein`, `${s.yes} yes · ${s.maybe} maybe · ${s.no} no`)}>
+              <SettingsRow key={s.id} label={slotTime(s.startsAt)} hint={t(`${s.yes} ja · ${s.maybe} vielleicht · ${s.no} nein`, `${s.yes} yes · ${s.maybe} maybe · ${s.no} no`)}>
                 {m.me.attendee && (
-                  <VoteSelect value={s.mine} onChange={(vote) => { command({ action: "scheduling.vote", meetingId: m.id, votes: { [s.id]: vote } }).catch(reportError); }} />
+                  <VoteSelect time={slotTime(s.startsAt)} value={s.mine} onChange={async (vote) => !!(await command({ action: "scheduling.vote", meetingId: m.id, votes: { [s.id]: vote } }))} />
                 )}
                 {m.me.moderator && (
-                  <button type="button" className="button compact" onClick={() => { command({ action: "scheduling.decide", meetingId: m.id, slotId: s.id }, t("Termin festgelegt – die Einladungen sind unterwegs.", "Time set – the invitations are on their way.")).catch(reportError); }}>
+                  <button type="button" className="button compact" aria-label={t(`Diese Zeit nehmen: ${slotTime(s.startsAt)}`, `Take this time: ${slotTime(s.startsAt)}`)} onClick={() => { command({ action: "scheduling.decide", meetingId: m.id, slotId: s.id }, t("Termin festgelegt – die Einladungen sind unterwegs.", "Time set – the invitations are on their way.")).catch(reportError); }}>
                     {t("Diese Zeit nehmen", "Take this time")}
                   </button>
                 )}
@@ -680,6 +656,7 @@ function MeetingDetailView({
                           <button
                             type="button"
                             className="button compact"
+                            aria-label={t(`Entfernen: ${g.name}`, `Remove: ${g.name}`)}
                             onClick={async () => {
                               if (await confirmAsk(t(`${g.name} entfernen? Über den Gastlink geht es dann nur zurück in den Warteraum.`, `Remove ${g.name}? The guest link then only leads back to the waiting room.`), t("Entfernen", "Remove"))) await guest(g.id, false);
                             }}
@@ -757,21 +734,30 @@ function MeetingDetailView({
           <SettingsGroup title={t("Aufgaben übernehmen", "Take over action items")}>
             <SettingsRow label={t("In die Datenbank", "Into the database")} hint={t("Offene Aufgaben der Protokollseite werden Einträge der gewählten Datenbank – jede einmal.", "Open tasks of the minutes page become records of the chosen database – each once.")} wide>
               <div className="no-select flex min-w-0 flex-wrap gap-2 pt-1">
-                <select className="input min-w-0 flex-[1_1_13.75rem]" aria-label={t("Datenbank", "Database")} value={database} onChange={(e) => setDatabase(e.target.value)}>
+                <Select className="input min-w-0 flex-[1_1_13.75rem]" aria-label={t("Datenbank", "Database")} value={database} onChange={(e) => setDatabase(e.target.value)}>
                   {databases.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.title}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <button
                   type="button"
                   className="button compact"
                   disabled={!database}
                   onClick={async () => {
-                    const result = await command({ action: "scheduling.actions", meetingId: m.id, pageId: await minutesPage(), databaseId: database });
-                    const n = (result?.created ?? []).length;
-                    showToast({ text: n ? t(`${n} Aufgaben übernommen.`, `${n} action items taken over.`) : t("Keine neuen offenen Aufgaben.", "No new open tasks.") });
+                    const pageId = await minutesPage();
+                    if (!pageId) return;
+                    const result = await command({ action: "scheduling.actions", meetingId: m.id, pageId, databaseId: database });
+                    if (!result) return;
+                    const n = result.created?.length ?? 0;
+                    showToast({
+                      text: !n
+                        ? t("Keine neuen offenen Aufgaben.", "No new open tasks.")
+                        : n === 1
+                          ? t("1 Aufgabe übernommen.", "1 action item taken over.")
+                          : t(`${n} Aufgaben übernommen.`, `${n} action items taken over.`),
+                    });
                   }}
                 >
                   {t("Übernehmen", "Take over")}
@@ -808,7 +794,7 @@ function MeetingDetailView({
                 if (await command({ action: "scheduling.cancel", meetingId: m.id }, t("Meeting abgesagt.", "Meeting cancelled."))) navigate(meetingHash());
               }}
             >
-              {series ? t("Ganze Serie absagen", "Cancel the whole series") : t("Absagen", "Cancel||meeting")}
+              {series ? t("Ganze Serie absagen", "Cancel the whole series") : t("Meeting absagen", "Cancel meeting")}
             </button>
           </footer>
         )}

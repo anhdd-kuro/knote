@@ -102,7 +102,7 @@ function GroupCard({ pageId, group, fields, editable, onMerged, onSkip }: { page
           return (
             <div key={f.id} className={ROW}>
               <span className={LABEL}>{f.name}</span>
-              <div className={OPTIONS}>
+              <div className={OPTIONS} {...(differs(f) && !f.list ? { role: "radiogroup", "aria-label": f.name } : {})}>
                 {!differs(f) ? (
                   // The same everywhere: once, across the records.
                   <span className={`${VALUE} col-span-full border-dashed border-border text-secondary-text`}>{shownValue(group.records[0])}</span>

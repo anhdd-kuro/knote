@@ -17,7 +17,7 @@ const { listContent } = await import("../modules/documents/content-manager");
 const { archivedPageIds } = await import("../modules/document-model/page-archive");
 const { myTasks } = await import("../modules/tasks/doc-tasks");
 const { processPageReviews } = await import("../modules/documents/page-review");
-const { verificationOf } = await import("../modules/documents/page-verification");
+const { verificationOf } = await import("../modules/document-model/page-verification");
 const { englishMessage } = await import("../modules/i18n/i18n-errors");
 
 async function user(name: string): Promise<Identity> {
@@ -184,7 +184,7 @@ test("the content manager: filters, permissions and pagination", async () => {
   assert.ok(!(await listContent(owner, { workspaceId: wid, filter: "overdue" })).items.some((i) => i.id === handbook));
   await act({ action: "page.unarchive", pageId: handbook });
   // Who may open which list.
-  await assert.rejects(async () => await listContent(editor, { workspaceId: wid, filter: "stale" }), /Besitzer des Arbeitsbereichs/);
+  await assert.rejects(async () => await listContent(editor, { workspaceId: wid, filter: "stale" }), /Eigentümer des Arbeitsbereichs/);
   await assert.rejects(async () => await listContent(viewer, { workspaceId: wid, spaceId, filter: "stale" }), /verwaltet/);
   await assert.rejects(async () => await listContent(await user("outsider"), { workspaceId: wid, spaceId, filter: "archived" }), /Berechtigung/);
   // Pages.

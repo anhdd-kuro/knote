@@ -28,7 +28,7 @@ import type { CommandRunner } from "@/modules/platform/command-runner";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { reportDatabaseError } from "./database-action";
-import { useEffectEvent, useImperativeHandle, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useEffectEvent, useImperativeHandle, useRef, useState, type MutableRefObject, type RefObject, useCallback } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
 import { NativeUndo } from "@/modules/document-model/native-undo";
@@ -45,6 +45,7 @@ import { renderMathInto } from "@/modules/ui/math-render-lazy";
 import { formatCombo, isMacPlatform, shortcutLetter } from "@/modules/ui/keymap";
 import { isTextColorId, textColorList, type TextColorId } from "@/modules/shared/text-colors";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 
 // A document of exactly one paragraph.
@@ -413,6 +414,18 @@ export default function RichTextEditor({
   const missed = useRef<string | null>(null);
   const [bar, setBar] = useState<{ x: number; y: number; below?: boolean } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
+  const barElement = useCallback(
+    (el: HTMLDivElement | null) => {
+      barRef.current = el;
+      const off = toolbarKeys(el);
+      return () => {
+        barRef.current = null;
+        off?.();
+      };
+    },
+    [toolbarKeys],
+  );
   const [link, setLink] = useState<string | null>(null);
   const [linkError, setLinkError] = useState(false);
   const [colors, setColors] = useState(false);
@@ -811,7 +824,7 @@ export default function RichTextEditor({
       <EditorContent editor={editor} />
       {editor && !disabled && (bar || link !== null) && (
         <div
-          ref={barRef}
+          ref={barElement}
           className={`text-menu selection rich-text-bar${bar?.below ? " below" : ""}`}
           role="toolbar"
           aria-label={t("Formatieren", "Format")}

@@ -1,6 +1,5 @@
 "use client";
-import { AuthNotice, authMessage, authRefusal } from "./auth-action";
-import { serverMessage } from "@/modules/i18n/server-message";
+import { AuthNotice, authMessage } from "./auth-action";
 // Two-factor sign-in with an authenticator app (modules/auth/two-factor.ts):
 // Settings → Konto & Sicherheit (as a setting row), and the screen an instance shows when
 // it requires a second factor that the account does not have yet.
@@ -18,7 +17,6 @@ import {
 import {
   browserSupportsWebAuthn,
   startRegistration,
-  type RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { AuthScreen, type AuthFrame } from "./auth-screen";
@@ -28,31 +26,14 @@ import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { StatusBadge } from "@/modules/ui/ui/form-primitives";
 import type { TwoFactorStatus } from "@/modules/auth/two-factor";
 import type { StepUpMethods } from "@/modules/auth/step-up";
-import { PasswordInput } from "@/modules/ui/ui/password-input";
-import { StepUpDialog, type Confirm } from "./sign-in-methods";
+import { PasswordField } from "@/modules/ui/ui/password-input";
+import { post, StepUpDialog, type Confirm } from "./sign-in-methods";
 
 type Setup = {
   secret: string;
   uri: string;
   qr: { size: number; path: string } | null;
 };
-type TwoFactorFields =
-  | { code: string }
-  | { password: string }
-  | { enabled: boolean; code?: string; password?: string }
-  | { response: RegistrationResponseJSON; name: string }
-  | { confirm: Confirm };
-async function post<T>(path: string, body?: TwoFactorFields, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/auth/${path}`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new AuthNotice(authRefusal(response.status, serverMessage(data?.error), body));
-  return data;
-}
 // The confirmation field takes the password, a six-digit code from the app
 // or a recovery code (passwords have at least ten characters).
 const confirmation = (value: string) => {
@@ -346,18 +327,16 @@ export function TwoFactorSettings({
               `${status.recoveryLeft} recovery codes left`,
             )}
           </p>
-          <label>
-            {t(
+          <PasswordField
+            label={t(
               "Zum Ändern: Passwort oder aktueller Code aus der App",
               "To change it: password or current code from the app",
             )}
-            <PasswordInput
-              autoComplete="current-password"
-              maxLength={200}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-          </label>
+            autoComplete="current-password"
+            maxLength={200}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
           <div className="two-factor-actions flex flex-wrap gap-fixed-8">
             <button
               type="button"

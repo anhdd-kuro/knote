@@ -5,7 +5,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 // have room there; inside the cell (overflow hidden, 44 px high) they were
 // clipped by a narrow column and spilled out of the row. Enter saves and
 // closes, Escape closes without saving, Tab goes on from the cell, a click
-// elsewhere saves.
+// elsewhere saves. Phones open the date sheet (mobile-editor-db.spec.ts).
 test.use({ timezoneId: "UTC" });
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
@@ -45,7 +45,7 @@ async function setup(page: Page, name: string) {
   if (await skip.waitFor({ timeout: 5000 }).then(() => true, () => false)) await skip.click();
   const tr = page.locator(`tr[data-row-id="${row.id}"]`);
   await expect(tr).toBeVisible({ timeout: 30_000 });
-  return { tr, cell: tr.locator("td").nth(2), due };
+  return { cell: tr.locator("td").nth(2), due };
 }
 
 // The popover is whole on screen, below or above its cell; on a phone it is
@@ -71,10 +71,11 @@ async function fullyShown(page: Page, popover: Locator, cell: Locator) {
   }
 }
 
-test("#607: a table's date opens in a popover beside the cell, on a phone in a sheet, keys as in the other cells", async ({ page }, info) => {
+test("#607: a table's date opens in a popover beside the cell, keys as in the other cells", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "Phones open the date sheet of a record.");
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const { tr, cell, due } = await setup(page, "Datumszelle");
+  const { cell, due } = await setup(page, "Datumszelle");
   const editor = page.getByRole("dialog", { name: "Fällig", exact: true });
   const date = editor.getByLabel("Fällig", { exact: true });
 
@@ -95,11 +96,11 @@ test("#607: a table's date opens in a popover beside the cell, on a phone in a s
   await expect(editor.getByText("Zeitzone: UTC")).toBeVisible();
   await fullyShown(page, editor, cell);
   await page.screenshot({ path: info.outputPath(`date-cell-time-${info.project.name}.png`) });
-  // Enter saves and closes; the row keeps the focus.
+  // Enter saves and closes; the cell keeps the focus (#2033).
   await time.fill("10:30");
   await time.press("Enter");
   await expect(editor).toHaveCount(0);
-  await expect(tr).toBeFocused();
+  await expect(cell).toBeFocused();
   await expect.poll(due).toBe("2026-11-03T10:30:00Z");
   await expect(cell).toContainText("10:30");
 
@@ -113,22 +114,20 @@ test("#607: a table's date opens in a popover beside the cell, on a phone in a s
   await page.waitForTimeout(400);
   expect(await due()).toBe("2026-11-03T10:30:00Z");
 
-  if (info.project.name === "desktop") {
-    // Tab past the last control saves and goes on from the cell.
-    await cell.click();
-    await date.fill("2026-12-24");
-    const controls = editor.locator("input, button");
-    await controls.last().focus();
-    await page.keyboard.press("Tab");
-    await expect(editor).toHaveCount(0);
-    await expect.poll(due).toBe("2026-12-24T10:30:00Z");
-    // Shift+Tab before the first one goes back from the cell.
-    await cell.click();
-    await expect(date).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(editor).toHaveCount(0);
-    await expect(page.locator("body")).not.toBeFocused();
-  }
+  // Tab past the last control saves and goes on from the cell.
+  await cell.click();
+  await date.fill("2026-12-24");
+  const controls = editor.locator("input, button");
+  await controls.last().focus();
+  await page.keyboard.press("Tab");
+  await expect(editor).toHaveCount(0);
+  await expect.poll(due).toBe("2026-12-24T10:30:00Z");
+  // Shift+Tab before the first one goes back from the cell.
+  await cell.click();
+  await expect(date).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("body")).not.toBeFocused();
 
   // A click elsewhere saves and closes: "Datum entfernen" empties it.
   await cell.click();

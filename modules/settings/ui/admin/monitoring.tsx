@@ -17,6 +17,7 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { parseSettingsHash, settingsHash } from "@/modules/settings-kit/settings-sections";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { AdminLoading } from "../shell";
 import type { ErrorSlot } from "./monitoring-errors";
 import type { Range } from "@/modules/settings/ui/admin/monitoring-range";
@@ -133,6 +134,7 @@ function TabBar({ tab, names, onOpen }: { tab: MonitoringTab; names: Record<Moni
   const t = useT();
   const refs = useRef<Partial<Record<MonitoringTab, HTMLButtonElement | null>>>({});
   const list = useRef<HTMLDivElement>(null);
+  useLayoutSync(() => fadeAtEnd(list.current), []);
   // The chosen tab inside the row (narrow screens), without moving the page.
   useLayoutSync(() => {
     const row = list.current,

@@ -12,6 +12,7 @@ import { Select } from "@/modules/ui/ui/select";
 import { FILTERS, formatTemplate, parseTemplate, renderText, type FilterArg, type Placeholder, type Segment } from "@/modules/workflows/placeholders";
 import { useLocale } from "@/modules/i18n/ui/i18n";
 import { displayContext, showText, useStableT, type T, type WorkflowLabels } from "./model";
+import { NumberInput } from "@/modules/ui/ui/number-field";
 import type { PickerContext } from "@/modules/workflows/ui/picker-context";
 import { INLINE } from "./styles";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
@@ -58,7 +59,7 @@ const FILTER_TEXT: WorkflowLabels = {
 const filterName = (name: string, locale: string) => (locale.startsWith("de") ? FILTERS[name] || name : name);
 
 // The text with chips; `onEdit` goes back to typing.
-export function ChipText({ value, picker, disabled, onChange, onEdit, label }: { value: string; picker: PickerContext; disabled: boolean; onChange: (stored: string) => void; onEdit: () => void; label: string }) {
+export function ChipText({ value, picker, disabled, onChange, onEdit, label, id }: { value: string; picker: PickerContext; disabled: boolean; onChange: (stored: string) => void; onEdit: () => void; label: string; id: string }) {
   const t = useStableT();
   const locale = useLocale();
   const ctx = useMemo(() => displayContext(picker.graph, locale, picker.ws), [picker, locale]);
@@ -73,6 +74,8 @@ export function ChipText({ value, picker, disabled, onChange, onEdit, label }: {
   return (
     <div className="no-select min-w-0 flex-1" role="group" aria-label={t(`${label} (mit Platzhaltern)`, `${label} (with placeholders)`)}>
       <div
+        id={id}
+        role="group"
         className="no-select box-border min-h-16 cursor-text rounded-control border border-border bg-background px-2.25 py-1.5 text-md-plus leading-[1.75] whitespace-pre-wrap wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
         tabIndex={disabled ? -1 : 0}
         aria-label={t("Text bearbeiten", "Edit the text")}
@@ -137,26 +140,24 @@ function FilterPopover({ placeholder, title, picker, onChange, onRemove, onClose
       return `⚠ ${errorText(e)}`;
     }
   })();
-  const argInput = (f: number, a: number, kind: "text" | "number", label: string, value: FilterArg | undefined): ReactNode => (
-    <input
-      key={a}
-      aria-label={label}
-      placeholder={label}
-      type={kind === "number" ? "number" : "text"}
-      value={value ? (value.kind === "path" ? "" : String(value.value)) : ""}
-      onChange={(e) => {
-        const filters = placeholder.filters.map((x, i) => {
+  const argInput = (f: number, a: number, kind: "text" | "number", label: string, value: FilterArg | undefined): ReactNode => {
+    const setArg = (arg: FilterArg) =>
+      set(
+        placeholder.filters.map((x, i) => {
           if (i !== f) return x;
           const args = [...x.args];
-          args[a] = kind === "number" ? { kind: "number", value: Number(e.target.value) || 0 } : { kind: "string", value: e.target.value };
+          args[a] = arg;
           // Trailing empty optional arguments go.
           while (args.length && args[args.length - 1].kind === "string" && args[args.length - 1].value === "" && args.length > 1) args.pop();
           return { ...x, args };
-        });
-        set(filters);
-      }}
-    />
-  );
+        }),
+      );
+    return kind === "number" ? (
+      <NumberInput key={a} aria-label={label} placeholder={label} step="any" whole={false} value={value?.kind === "number" ? value.value : null} onValue={(n) => setArg({ kind: "number", value: n })} />
+    ) : (
+      <input key={a} aria-label={label} placeholder={label} type="text" value={value && value.kind !== "path" ? String(value.value) : ""} onChange={(e) => setArg({ kind: "string", value: e.target.value })} />
+    );
+  };
   return (
     <div
       className="wf-filter-pop mt-1.5 flex cursor-default flex-col gap-2 rounded-md border border-border bg-background p-2.5 leading-[1.4] whitespace-normal shadow-raised"

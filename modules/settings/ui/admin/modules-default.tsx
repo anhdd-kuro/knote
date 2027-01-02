@@ -110,7 +110,7 @@ export function InstanceModulesOff({ onAssistantApplied }: { onAssistantApplied?
         )}
       >
         <button type="button" className="button compact" disabled={status.state === "saving"} onClick={() => setAssistant(true)}>
-          <Sparkle size={14} aria-hidden /> {t("Assistent öffnen", "Open assistant")}
+          <Sparkle size={14} aria-hidden /> {t("Assistent öffnen …", "Open assistant …")}
         </button>
       </SettingRow>
       {assistant && (

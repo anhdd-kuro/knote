@@ -8,9 +8,12 @@ import { createdResult } from "./helpers/created-result";
 import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PublicBrand } from "../modules/publishing/ui/public-brand";
 import type { Identity } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-branding-"));
 process.env.APP_URL = "https://flowplan.example.test";
@@ -28,7 +31,8 @@ const hosts = await import("../modules/instance/branding-hosts");
 const branding = await import("../modules/publishing/branding");
 const { webManifest } = await import("../modules/publishing/web-manifest");
 const { signInCss } = await import("../modules/publishing/branding-css");
-const { publicationMetadata, publicBranding } = await import("../modules/publishing/publication-meta");
+const publicMeta = await import("../modules/publishing/publication-meta");
+const { publicationMetadata, publicBranding } = publicMeta;
 const { sharpModule } = await import("../modules/platform/sharp-module");
 const { customHostRoute } = await import("../modules/publishing/custom-domain-routing");
 const { publicHostRoute } = await import("../modules/publishing/public-pages");
@@ -271,6 +275,9 @@ test("a workspace's own logo and icon show on its shared pages and link previews
   assert.equal(fallback.icon, null);
   assert.equal(fallback.siteName, "Muster Instanz");
   assert.match(fallback.previewImage!, /^\/api\/branding\/instance\/icon-512/);
+  // The head of the public pages: the workspace's logo and name, else the instance's.
+  const { value: heads } = await inRequestScope(req, () => Promise.all([publicMeta.brandHead(wid), publicMeta.brandHead(plain), publicMeta.brandHead()]));
+  assert.deepEqual(heads, [{ logo: own!.logo, name: "Muster GmbH" }, { logo: null, name: "Muster Instanz" }, { logo: null, name: "Muster Instanz" }]);
   // "Mit Flowplan" stays in the footer of shared pages and records, whatever the branding.
   for (const file of ["modules/publishing/ui/public-page.tsx", "modules/publishing/ui/public-record.tsx"]) {
     const source = readFileSync(file, "utf8");
@@ -280,6 +287,22 @@ test("a workspace's own logo and icon show on its shared pages and link previews
   // Only the older per-publication switch of custom domains hides it; branding adds none.
   assert.equal([...page2.matchAll(/hideBranding/g)].length, 1);
   assert.ok(!readFileSync("modules/publishing/branding.ts", "utf8").includes("hideBranding"));
+});
+
+test("the head of a public page: the logo, else the name, and K-Note only without either", () => {
+  const head = (brand: { logo: string | null; name: string }, place?: string) => renderToStaticMarkup(createElement(PublicBrand, { brand, place }));
+  assert.equal(head({ logo: null, name: "" }), '<a href="/" class="public-brand flex items-center gap-fixed-8 [font-weight:700]">K-Note</a>');
+  assert.equal(head({ logo: null, name: "Muster Instanz" }, "Vorlagen"), '<a href="/" class="public-brand flex items-center gap-fixed-8 [font-weight:700]">Muster Instanz <span class="muted">/ Vorlagen</span></a>');
+  assert.equal(head({ logo: "/logo.svg", name: "Muster GmbH" }).replace(/^<link[^>]*>/, ""), '<a href="/" class="public-brand flex items-center gap-fixed-8 [font-weight:700] public-logo"><img class="public-brand-logo" src="/logo.svg" alt="Muster GmbH"/></a>');
+});
+
+test("no public page and no tab title has Flowplan's name written into it", () => {
+  const files = globSync("{app,modules,src}/**/*.tsx").filter((file) => file !== "modules/publishing/ui/public-brand.tsx");
+  const source = files.map((file) => [file, readFileSync(file, "utf8")] as const);
+  assert.deepEqual(source.filter(([, text]) => /className="public-brand(?: [^"]*)?"[^>]*>\s*(?:flowplan|K-Note)\b/i.test(text)).map(([file]) => file), []);
+  assert.deepEqual(source.filter(([file, text]) => (file.startsWith("app/") || file.startsWith("src/routes/")) && (/· Flowplan["`]/.test(text) || /\btitle: [^\n]*"Flowplan"/.test(text))).map(([file]) => file), []);
+  // `title: undefined` empties the tab; only a missing title takes the layout's.
+  assert.deepEqual(source.filter(([file, text]) => (file.startsWith("app/") || file.startsWith("src/routes/")) && /\btitle: [^\n]*\bundefined\b/.test(text)).map(([file]) => file), []);
 });
 
 test("removing a picture and a profile, and a deleted workspace takes its branding along", async () => {

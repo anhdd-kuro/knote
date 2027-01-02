@@ -8,6 +8,7 @@ const win = new Window();
 // Motion is allowed: happy-dom's matchMedia has no reduced-motion preference (read
 // through window.matchMedia; the global alias is for code that calls it directly).
 const browser = {
+  EventTarget: win.EventTarget,
   window: win,
   document: win.document,
   HTMLElement: win.HTMLElement,

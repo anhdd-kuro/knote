@@ -613,7 +613,7 @@
           "error",
           {
             "allow": [
-              "icon-button",
+              "fold-summary", "icon-button",
               "button",
               "muted",
               "no-select",
@@ -702,7 +702,7 @@
           "error",
           {
             "allow": [
-              "muted",
+              "fold-summary", "muted",
               "small",
               "error",
               "field-error",
@@ -790,7 +790,7 @@
           "error",
           {
             "allow": [
-              "muted", "small", "error", "button", "primary", "compact", "danger", "wide", "icon-button", "sr-only", "chip", "segmented",
+              "fold-summary", "muted", "small", "error", "button", "primary", "compact", "danger", "wide", "icon-button", "sr-only", "chip", "segmented",
               "setting-row", "setting-text", "setting-label", "setting-control", "setting-note", "settings-section", "settings-loading",
               "empty-state", "dropdown", "dropdown-item", "form-error", "save-state", "spin", "inline-text", "math-inline", "mention", "no-select", "mcp-config",
               "messenger-form", "messenger-actions", "messenger-note", "push-settings",
@@ -868,7 +868,7 @@
           "error",
           {
             "allow": [
-              "muted",
+              "fold-summary", "muted",
               "small",
               "button",
               "primary",
@@ -971,11 +971,11 @@
           "error",
           {
             "allow": [
-              "muted", "small", "error", "button", "primary", "compact", "danger", "icon-button", "link-button", "switch", "sr-only",
+              "fold-summary", "muted", "small", "error", "button", "primary", "compact", "danger", "icon-button", "link-button", "switch", "sr-only",
               "selectable", "no-select", "loading", "multiline", "open", "chosen", "phone", "nodrag", "template-grid", "rich-text-input",
               "selected", "wf-inline", "wf-edge-remove", "workflow-page", "wf-dialog", "wf-head", "wf-side", "wf-panel", "wf-palette", "wf-canvas", "wf-card", "wf-port", "wf-port-label",
               "wf-handle-in", "wf-handle-out", "wf-mark-added", "wf-mark-changed", "wf-tapbar", "wf-template", "wf-group", "wf-cond-group",
-              "wf-chip", "wf-filter-pop", "wf-check-state", "wf-draft-state", "wf-testbar", "wf-changesbar", "wf-list-node", "wf-step-error", "wf-run-list",
+              "wf-chip", "wf-filter-pop", "wf-check-state", "wf-draft-state", "wf-testbar", "wf-changesbar", "wf-list-node", "wf-list-view", "wf-step-error", "wf-run-list",
               "wf-run-head", "wf-run-graph", "wf-timeline", "wf-approval", "wf-ai-nodes", "wf-version-graph", "wf-diff",
               "automation-list", "automation-editor", "automation-task", "automation-word"
             ]
@@ -1213,7 +1213,7 @@
           "error",
           {
             "allow": [
-              "button", "primary", "compact", "danger", "icon-button", "switch", "tag", "tag-green", "sr-only", "dropdown", "dropdown-item", "dropdown-separator",
+              "fold-summary", "muted", "button", "primary", "compact", "danger", "icon-button", "switch", "tag", "tag-green", "sr-only", "dropdown", "dropdown-item", "dropdown-separator",
               "share-dialog", "sh-*", "collect-*"
             ]
           }
@@ -1385,7 +1385,7 @@
           "error",
           {
             "allow": [
-              "icon-button", "field-error", "segmented", "sr-only", "ui-button", "ui-button-secondary", "ui-icon-button", "ui-size-sm",
+              "fold-summary", "icon-button", "field-error", "segmented", "sr-only", "ui-button", "ui-button-secondary", "ui-icon-button", "ui-size-sm",
               "folder-page-link", "folder-file-link", "folder-picture", "folder-date", "folder-effects", "as-tiles",
               "folder-tree-upload", "folder-tree-summary", "folder-tree-names", "folder-tree-notes", "file-page-uploads", "file-page-uploads-head",
               "upload-placeholder-status", "file-version", "file-version-notes", "unsent-note-button", "unsent-list", "menu-switch", "group/switch"
@@ -1424,7 +1424,7 @@
           "error",
           {
             "allow": [
-              "button", "primary", "compact", "danger", "danger-solid", "text-button", "icon-button", "muted", "setting-note", "modal-actions",
+              "sr-only", "button", "primary", "compact", "danger", "danger-solid", "text-button", "icon-button", "muted", "setting-note", "modal-actions",
               "option-swatch", "opt-*", "booking-day", "booking-time", "booking-times", "booking-state", "booking-link-made", "booking-url"
             ]
           }
@@ -1468,7 +1468,7 @@
               "mw-summary", "mw-card", "mw-card-title", "mw-note",
               "meetings-screen", "meetings-list", "meetings-empty", "meetings-item-open", "meeting-detail", "meeting-dialog", "meeting-wizard",
               "mv", "mv-top", "mv-footer", "mv-link-field", "mv-guest", "meet-join", "meet-name", "meet-pulse", "meet-share-frame", "meet-error",
-              "text-button", "favorite-nav", "collection-nav-heading", "sidebar-empty", "sidebar-calendar", "sidebar-month-name", "sidebar-month-grid", "sidebar-agenda-bar",
+              "text-button", "favorite-nav", "collection-nav-heading", "sidebar-empty", "sidebar-calendar", "sidebar-month-name", "sidebar-month-grid", "sidebar-agenda-bar", "sidebar-event-time", "sidebar-week-number",
               "sg-hour", "sg-row", "hidden-times", "sg-status", "clash"
             ]
           }
@@ -1708,7 +1708,7 @@
           "error",
           {
             "allow": [
-              "wb-library", "wb-device-card-roles", "wb-rack-inspector", "wb-rack-form", "wb-rack-where", "wb-rack-role", "wb-rack-focus",
+              "fold-summary", "wb-library", "wb-device-card-roles", "wb-rack-inspector", "wb-rack-form", "wb-rack-where", "wb-rack-role", "wb-rack-focus",
               "wb-cable-hit", "wb-cable-line", "wb-cable-end", "wb-cable-label-box", "wb-cable-label", "wb-connector-label",
               "button", "primary", "muted", "no-select", "wb-swatch", "wb-sep", "line", "active"
             ]
@@ -1986,7 +1986,7 @@
     {
       "files": ["modules/settings/ui/admin/monitoring-advice.tsx"],
       "rules": {
-        "shadcn/no-unknown-classes": ["error", { "allow": ["setting-group", "mon-card", "mon-card-body", "muted", "button", "compact", "primary"] }],
+        "shadcn/no-unknown-classes": ["error", { "allow": ["fold-summary", "setting-group", "mon-card", "mon-card-body", "muted", "button", "compact", "primary"] }],
         "shadcn/no-raw-colors": "error",
         "shadcn/no-arbitrary-values": ["error", { "allow": ["*-[*rem]", "grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]", "grid-cols-[repeat(auto-fill,minmax(min(100%,13.75rem),1fr))]"] }],
         "shadcn/require-static-classes": "error",
@@ -2120,12 +2120,12 @@
           "error",
           {
             "allow": [
-              "muted", "button", "primary", "compact", "input", "chip", "icon-button", "text-button", "link-button", "no-select", "sr-only", "danger",
+              "field-error", "muted", "button", "primary", "compact", "input", "chip", "icon-button", "text-button", "link-button", "no-select", "sr-only", "danger",
               "dropdown", "dropdown-item", "menu-label", "modal-actions", "sd-empty", "sd-danger-button", "control-md", "selected", "quiet",
               "favorite-nav", "notification-count", "collection-nav-heading", "utility-content", "nav-section", "space-collapsed", "space-toggle",
               "space-caret", "reaction-picker", "call-running", "mine", "call-running-dot", "avatar", "small",
               "chat-message", "chat-message-text", "chat-mention", "chat-page-link", "chat-header", "chat-messages", "chat-thread-messages", "chat-main", "chat-thread", "chat-react", "chat-reaction-picker", "chat-format", "chat-loading", "chat-call-start", "chat-bookmark", "chat-composer",
-              "chat-composer-files", "chat-files", "chat-file-clip", "chat-nav-count", "chat-status-emoji", "chat-voice-bar", "chat-voice-people",
+              "chat-composer-files", "chat-files", "chat-file-clip", "chat-overview", "chat-muted-mark", "chat-nav-dot", "chat-nav-count", "chat-status-emoji", "chat-voice-bar", "chat-voice-people",
               "chat-avatar-presence", "chat-presence", "chat-nav-title", "cs-linked-page", "chat-section", "self", "channel", "locked", "nav-section-title", "nav-section-tools", "space-name", "space-tree", "sidebar-empty",
               "tree-filter", "chat-nav-filter", "chat-nav-unread-first"
             ]
@@ -2172,7 +2172,7 @@
               "sr-only", "text-button", "login-form", "login-switch", "move-progress", "move-progress-head", "admin-usage-bar", "admin-break",
               "mon-sent", "assistant-hint", "control-lg", "font-mono", "no-select",
               "instance-banners", "instance-banner", "maintenance-banner", "move-banner", "limits-notice", "encryption-settings",
-              "setup-restore", "setup-restore-form", "ai-quota-note"
+              "setup-restore", "setup-restore-form", "ai-quota-note", "fold-summary"
             ]
           }
         ],
@@ -2483,7 +2483,7 @@
           "error",
           {
             "allow": [
-              "muted", "button", "primary", "compact", "disabled", "active", "selected", "icon-button", "text-button", "checkbox-label", "form-row", "modal-actions", "segmented", "sd-embed",
+              "hit-check", "fold-summary", "muted", "button", "primary", "compact", "disabled", "active", "selected", "icon-button", "text-button", "checkbox-label", "form-row", "modal-actions", "segmented", "sd-embed",
               "dropdown", "dropdown-item", "dropdown-separator", "dropdown-hint", "menu-label", "sr-only", "no-select", "ink-ui", "public-month", "offline-pending", "journal-heatmap", "future",
               "annotator-tools", "annotator-stage", "field-error",
               "study-error", "study-over", "study-menu-offline", "cloze-gap", "cloze-answer", "rating-*", "flag-*", "study-flag", "study-today", "study-actions", "study-notice", "is-suspended",
@@ -2542,7 +2542,7 @@
     {
       "files": ["modules/calendar/ui/caldav-profile.tsx"],
       "rules": {
-        "shadcn/no-unknown-classes": ["error", { "allow": ["setting-row", "wide", "setting-control", "sr-only", "muted", "small", "button", "primary", "totp-qr"] }],
+        "shadcn/no-unknown-classes": ["error", { "allow": ["setting-row", "wide", "setting-control", "sr-only", "muted", "small", "button", "primary", "totp-qr", "fold-summary"] }],
         "shadcn/no-raw-colors": "error",
         "shadcn/no-arbitrary-values": ["error", { "allow": ["text-[0.875rem]", "flex-[1_1_12.5rem]"] }],
         "shadcn/require-static-classes": "error",
@@ -2814,7 +2814,7 @@
           "error",
           {
             "allow": [
-              "clip-player",
+              "fold-summary", "clip-player",
               "clip-video",
               "clip-speeds",
               "clip-speed",
@@ -2956,6 +2956,7 @@
         "modules/mcp/mcp-whiteboard.ts",
         "modules/notebooks/ink/geometry.ts",
         "modules/notebooks/ink/merge.ts",
+        "modules/notebooks/ink/size.ts",
         "modules/notebooks/ink/pdf-export.ts",
         "modules/notebooks/ink/recognition.ts",
         "modules/notebooks/ink/ruler.ts",

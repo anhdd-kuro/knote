@@ -12,12 +12,13 @@ export const calendarSchema = z.object({
   // entries, without an hour grid. Kept beside mode "week", so a client or
   // server that does not know it shows the week.
   overview: z.boolean().optional(),
-  // Calendar weeks numbered (#1904, modules/database-model/calendar-week.ts); off by default.
+  // Calendar weeks numbered (#1904, modules/shared/calendar-week.ts); off by default.
   weekNumbers: z.boolean().optional(),
   // Entries show their record's icon (default on) and wrap long titles
   // instead of cutting them (default off).
   showIcons: z.boolean().optional(),
   wrapTitles: z.boolean().optional(),
+  colorField: z.string().max(200).optional(),
 });
 
 export type CalendarConfig = z.infer<typeof calendarSchema>;

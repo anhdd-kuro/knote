@@ -18,7 +18,8 @@ process.env.SMTP_FROM = "Flowplan <flowplan@example.test>";
 const { id, run, one, all } = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { setMailSender, dispatchMail, flushMailQueue } = await import("../modules/notifications/mail");
+const { setMailSender } = await import("../modules/notifications/mail");
+const { mailsSent } = await import("./helpers/mail-queue");
 const meetings = await import("../modules/calls/meetings");
 const { publicInvitation, publicRespond, publicVote } = await import("../modules/scheduling/public");
 const guests = await import("../modules/calls/guests");
@@ -40,11 +41,7 @@ setMailSender(async (m) => {
   return undefined;
 });
 async function mails() {
-  await flushMailQueue(Date.now() + 1000);
-  // A command sends its mails in the background as well: one that run has
-  // claimed is not in `sent` yet, and would turn up in the next test. This
-  // joins the run on its way.
-  await dispatchMail();
+  await mailsSent();
   assert.equal(await one("SELECT id FROM mail_queue WHERE sent_at IS NULL LIMIT 1"), undefined);
   return sent.splice(0);
 }

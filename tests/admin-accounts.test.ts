@@ -21,7 +21,7 @@ const { command } = await import("../modules/api/api");
 const { identityFromToken } = await import("../modules/auth/auth");
 const { HttpError } = await import("../modules/platform/http-error");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { hashPassword, passwordLogin, resetPassword } = await import("../modules/auth/local-auth");
+const { hashPassword, passwordLogin, resetLinkWorks, resetPassword } = await import("../modules/auth/local-auth");
 
 // An account with e-mail and password and one signed-in session.
 async function account(name: string, admin = false) {
@@ -76,7 +76,7 @@ test("deactivating ends the sessions and refuses sign-in; enabling lets the pers
   assert.equal(await status(() => command(admin.identity, { action: "admin.user", userId: admin.identity.id, disabled: true })), 400);
   await command(admin.identity, { action: "admin.user", userId: target.identity.id, disabled: true });
   assert.equal(await identityFromToken(target.token), null);
-  await assert.rejects(passwordLogin({ email: target.email, password: "a-long-password" }, "", "de"), /deaktiviert/);
+  await assert.rejects(passwordLogin({ email: target.email, password: "a-long-password" }, "", "de"), /gesperrt/);
   await command(admin.identity, { action: "admin.user", userId: target.identity.id, disabled: false });
   const login = await passwordLogin({ email: target.email, password: "a-long-password" }, "", "de");
   assert.equal(login.userId, target.identity.id);
@@ -101,7 +101,13 @@ test("the reset link sets a new password once, confirms the address and ends the
   const { url } = reset;
   assert.match(url, /^https:\/\/flowplan\.example\.test\/reset\?token=/);
   const token = new URL(url).searchParams.get("token")!;
+  // The page behind the link only looks at it (#2027).
+  assert.equal(await resetLinkWorks(token), true);
+  assert.equal(await resetLinkWorks(token), true);
+  assert.equal(await resetLinkWorks(token, Date.now() + 3 * 3600_000), false, "after two hours");
+  for (const other of ["", "abc", undefined, [token], "x".repeat(300)]) assert.equal(await resetLinkWorks(other), false);
   await resetPassword({ token, password: "another-long-password" }, "de");
+  assert.equal(await resetLinkWorks(token), false);
   assert.equal(await identityFromToken(target.token), null);
   assert.equal((await one<{ email_verified: number }>("SELECT email_verified FROM users WHERE id=?", target.identity.id))!.email_verified, 1);
   await assert.rejects(passwordLogin({ email: target.email, password: "a-long-password" }, "", "de"));

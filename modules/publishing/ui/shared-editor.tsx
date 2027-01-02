@@ -4,6 +4,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import {
   CheckSquare,
   Code,
@@ -60,7 +61,7 @@ import {
   type DiagramTarget,
 } from "@/modules/editor-kit/ui/mermaid-editor";
 import { FlowDiagramView } from "@/modules/editor-kit/ui/flow-diagram-view";
-import { DEFAULT_DIAGRAM } from "@/modules/document-model/mermaid-source";
+import { exampleDiagram } from "@/modules/document-model/mermaid-source";
 import { DocumentBlockControls } from "@/modules/documents/ui/document-block-controls";
 import { BlockShortcuts } from "@/modules/documents/block-shortcuts";
 import { BlockGaps } from "@/modules/editor-kit/block-gaps";
@@ -92,6 +93,7 @@ export default function SharedEditor({
 }) {
   const t = useT();
   const [uploadError, setUploadError] = useState("");
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   const [diagram, setDiagram] = useState<DiagramTarget | null>(null);
   const [math, setMath] = useState<MathTarget | null>(null);
   // The "/" menu (#278), as in the app: typed in the text ("inline", the
@@ -348,7 +350,7 @@ export default function SharedEditor({
       : []),
     { id: "math", group: "advanced", name: t("Formel", "Block equation"), keywords: ["math", "formel", "latex", "equation", "$$"], description: t("Eine abgesetzte Formel in LaTeX", "A displayed equation in LaTeX"), icon: FunctionIcon, run: () => setMath({ type: "mathBlock", expression: "" }) },
     { id: "inline-math", group: "inline", name: t("Inline-Formel", "Inline formula"), keywords: ["inline", "formel", "math", "$"], description: t("Eine Formel im Text", "A formula within the text"), icon: FunctionIcon, run: () => setMath({ type: "mathInline", expression: "" }) },
-    { id: "mermaid", group: "advanced", name: t("Mermaid-Diagramm", "Mermaid diagram"), keywords: ["mermaid", "diagramm", "diagram", "flowchart"], description: t("Diagramm aus Text", "A diagram from text"), icon: Graph, run: () => setDiagram({ source: DEFAULT_DIAGRAM }) },
+    { id: "mermaid", group: "advanced", name: t("Mermaid-Diagramm", "Mermaid diagram"), keywords: ["mermaid", "diagramm", "diagram", "flowchart"], description: t("Diagramm aus Text", "A diagram from text"), icon: Graph, run: () => setDiagram({ source: exampleDiagram() }) },
   ];
   const sections = slash ? slashSections(commands, slash.query) : [];
   const matches = sections.flatMap((section) => section.items);
@@ -411,6 +413,7 @@ export default function SharedEditor({
   return (
     <div className="shared-rich-editor" ref={syncEditable}>
       <div
+        ref={toolbarKeys}
         className="editor-toolbar shared-toolbar"
         role="toolbar"
         aria-label={t("Textformatierung", "Text formatting")}
@@ -436,7 +439,7 @@ export default function SharedEditor({
         <AlignMenu editor={editor} />
         <span className="toolbar-separator pointer-events-none h-fixed-16 w-fixed-1 [background:var(--border)]" />
         {tool(t("Inline-Formel", "Inline formula"), <FunctionIcon />, () => setMath({ type: "mathInline", expression: "" }))}
-        {tool(t("Mermaid-Diagramm", "Mermaid diagram"), <Graph />, () => setDiagram({ source: DEFAULT_DIAGRAM }))}
+        {tool(t("Mermaid-Diagramm", "Mermaid diagram"), <Graph />, () => setDiagram({ source: exampleDiagram() }))}
         {upload && tool(t("Datei einfügen", "Insert file"), <FileArrowUp />, chooseFile)}
         {tool(t("Block hinzufügen", "Add block"), <Plus />, () => {
           if (!editor) return;

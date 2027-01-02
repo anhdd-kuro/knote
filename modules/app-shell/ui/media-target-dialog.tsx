@@ -1,8 +1,9 @@
 "use client";
-// The media library's "Als Eintrag in Datenbank …" and "In Seite einfügen …"
-// (#947, modules/databases/media-reuse.ts): where the file goes – a database (with its
-// Files property, as files dropped onto a database, #905) or a page whose
-// end gets the file's block. The file is not copied.
+// "Als Eintrag in Datenbank …" and "In Seite einfügen …" of a file in the
+// media library or in a folder (#947, #2099, modules/databases/media-reuse.ts): where the
+// file goes – a database (with its Files property, as files dropped onto a
+// database, #905) or a page whose end gets the file's block. The file is not
+// copied.
 import { errorMessage } from "@/modules/platform/error-message";
 import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import "@/modules/files/ui/media-reuse.css";
@@ -97,7 +98,7 @@ export function MediaTargetDialog({
       onEscapeKeyDown={searchHoldsEscape}
       title={mode === "record" ? t("Als Eintrag in Datenbank", "As a record in a database") : t("In Seite einfügen", "Insert into page")}
       subtitle={file.name}
-      actions={
+      footer={
         <>
           <button type="button" className="button" disabled={busy} onClick={onClose}>
             {t("Abbrechen", "Cancel")}

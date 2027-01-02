@@ -13,6 +13,7 @@ const win = new Window({ url: "https://flowplan.test/#page=p1" });
 win.document.documentElement.lang = "de";
 const browser = {
   window: win,
+  EventTarget: win.EventTarget,
   document: win.document,
   HTMLElement: win.HTMLElement,
   HTMLInputElement: win.HTMLInputElement,

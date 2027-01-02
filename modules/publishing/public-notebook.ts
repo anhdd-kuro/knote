@@ -5,6 +5,7 @@ import { exportSheetPaper } from "@/modules/notebooks/sheet-paper";
 import { paperImageOf, paperLayout, paperSvg } from "@/modules/shared/notebook-paper";
 import { notebookPaper, notebookSheets } from "@/modules/notebooks/notebook-read";
 import { pageInkDocs } from "@/modules/notebooks/page-ink-store";
+import { wordsOn } from "@/modules/notebooks/ink/words";
 import { inkSvg } from "@/modules/notebooks/ink/svg";
 import { inkFiles } from "@/modules/shared/ink/model";
 import { ct } from "@/modules/platform/content-locale";
@@ -39,14 +40,14 @@ export async function publicNotebookSheets(page: Pick<Page, "id" | "title">, tok
     let src: string | null = null;
     if (sheet.background) src = await shareUrl(sheet.background.file);
     if (sheet.background && src)
-      return { id: sheet.id, label, ...size, background: { src, page: sheet.background.page }, ink: inkSvg(items, size, { title: label, imageHref }) };
+      return { id: sheet.id, label, text: wordsOn(items), ...size, background: { src, page: sheet.background.page }, ink: inkSvg(items, size, { title: label, imageHref }) };
     // An own template that is a PDF page: drawn like a PDF background.
     const own = !sheet.background ? paperImageOf(paper) : null;
     if (own) await shareUrl(own.file);
     const ownSrc = own ? shared.get(own.file) : null;
     if (own?.kind === "pdf" && ownSrc)
-      return { id: sheet.id, label, ...size, background: { src: ownSrc, page: 1 }, ink: inkSvg(items, size, { title: label, imageHref }) };
+      return { id: sheet.id, label, text: wordsOn(items), ...size, background: { src: ownSrc, page: 1 }, ink: inkSvg(items, size, { title: label, imageHref }) };
     const layout = paperLayout(paper, size);
-    return { id: sheet.id, label, ...size, svg: inkSvg(items, size, { paper: paperSvg(layout, { imageHref }), title: label, dark: paper.color === "dark", imageHref }) };
+    return { id: sheet.id, label, text: wordsOn(items), ...size, svg: inkSvg(items, size, { paper: paperSvg(layout, { imageHref }), title: label, dark: paper.color === "dark", imageHref }) };
   });
 }

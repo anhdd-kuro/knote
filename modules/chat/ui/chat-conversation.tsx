@@ -22,6 +22,8 @@ import { classifyError } from "@/modules/shared/error-kinds";
 import { redactSecrets } from "@/modules/platform/redact";
 import { ApiError, PageIcon, api, deviceOffline, isTransient, reportError, showNotice } from "@/modules/ui/ui/ui";
 import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
+import { focusSoon, useLiveWhen } from "@/modules/ui/ui/focus-after";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useE2ee, decryptChats, decryptedChat, encryptChat, openedSpace, openSpace } from "@/modules/auth/ui/e2ee-store";
@@ -31,6 +33,7 @@ import { useMessageKeys } from "./message-keys";
 import { useConversation, useThread } from "./use-conversation";
 import { useChatWords } from "./chat-names";
 import { loadChatList, patchConversation, useChatList } from "./chat-store";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import { ThreadMessages } from "./thread-messages";
 import { TypingLine, useTypers, useTypingSender } from "./typing";
 import type { ChatContext } from "@/modules/chat/ui/chat-context";
@@ -93,6 +96,36 @@ export function ChatConversation(props: ConversationProps) {
   return <OpenConversation key={`${props.ctx.me.id}:${props.ctx.workspaceId}:${props.channelId}`} {...props} />;
 }
 
+// The list under the pin: the messages themselves, also from further back
+// than what the conversation has loaded (`shown`: those follow an edit).
+function PinnedMessages({ channelId, pinned, shown, spaceId }: { channelId: string; pinned: string[]; shown: ChatMessage[]; spaceId: string | null }) {
+  const t = useT();
+  const { data, error, reload } = useLoad(async () => (await api<{ messages: ChatMessage[] }>(`/api/chat/pins?channel=${channelId}`)).messages, { key: `${channelId}:${pinned.join()}` });
+  const messages = useMemo(() => data?.map((m) => shown.find((now) => now.id === m.id) ?? m), [data, shown]);
+  useE2ee();
+  const decrypt = useCallback(async () => {
+    if (spaceId && messages) await decryptChats(spaceId, channelId, messages);
+  }, [spaceId, channelId, messages]);
+  useAbortableTask(decrypt, { onError: chatRefreshFailed });
+  return (
+    <div className="flex max-h-44 shrink-0 flex-col gap-1 overflow-y-auto border-b border-border px-3 py-1.5" role="group" aria-label={t("Angeheftete Nachrichten", "Pinned messages")}>
+      {messages ? (
+        messages
+          .filter((m) => pinned.includes(m.id))
+          .map((m) => (
+            <a key={m.id} href={`#${chatHash(channelId, m.id)}`} className="flex items-center gap-1.5 text-md text-secondary-text no-underline hover:text-foreground [&>span]:truncate [&>strong]:shrink-0">
+              <PushPin size={12} aria-hidden="true" /> <strong>{m.author?.name}</strong> <span>{((m.cipher ? decryptedChat(m.id, m.cipher) : m.text) ?? "").slice(0, 120)}</span>
+            </a>
+          ))
+      ) : (
+        <LoadState error={error} onRetry={reload} size="sm">
+          <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+        </LoadState>
+      )}
+    </div>
+  );
+}
+
 function OpenConversation({ ctx, channelId, messageId, pane, onBack }: ConversationProps) {
   const t = useT();
   const me = ctx.me.id;
@@ -124,6 +157,14 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
   const channel = conv.channel ?? chatList?.channels.find((item) => item.id === channelId) ?? chatList?.direct.find((item) => item.id === channelId) ?? null;
   const wordChannels = useMemo(() => (channel ? [channel] : []), [channel]);
   const words = useChatWords(wordChannels);
+  const root = useRef<HTMLDivElement>(null);
+  // In the thread first, where a message can stand a second time.
+  const messageEl = (id: string) => [...(root.current?.querySelectorAll<HTMLElement>(`[data-chat-message="${CSS.escape(id)}"]`) ?? [])].at(-1);
+  const closeThread = () => {
+    setThread(null);
+    if (thread) focusSoon(() => (root.current?.querySelector(".chat-thread") ? null : messageEl(thread)));
+  };
+  useBackLayer(!!thread, closeThread);
   const [settings, setSettings] = useState(false);
   const [makeOf, setMakeOf] = useState<{ m: ChatMessage; kind: "task" | "page" } | null>(null);
   const [remind, setRemind] = useState<ChatMessage | null>(null);
@@ -280,13 +321,18 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
   }, [conv.loaded, count]);
   // Older pages while the top is near.
   const { loaded, loadOlder, hasOlder, olderAnswers, loadNewer, hasNewer } = conv;
+  const [requestedAt, setRequestedAt] = useState<number | null>(null);
+  const olderComing = loaded && requestedAt === olderAnswers;
+  const live = useLiveWhen(conv.loaded && !olderComing);
   useSubscription(() => {
     const el = top.current,
       box = list.current;
     if (!el || !box || !loaded || !hasOlder || typeof IntersectionObserver === "undefined") return () => {};
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && loadOlder()) anchor.current = { answers: olderAnswers, at: reading(box) };
+        if (!entry.isIntersecting || !loadOlder()) return;
+        anchor.current = { answers: olderAnswers, at: reading(box) };
+        setRequestedAt(olderAnswers);
       },
       { root: box, rootMargin: "300px 0px 0px 0px" },
     );
@@ -455,8 +501,11 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     remove: (m) => {
       confirmDanger(t("Diese Nachricht löschen?", "Delete this message?"), t("Löschen", "Delete")).then(async (ok) => {
         if (!ok) return;
+        const el = messageEl(m.id);
+        const from = el?.contains(document.activeElement) ? document.activeElement : document.body;
         await api("/api/command", { action: "chat.delete", messageId: m.id });
         await conv.catchUp();
+        focusSoon(() => (el?.querySelector(".chat-message-tools") ? null : el), from);
         if (thread) threadState.reload().catch(chatRefreshFailed);
       }).catch(reportChatFailure);
     },
@@ -496,6 +545,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     openPage: (pageId, rowId) => ctx.onOpenPage(pageId, rowId),
   };
   const threadState = useThread(channelId, thread);
+  const threadLive = useLiveWhen(!!threadState.parent);
   // One's own messages not confirmed yet: shown here again after leaving the
   // conversation or reloading, until they went out or were discarded.
   const { put: putMessages, messages: shownMessages } = conv;
@@ -656,7 +706,6 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
         </LoadFailed>
       </div>
     );
-  const pinnedMessages = conv.messages.filter((m) => conv.pinned.includes(m.id));
   // Read receipts of a direct conversation: who read one's own last message.
   const lastStored = [...conv.messages].reverse().find((m) => !m.pending && !m.deleted);
   const seenBy =
@@ -664,7 +713,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
       ? channel.receipts.filter((r) => r.seq >= lastStored.seq).map((r) => people.get(r.userId) ?? "")
       : [];
   return (
-    <div className={CONVERSATION} data-chat-channel={channelId}>
+    <div ref={root} className={CONVERSATION} data-chat-channel={channelId}>
       <section className={cn("chat-main flex min-h-0 min-w-0 flex-1 flex-col", thread && "chat-narrow:hidden")} aria-label={title}>
         <header className={CHAT_HEADER}>
           {onBack && (
@@ -758,15 +807,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
         {channel && !channel.rules.voice && <CallBanner ctx={ctx} kind={channel.kind} channelId={channelId} call={call} />}
         {/* A voice room (schema 187): its call always open, one click in. */}
         {channel && channel.rules.voice && !channel.archived && <VoiceRoomBar ctx={ctx} channelId={channelId} mayStart={channel.mayCall} call={call} />}
-        {showPins && pinnedMessages.length > 0 && (
-          <div className="flex max-h-40 flex-col gap-0.5 overflow-auto border-b border-b-border bg-surface px-4 py-1.5" aria-label={t("Angeheftete Nachrichten", "Pinned messages")}>
-            {pinnedMessages.map((m) => (
-              <a key={m.id} href={`#${chatHash(channelId, m.id)}`} className="flex items-baseline gap-1.5 truncate text-sm text-secondary-text no-underline">
-                <PushPin size={12} aria-hidden="true" /> <strong>{m.author?.name}</strong> <span>{(textOf(m) ?? "").slice(0, 120)}</span>
-              </a>
-            ))}
-          </div>
-        )}
+        {showPins && conv.pinned.length > 0 && <PinnedMessages key={channelId} channelId={channelId} pinned={conv.pinned} shown={conv.messages} spaceId={keyOpen ? spaceId : null} />}
         {encrypted && !keyOpen && (
           <div className="flex items-center gap-2 bg-locked-note px-4 py-2 text-sm text-locked-note-fg" role="status">
             <Lock size={14} aria-hidden="true" />
@@ -781,7 +822,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
           ref={listRef}
           onKeyDown={keys.onKeyDown}
           role="log"
-          aria-live="polite"
+          aria-live={live}
           aria-relevant="additions"
           aria-label={t("Nachrichten", "Messages")}
           onScroll={(e) => {
@@ -809,14 +850,14 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
           </div>
           {!conv.loaded ? (
             <LoadState error={null} onRetry={conv.retry}>
-              <p className={LOADING}>{t("Lädt …", "Loading…")}</p>
+              <p className={LOADING}>{t("Wird geladen …", "Loading …")}</p>
             </LoadState>
           ) : (
             renderList(conv.messages, false)
           )}
           {conv.hasNewer && (
             <div ref={bottom}>
-              <p className="chat-loading muted px-5 py-4">{t("Lädt …", "Loading…")}</p>
+              <p className="chat-loading muted px-5 py-4">{t("Wird geladen …", "Loading …")}</p>
             </div>
           )}
           {!conv.hasNewer && seenBy.length > 0 && (
@@ -896,16 +937,28 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
         )}
       </section>
       {thread && (
-        <aside className="chat-thread flex min-h-0 w-[min(26.25rem,42%)] landscape:[@media(max-height:31.25rem)]:[html.keyboard-docked_.app-shell.keyboard-open_&:focus-within]:w-full flex-col border-l border-l-border bg-background chat-narrow:w-full chat-narrow:[border-left:0]" aria-label={t("Thread", "Thread")}>
+        <aside
+          className="chat-thread flex min-h-0 w-[min(26.25rem,42%)] landscape:[@media(max-height:31.25rem)]:[html.keyboard-docked_.app-shell.keyboard-open_&:focus-within]:w-full flex-col border-l border-l-border bg-background chat-narrow:w-full chat-narrow:[border-left:0]"
+          aria-label={t("Thread", "Thread")}
+          onKeyDown={(e) => {
+            // What took the key itself (suggestions, an edit, a menu) keeps it.
+            if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+            // Files attached to the reply are not kept as its text is.
+            if (e.currentTarget.querySelector(".chat-composer-files")) return;
+            e.preventDefault();
+            closeThread();
+          }}
+        >
           <header className={CHAT_HEADER}>
             <h2 className="m-0 flex-1 truncate text-base">{t("Thread", "Thread")}</h2>
-            <button type="button" className="icon-button" aria-label={t("Thread schließen", "Close thread")} onClick={() => setThread(null)}>
+            <button type="button" className="icon-button" aria-label={t("Thread schließen", "Close thread")} onClick={closeThread}>
               <X size={18} />
             </button>
           </header>
           <ThreadMessages
             key={thread}
             label={t("Antworten", "Replies")}
+            live={threadLive}
             last={threadState.parent ? (threadState.replies.at(-1)?.id ?? threadState.parent.id) : null}
             writing={!!threadState.replies.at(-1)?.pending}
             goal={target.thread === thread && target.id !== thread ? target.id : null}
@@ -914,7 +967,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
               renderList([threadState.parent, ...threadState.replies], true)
             ) : (
               <LoadState size="sm" error={threadState.error} onRetry={() => { threadState.reload().catch(chatRefreshFailed); }}>
-                <p className={LOADING}>{t("Lädt …", "Loading…")}</p>
+                <p className={LOADING}>{t("Wird geladen …", "Loading …")}</p>
               </LoadState>
             )}
           </ThreadMessages>

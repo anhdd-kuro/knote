@@ -69,6 +69,7 @@ export async function sortDestinations(user: Identity, inbox: Page): Promise<Mov
         parent_id: pagesTable.parent_id,
         parent_row_id: pagesTable.parent_row_id,
         title: pagesTable.title,
+        icon: pagesTable.icon,
         kind: pagesTable.kind,
         position: pagesTable.position,
         deleted_at: pagesTable.deleted_at,

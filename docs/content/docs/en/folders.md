@@ -24,7 +24,7 @@ The progress is at the bottom edge, and you can go on working. **Cancel** stops 
 
 ## Download as ZIP {since=0.17.0}
 
-**Download folder as ZIP** packs a folder with its subfolders, **Download as ZIP** the files you ticked. The same entry is in the page's **⋯** menu.
+**Download folder as ZIP** packs a folder with its subfolders, **Download as ZIP** the files you ticked. In the folder the entry is under **⋯** next to **New subfolder** {since=0.18.0}, the same one is in the page's **⋯** menu.
 
 - The ZIP holds only what you may read, in the current version. Subfolders that are [protected](/encrypted-spaces#protected-pages) or below a journal with a PIN are missing as long as you have not opened them. Read-only ones are included.
 - Other pages below the folder, such as documents, aren't in it. The [export](/export) is there for them.
@@ -49,7 +49,7 @@ The subfolders then say "From the folder above". When you switch it off at the t
 
 ## Work with files {since=0.17.0}
 
-A file's menu (**⋯**, right-click or long press) has **Download**, **Copy link**, **Rename**, **Move …** and **Move to trash**, and under **More** also **Upload new version …**, **Versions …**, **Copy to folder …** and **Insert into page …**. {since=0.18.0} Tick several files to move, copy, download or delete them together; <kbd>Shift</kbd> selects everything in between.
+A file's menu (**⋯**, right-click or long press) has **Download**, **Copy link**, **Rename**, **Move …** and **Move to trash**, and under **More** also **Upload new version …**, **Versions …**, **Copy to folder …**, **As a record in a database …** and **Insert into page …**. {since=0.18.0} The last two [reuse the file](/media-library#reuse-files): it stays in the folder and isn't copied. Tick several files to move, copy, download or delete them together; <kbd>Shift</kbd> selects everything in between.
 
 | Key | Effect |
 | --- | --- |
@@ -86,7 +86,7 @@ Through a share link or [published](/publishing), a folder shows its files read-
 
 ## Collect files {since=0.17.0}
 
-With a link to collect files, people without an account send files into a folder. Open **Collect files …** in the folder, or take the same entry under **Share → Links**, enter a title and send the link.
+With a link to collect files, people without an account send files into a folder. Open **⋯ → Collect files …** {since=0.18.0} in the folder, or take the same entry under **Share → Links**, enter a title and send the link.
 
 Visitors only see your title, your text and what they are sending themselves. The folder's name, its content and what others have sent appear nowhere, and no file can be opened again there.
 
@@ -115,7 +115,7 @@ Whoever may edit the folder and share it publicly can make a link. It works with
 
 ## Deleting and export {since=0.17.0}
 
-Deleted files are in the [trash](/pages-and-spaces#trash) and go back to their folder when restored. Files in folders always count as used: **Delete all unused** in Media leaves them alone. If you delete a folder for good, a file that is still in a document stays there.
+Deleted files are in the [trash](/pages-and-spaces#trash) and go back to their folder when restored. Files in folders always count as used: **Move all unused to the trash** in Media leaves them alone. If you delete a folder for good, a file that is still in a document stays there.
 
 The [Markdown export](/export) as a ZIP includes the files until it is about 60 MB large; the others are links in it. PDF, Word and e-book contain a list with links.
 

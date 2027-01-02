@@ -4,7 +4,7 @@ keywords: Struktur, Seite sperren, schreibgeschützt, Seitenbaum, Seitenleiste, 
 
 # Seiten und Bereiche
 
-Alles in Flowplan ist eine Seite in einem Baum. Bereiche gliedern den Baum, Arbeitsbereiche trennen Teams voneinander.
+Alles in K-Note ist eine Seite in einem Baum. Bereiche gliedern den Baum, Arbeitsbereiche trennen Teams voneinander.
 
 **Mehr zum Thema:** [Unterbereiche](/subspaces) · [Bibliothek: Bereiche als Regale mit Büchern](/library) · [Tags, Eigenschaften und Aliasse](/page-tags) · [Links, Erwähnungen und Graph](/links-and-mentions)
 
@@ -38,14 +38,14 @@ Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum 
 
 | Aktion | Wirkung |
 | --- | --- |
-| Icon ändern, Cover ändern | **Emoji**, **Symbole** (Symbolbibliothek in zehn Farben), **Bild** oder **Symbol entfernen** {since=0.12.4}; Titelbild hochladen, wählen oder **Zeichnen** (**Zeichnung bearbeiten** öffnet es wieder {since=0.11.3}), Position, [zuschneiden oder drehen](/media-and-files#bilder-dateien-und-einbettungen) {since=0.13.0}. |
+| Seitensymbol ändern …, Cover ändern … | **Emoji**, **Symbole** (Symbolbibliothek in zehn Farben), **Bild** oder **Symbol entfernen** {since=0.12.4}; Titelbild hochladen, wählen oder **Zeichnen** (**Zeichnung bearbeiten** öffnet es wieder {since=0.11.3}), Position, [zuschneiden oder drehen](/media-and-files#bilder-dateien-und-einbettungen) {since=0.13.0}. |
 | Volle Breite | Inhalt nutzt die ganze Fensterbreite – für alle. Mit [Seiten in voller Breite anzeigen](/offline-and-apps#hell-und-dunkel) unter **Einstellungen → Darstellung & Sprache → Editor** siehst du jede Seite so; dann steht hier „Deine Einstellung“. {since=0.9.6} |
 | Schrift wechseln | Standard, Serif oder Mono für diese Seite. |
 | Schreibgeschützt | Schützt vor versehentlichen Änderungen, bis es jemand ausschaltet ([Details](/workspaces-and-permissions#seiten-sperren-und-schuetzen)). |
 | Duplizieren | Kopie samt Unterseiten, [Datenbanken](/templates#datenbank-duplizieren) und Dateien; interne Links zeigen auf die Kopien. |
-| Verschieben | Unter eine andere Seite, in einen anderen Bereich oder Arbeitsbereich. |
-| Als Vorlage speichern | Siehe [Vorlagen](/templates). |
-| Exportieren, Drucken / PDF | Siehe [Import, Export und Versionen](/import-export-versions). |
+| Verschieben … | Unter eine andere Seite, in einen anderen Bereich oder Arbeitsbereich. |
+| Als Vorlage speichern … | Siehe [Vorlagen](/templates). |
+| Exportieren …, Drucken / PDF | Siehe [Import, Export und Versionen](/import-export-versions). |
 | Präsentieren | Ein Dokument als Folien im Vollbild zeigen, siehe [Präsentieren](/reading-and-presenting#praesentieren). |
 | Seite daneben öffnen … | Eine zweite Seite in der [geteilten Ansicht](/tabs-and-split-view#geteilte-ansicht) rechts daneben öffnen. |
 | Besitzer und Prüfung … | Wer sich um die Seite kümmert und wann sie wieder geprüft werden soll, siehe [Besitzer und Prüfdatum](/page-tags#besitzer-und-pruefdatum). |
@@ -53,17 +53,17 @@ Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum 
 | Archivieren | Siehe [Archiv](/archive-and-upkeep#seiten-archivieren). |
 | In den Papierkorb | Seite samt Unterseiten entfernen, wiederherstellbar. |
 
-Ein Klick auf das Symbol einer Seite öffnet die Auswahl für Emoji, Symbol oder eigenes Bild; **Icon hinzufügen**, **Cover hinzufügen** und **Kommentar hinzufügen** erscheinen, wenn der Mauszeiger über dem Titel steht (auf dem Handy immer). Unter **Einstellungen → Darstellung & Sprache → Seitensymbol** setzt **Neben dem Titel** das Symbol klein neben den Titel statt groß darüber, **Cover hinzufügen** dann in eine schmale Zeile darüber. Die Größe (klein, mittel, groß) gilt über dem Titel; daneben ist das Symbol zeilenhoch. Gedruckt wird, was du siehst.
+Klicke auf das Seitensymbol, um Emoji, Symbol oder Bild zu wählen. **Icon hinzufügen**, **Cover hinzufügen** und **Kommentar hinzufügen** erscheinen beim Überfahren des Titels, mobil immer. Unter **Einstellungen → Darstellung & Sprache → Seitensymbol** setzt **Neben dem Titel** das Symbol zeilenhoch daneben und **Cover hinzufügen** darüber. Die Größe (klein, mittel, groß) gilt nur über dem Titel. Der Druck entspricht der Ansicht.
 
-**Alte Coverbilder entfernen**: Ein ersetztes oder entferntes Cover bleibt unter **Cover ändern → Vorhandenes Bild** wählbar. Bilder, die nirgends im Arbeitsbereich mehr vorkommen, tragen dort **Nicht verwendet** und den Knopf **In den Papierkorb**: Das Bild landet im [Papierkorb](#papierkorb) unter **Gelöschte Dateien**, **Rückgängig** holt es zurück – wie in den [Medien](/media-and-files#medien-loeschen), für alle, die die Seite bearbeiten dürfen. In [verschlüsselten Bereichen](/encrypted-spaces) gibt es keine Cover. {since=0.11.0}
+**Alte Coverbilder entfernen**. Unter **Cover ändern → Vorhandenes Bild** bleiben frühere Cover wählbar. Arbeitsbereichsweit ungenutzte Bilder tragen **Nicht verwendet**. Mit Bearbeitungsrecht verschiebt **In den Papierkorb** das Bild unter [Gelöschte Dateien](#papierkorb), **Rückgängig** holt es zurück wie in den [Medien](/media-and-files#medien-loeschen). [Verschlüsselte Bereiche](/encrypted-spaces) haben keine Cover. {since=0.11.0}
 
-**Bilder aus der Bildbibliothek**: Ist die [Bildbibliothek](/configuration-integrations#bildbibliothek) eingerichtet, sucht **Cover ändern** im Reiter **Bildbibliothek** Bilder (oder **Zufällig** passend zum Titel). {since=0.13.0} Anbieter: Openverse, Pixabay oder Pexels; die Namensnennung steht auf dem Cover. {since=0.15.0}
+**Bilder aus der Bildbibliothek**: Ist die [Bildbibliothek](/configuration-integrations#bildbibliothek) eingerichtet, sucht **Cover ändern …** im Reiter **Bildbibliothek** Bilder (oder **Zufällig** passend zum Titel). {since=0.13.0} Anbieter: Openverse, Pixabay oder Pexels; die Namensnennung steht auf dem Cover. {since=0.15.0}
 
-**Auf dem Telefon** hat die obere Leiste einer Seite nur ☰ (Seitenleiste), den Titel (lange brechen um) und `⋯`. **Folgen** (Glocke), **Favorit** (Stern) und **Teilen** stehen oben im Menü `⋯` mit ihrem Zustand, darunter **Lesemodus**. Der Kommentar-Knopf steht nur bei offenen Kommentaren in der Leiste, mit Anzahl; sonst ist **Kommentare** im Menü. Die Wolke des Speicherstands zeigt sich nur offline, bei laufenden Änderungen oder einem Fehler.
+**Auf dem Telefon** hat die obere Leiste einer Seite nur ☰ (Seitenleiste), den Titel und `⋯`. **Folgen** (Glocke), **Favorit** (Stern) und **Teilen** stehen oben im Menü `⋯` mit ihrem Zustand, darunter **Lesemodus** (beim Lesen **Bearbeiten**). Der Kommentar-Knopf steht nur bei offenen Kommentaren in der Leiste, mit Anzahl; sonst ist **Kommentare** im Menü. Die Wolke des Speicherstands zeigt sich nur offline, bei laufenden Änderungen oder einem Fehler.
 
 ### Rechtsklick in der Seitenleiste
 
-Ein Rechtsklick auf eine Seite im Seitenbaum oder unter Favoriten – auf dem Smartphone langes Drücken – öffnet ihre Aktionen in derselben Reihenfolge wie `…` auf der Seite; unter **Mehr** stehen auch **In neuem Tab öffnen**, **In geteilter Ansicht öffnen** und **Unterseite hinzufügen**. {since=0.18.0} Aktionen mit Dialog öffnen die Seite vorher. Gehört die Seite zu einer Auswahl, gelten sie für alle ausgewählten Seiten. {since=0.9.6}
+Ein Rechtsklick auf Seiten im Seitenbaum oder unter Favoriten (mobil lange drücken) öffnet dieselben Aktionen wie `…`. **Mehr** bietet zusätzlich **In neuem Tab öffnen**, **In geteilter Ansicht öffnen** und **Unterseite hinzufügen …**. {since=0.18.0} Dialoge öffnen zuerst die Seite. Bei ausgewählten Seiten gilt die Aktion für die gesamte Auswahl. {since=0.9.6}
 
 ### Seiten filtern
 
@@ -71,11 +71,12 @@ Ein Rechtsklick auf eine Seite im Seitenbaum oder unter Favoriten – auf dem Sm
 
 ## Ordnen und verschieben
 
-- In der Seitenleiste Seiten per Drag and Drop umsortieren oder auf eine andere Seite ziehen, um sie unterzuordnen. Auf einen Eintrag mit Unterseiten (unter seiner Datenbank) oder auf die Unterseiten eines geöffneten Eintrags gezogen, wird die Seite zu seiner [Unterseite](/databases#unterseiten-eines-eintrags). Auf Touchscreens hebt ein Griff erst nach kurzem Halten (etwa 0,3 Sekunden, mit Vibration) etwas an, vorher scrollt Wischen; Maus und Stift sofort. Auf dem Telefon verschiebst du Seiten am Griff ⠿; <kbd>Esc</kbd> bricht ab. {since=0.12.1} Der Griff und das **+** für eine Unterseite erscheinen auf Telefon und Tablet nach langem Drücken auf die Seite. {since=0.16.1} In der App tickt das Handy bei jedem neuen Ziel und beim Ablegen. {since=0.12.4}
+- Ziehen sortiert Seiten um oder ordnet sie anderen unter. Auf einem Eintrag mit Unterseiten oder den Unterseiten eines offenen Eintrags abgelegt, wird die Seite [dessen Unterseite](/databases#unterseiten-eines-eintrags). Auf Touchscreens ⠿ bis zur Vibration halten (0,3 Sekunden), auch bei Blöcken, Startseitenwidgets, Einträgen, Karten und Spalten. Vorher scrollt Wischen. Maus und Stift ziehen sofort. <kbd>Esc</kbd> bricht ab. {since=0.12.1} Auf Telefon und Tablet zeigt langes Drücken auf die Seite ⠿ und **+**. {since=0.16.1} Die App vibriert bei Zielwechsel und Ablage. Ein am Rand gehaltenes Widget scrollt die Startseite. {since=0.12.4}
+- Ohne Ziehen: **Nach oben** und **Nach unten** im Menü der Seite oder <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> im Seitenbaum. {since=0.18.0}
 - Auf den Namen eines Bereichs oder Unterbereichs gezogen, kommt eine Seite dort ans Ende, auch wenn er leer ist. {since=0.16.1}
-- **Seiten auswählen** (im **…**-Menü des Bereichs) oder <kbd>⇧</kbd>-Klick markiert mehrere Seiten (danach fügt <kbd>Strg</kbd>/<kbd>⌘</kbd>-Klick weitere hinzu). Die Leiste der Auswahl bietet **Verschieben**, **Duplizieren** und **Papierkorb**; unter `⋯` – oder per Rechtsklick (langes Drücken) auf eine ausgewählte Seite – findest du außerdem **Schreibschützen** und **Schreibschutz aufheben**, **Zu Favoriten** bzw. **Aus Favoriten entfernen** und **Links kopieren** (ein Link pro Zeile). Ist nur ein Teil schreibgeschützt oder favorisiert, stehen beide Aktionen mit Anzahl da. Seiten ohne Bearbeitungsrecht werden beim Schreibschützen übersprungen; Unterseiten bleiben, wie sie sind. {since=0.9.6} Ohne Auswahl markiert <kbd>⇧</kbd>-Klick im selben Bereich alles ab der offenen Seite. {since=0.16.1}
+- **Seiten auswählen** (im **…**-Menü des Bereichs) oder <kbd>⇧</kbd>-Klick markiert mehrere Seiten (danach fügt <kbd>Strg</kbd>/<kbd>⌘</kbd>-Klick weitere hinzu). Die Leiste der Auswahl bietet **Verschieben …**, **Duplizieren** und **In den Papierkorb**; unter `⋯` oder per Rechtsklick (langes Drücken) auf eine ausgewählte Seite außerdem **Schreibschützen** und **Schreibschutz aufheben**, **Zu Favoriten** bzw. **Aus Favoriten entfernen** und **Links kopieren** (ein Link pro Zeile). Ist nur ein Teil schreibgeschützt oder favorisiert, stehen beide Aktionen mit Anzahl da. Seiten ohne Bearbeitungsrecht werden übersprungen; Unterseiten bleiben, wie sie sind. {since=0.9.6} Ohne Auswahl markiert <kbd>⇧</kbd>-Klick im selben Bereich alles ab der offenen Seite. {since=0.16.1}
 - Ziehst du eine Seite, die zu einer Auswahl gehört, kommen alle ausgewählten Seiten mit: auf eine Seite oder einen Eintrag gezogen werden sie deren Unterseiten, davor oder dahinter reihen sie sich dort ein. Auf eine Datenbank gezogen werden sie [Einträge](/databases#seite-in-eine-datenbank-verschieben), nach einer Zusammenfassung der Änderungen. **Verschieben** in eine Datenbank fragt: **Als Einträge** (Voreinstellung) oder **Als Unterseiten**. {since=0.13.3}
-- Eine Aktion für die Auswahl gilt für bis zu **1000 Seiten auf einmal** – ganz oder gar nicht. Ausgewählte Unterseiten zählen mit. Darüber sind die Aktionen gesperrt. **Links kopieren** geht für beliebig viele. {since=0.12.3}
+- Eine Aktion für die Auswahl gilt für bis zu **1000 Seiten auf einmal**, ganz oder gar nicht; ausgewählte Unterseiten zählen mit. Darüber sind die Aktionen gesperrt. **Links kopieren** geht für beliebig viele. {since=0.12.3}
 - **Verschieben** durchsucht die Ziele und zeigt die fünf zuletzt benutzten ([Tasten](/keyboard-shortcuts#seite-verschieben)). {since=0.13.3}
 - **Verschieben** in einen anderen Arbeitsbereich nimmt Unterseiten, Datenbankeinträge und Dateien mit. Freigaben für Gruppen oder Personen, die dort nicht Mitglied sind, entfallen. Datenbanken mit Relationen zu zurückbleibenden Datenbanken müssen vorher gelöst werden.
 - **In einen anderen Bereich** (oder Arbeitsbereich) verschoben, behalten Seiten die [Tags und Eigenschaften des ganzen Arbeitsbereichs](/page-tags#geltungsbereich-arbeitsbereich-oder-bereich). Tragen sie (oder ihre Unterseiten und die Einträge ihrer Datenbanken) Tags oder Eigenschaften, die **nur im bisherigen Bereich** gelten, fragt ein Zwischenschritt **Tags und Eigenschaften mitnehmen** für jeden davon:
@@ -121,17 +122,17 @@ Andere sehen sie nach Sekunden; jede Bereichsliste folgt ihr.
 
 - Neue Bereiche kommen ans Ende, ein **duplizierter** Bereich direkt hinter sein Original.
 - Ein Bereich aus dem **Papierkorb** kehrt an seinen alten Platz zurück.
-- Ein **Restore-Archiv** behält seine Reihenfolge; importierte Bereiche kommen ans Ende.
-- Bereiche, die du nicht siehst, behalten ihren Platz; ihre Namen erscheinen nirgends.
+- Ein **Restore-Archiv** nimmt die Reihenfolge seiner Bereiche mit; sie kommen beim Import ans Ende.
+- Bereiche, die du nicht siehst (private anderer, verschlüsselte ohne Schlüssel), behalten ihren Platz und bleiben verborgen.
 
 ### Seitenleiste ein- und ausklappen
 
-Ein Klick auf den Namen eines Bereichs klappt seine Seiten zu oder wieder auf, ebenso bei **Favoriten** und **Sammlungen**; der Pfeil vor einer Seite zeigt oder verbirgt ihre Unterseiten. Seiten mit Unterseiten sind anfangs zugeklappt, auf dem Telefon auch **Favoriten** und **Sammlungen**. {since=0.12.1} Die Navigation oben klappt der kleine Pfeil rechts daneben zu einer Zeile aus Symbolen zusammen. {since=0.11.4}
+Klicke zum Auf- und Zuklappen auf Bereichsnamen, **Favoriten**, **Sammlungen** oder den Pfeil vor einer Seite. Auf Handy und Tablet wirkt das Symbol wie der Pfeil, der Titel öffnet die Seite. {since=0.18.0} Unterseiten sind anfangs zugeklappt, mobil auch **Favoriten** und **Sammlungen**. {since=0.12.1} Der Pfeil neben der Navigation reduziert sie auf eine Symbolzeile. {since=0.11.4}
 
-Flowplan merkt sich, was du auf- und zugeklappt hast – in deinem Konto, je Arbeitsbereich, geräteübergreifend: Seiten, Bereiche, Favoriten, Sammlungen und die Jahres- und Monatsordner von Journalen. Andere sehen deine Auswahl nicht.
+K-Note merkt sich, was du auf- und zugeklappt hast – in deinem Konto, je Arbeitsbereich, geräteübergreifend: Seiten, Bereiche, Favoriten, Sammlungen und die Jahres- und Monatsordner von Journalen. Andere sehen deine Auswahl nicht.
 
-- **Geöffnete Seite:** Ihr Bereich und die Seiten darüber klappen auf, anderes klappt nicht zu. Das gilt nur für den Besuch.
-- **Alle aufklappen / Alle zuklappen:** im Menü **…** eines Bereichs unter **Mehr**.
+- **Geöffnete Seite:** Ihr Pfad klappt auf, andere Zweige bleiben offen. Nach dem Neuladen bleiben deine Auswahl und der Pfad zur offenen Seite aufgeklappt.
+- **Alle aufklappen / Alle zuklappen:** im Menü **…** eines Bereichs unter **Mehr**, für alle Seiten des Bereichs.
 - Beim Filtern des Seitenbaums ist alles mit Treffern offen.
 - Gelöschte Seiten und Bereiche fallen aus der gemerkten Auswahl heraus.
 
@@ -147,12 +148,12 @@ Rechtsklick (auf dem Smartphone langes Drücken) auf eine Seite mit Unterseiten 
 
 - Über dem Baum führt **←** eine Ebene höher, und der Pfad zeigt, wo du bist: Ein Klick auf eine Seite darüber fokussiert sie, ein Klick auf den Bereich zeigt den ganzen Baum. **×** (oder <kbd>Esc</kbd> im Baum) beendet den Fokus.
 - Öffnest du eine Seite außerhalb des Zweigs – über die Suche, einen Link oder Zurück/Vor –, zeigt der Seitenbaum wieder alles, mit einem kurzen Hinweis und **Wieder fokussieren**.
-- Flowplan merkt sich den Fokus je Arbeitsbereich auf diesem Gerät, auch nach dem Neuladen. Ziehen und Ablegen funktioniert innerhalb des Zweigs.
+- K-Note merkt sich den Fokus je Arbeitsbereich auf diesem Gerät, auch nach dem Neuladen. Ziehen und Ablegen funktioniert innerhalb des Zweigs.
 - Einen Ort beim Blättern festhalten: die [Dokumentliste](/tabs-and-split-view#dokumentliste). {since=0.14.1}
 
 ## Papierkorb
 
-Der **Papierkorb** in der Symbolleiste unten in der Seitenleiste öffnet ein Popover {since=0.15.1}: gelöschte Seiten durchsuchen, mit den Symbolen einer Zeile wiederherstellen oder endgültig löschen. **Alles öffnen** (auf dem Telefon **Mehr → Papierkorb**) zeigt die ganze Seite mit gelöschten Bereichen, [Datenbankeinträgen](/databases) unter **Gelöschte Einträge** und Dateien aus den [Medien](/media-and-files#medien-loeschen) unter **Gelöschte Dateien**. Veröffentlichungen, Freigabelinks und Formulare werden beim Löschen deaktiviert und bleiben es beim Wiederherstellen.
+Der **Papierkorb** in der Symbolleiste unten in der Seitenleiste öffnet ein Popover {since=0.15.1}: gelöschte Seiten durchsuchen, mit den Symbolen einer Zeile wiederherstellen oder endgültig löschen. **Alles öffnen** (auf dem Telefon **Mehr → Papierkorb**) zeigt die ganze Seite mit gelöschten Bereichen, [Datenbankeinträgen](/databases) unter **Gelöschte Einträge** und Dateien aus den [Medien](/media-and-files#medien-loeschen) unter **Gelöschte Dateien**. Vor dem Löschen einer Seite mit [öffentlichem Link](/sharing#links-mit-eigenen-berechtigungen) fragt K-Note nach. Veröffentlichungen, Freigabelinks und öffentliche Formulare bleiben nach dem Wiederherstellen aus. {since=0.18.0}
 
 - **Wiederherstellen** holt eine Seite mit den Unterseiten zurück, die mit ihr zusammen gelöscht wurden. Unterseiten, die schon vorher im Papierkorb lagen, bleiben dort – mit ihrer eigenen Frist.
 - **Endgültig löschen** löscht eine Seite samt ihren Unterseiten im Papierkorb; der Dialog nennt, wie viele mitgehen. Dazu brauchst du das Recht, die Seite zu bearbeiten. Unterseiten ohne dieses Recht bleiben einzeln im Papierkorb.
@@ -160,4 +161,4 @@ Der **Papierkorb** in der Symbolleiste unten in der Seitenleiste öffnet ein Pop
 - Endgültig gelöscht werden die Seite mit Inhalt, Versionen, Kommentaren und Randkommentaren, bei Datenbanken Eigenschaften, Ansichten und Einträge, dazu hochgeladene Dateien, Favoriten, Veröffentlichungen, Freigabelinks, Benachrichtigungen und Suchtreffer. Links aus anderen Seiten zeigen danach auf eine gelöschte Seite. Nur eine [Sicherung](/storage-and-backups) bringt sie zurück. Dateinamen bleiben im [Aktivitätsprotokoll](/administration#aktivitaetsprotokoll).
 - Nach **30 Tagen** im Papierkorb wird alles automatisch endgültig gelöscht – Seiten, Bereiche, Einträge, Dateien und [Vorlagen](/templates#eigene-vorlagen). Der Papierkorb nennt die Frist; die ganze Seite zeigt die Resttage je Eintrag. Admins ändern die Frist unter [Grenzen & Aufbewahrung](/administration#grenzen-aufbewahrung) (0 = nie automatisch).
 
-Nach dem Löschen erscheint ein Hinweis wie „„Notizen“ in den Papierkorb gelegt“ mit **Rückgängig**, etwa sechs Sekunden lang, mit Zeiger oder Fokus darauf länger. **Rückgängig** oder ++⌘ Z++ (außerhalb von Textfeldern) holt die Seite samt Unterseiten zurück und öffnet sie wieder. Dasselbe gilt fürs Verschieben von Seiten im Seitenbaum und für mehrere Seiten auf einmal.
+Nach dem Löschen erscheint **Rückgängig** etwa sechs Sekunden, bei Zeigerkontakt oder Fokus länger. **Rückgängig** oder ++⌘ Z++ außerhalb von Textfeldern stellt die Seite samt Unterseiten wieder her und öffnet sie. Das gilt auch für Verschiebungen im Seitenbaum und mehrere Seiten.

@@ -5,6 +5,7 @@
 import { useId, useState } from "react";
 import type { TeamPerson } from "@/modules/appointments/team";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { Select } from "@/modules/ui/ui/select";
 import { SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { showToast } from "@/modules/ui/ui/toast";
@@ -16,6 +17,7 @@ export function HostChange({ bookingId, name, hosts, others, me, onChanged }: { 
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
+  const { form } = useInlineForm<HTMLFormElement>(open, () => document.getElementById(id));
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [status, run] = useSaveState();
@@ -24,7 +26,7 @@ export function HostChange({ bookingId, name, hosts, others, me, onChanged }: { 
   const taker = others.some((o) => o.id === to) ? to : "";
   if (!open)
     return (
-      <Button variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t(`Übergeben: ${name}`, `Hand over: ${name}`)} onClick={() => setOpen(true)}>
+      <Button id={id} variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t(`Übergeben: ${name}`, `Hand over: ${name}`)} onClick={() => setOpen(true)}>
         {t("Übergeben", "Hand over")}
       </Button>
     );
@@ -37,6 +39,7 @@ export function HostChange({ bookingId, name, hosts, others, me, onChanged }: { 
     });
   return (
     <form
+      ref={form}
       className={`${FIELD_LINE} w-full min-w-0 flex-[1_1_100%]`}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -67,11 +70,11 @@ export function HostChange({ bookingId, name, hosts, others, me, onChanged }: { 
         </Select>
       </div>
       <div className={ACTIONS}>
-        <button type="submit" className="button primary" disabled={status.state === "saving"}>
-          {t("Übergeben", "Hand over")}
-        </button>
         <button type="button" className="button" onClick={() => setOpen(false)}>
           {t("Abbrechen", "Cancel")}
+        </button>
+        <button type="submit" className="button primary" disabled={status.state === "saving"}>
+          {t("Übergeben", "Hand over")}
         </button>
       </div>
       {status.state !== "idle" && <SaveState status={status} />}

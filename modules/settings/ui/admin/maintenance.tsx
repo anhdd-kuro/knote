@@ -12,6 +12,7 @@ import { Megaphone } from "@phosphor-icons/react";
 import type { OpsOverview } from "@/modules/admin/admin-ops";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { DatePart } from "@/modules/ui/ui/date-part";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api } from "@/modules/ui/ui/ui";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
@@ -70,7 +71,7 @@ export default function MaintenanceSection() {
           placeholder={t("z. B. Ab Montag gilt die neue Ablage", "e.g. The new filing applies from Monday")}
         />
       </SettingGroup>
-      <MaintenanceWindow notice={notice} phase={phase} onSaved={(maintenance) => query.data && replace({ ...query.data, maintenance })} />
+      <MaintenanceWindow notice={notice} phase={phase} onSaved={(notice) => query.data && replace({ ...query.data, maintenance: notice })} />
       <BannersSection />
       <FeedbackSettings />
     </>
@@ -83,6 +84,7 @@ function MaintenanceWindow({ notice, phase, onSaved }: { notice: Notice; phase: 
   const [start, setStart] = useState(notice ? localInput(notice.start) : "");
   const [end, setEnd] = useState(notice ? localInput(notice.end) : "");
   const [editing, setEditing] = useState(!!notice);
+  const inline = useInlineForm<HTMLFormElement>(editing);
   const [status, run] = useAdminSaveButton();
   const send = (next: { message: string; start: number; end: number } | null) =>
     run(async () => {
@@ -117,7 +119,7 @@ function MaintenanceWindow({ notice, phase, onSaved }: { notice: Notice; phase: 
             icon={<Megaphone size={18} />}
             title={t("Keine Wartung geplant", "No maintenance planned")}
             action={
-              <button type="button" className="button" onClick={() => setEditing(true)}>
+              <button ref={inline.opener} type="button" className="button" onClick={() => setEditing(true)}>
                 {t("Wartung ankündigen", "Announce maintenance")}
               </button>
             }
@@ -127,6 +129,7 @@ function MaintenanceWindow({ notice, phase, onSaved }: { notice: Notice; phase: 
         </div>
       ) : (
         <form
+          ref={inline.form}
           className="admin-maintenance-form display-grid"
           aria-label={t("Wartungshinweis", "Maintenance notice")}
           onSubmit={(e) => {

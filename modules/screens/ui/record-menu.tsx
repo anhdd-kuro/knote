@@ -25,6 +25,7 @@ import {
   DotsThree,
   Image as ImageIcon,
   NotePencil,
+  PencilSimple,
   QrCode,
   SlidersHorizontal,
   Smiley,
@@ -36,7 +37,6 @@ import {
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import * as Menu from "@/modules/documents/ui/page-menu";
-import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
 import { openAsItems } from "@/modules/databases/ui/open-as-menu";
 import { useRecordExports, type RecordExports } from "@/modules/import-export/ui/record-export";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
@@ -124,7 +124,7 @@ export function recordMenu(t: T, a: RecordMenuActions, exports: RecordMenuEntry[
       },
       done && { id: "done", icon: <CheckCircle />, ...done },
       status && { id: "status", icon: <CircleHalf />, ...status },
-      reading && { id: "reading", icon: <BookOpen />, label: t("Lesemodus", "Reading mode"), checked: reading.on, run: reading.run },
+      reading && { id: "reading", icon: reading.on ? <PencilSimple /> : <BookOpen />, label: reading.on ? t("Bearbeiten", "Edit") : t("Lesemodus", "Reading mode"), run: reading.run },
     ],
     [
       a.duplicate && { id: "duplicate", icon: <CopySimple />, label: many ? t(`${n} duplizieren`, `Duplicate ${n}`) : t("Duplizieren", "Duplicate"), run: a.duplicate },
@@ -150,8 +150,8 @@ export function recordMenu(t: T, a: RecordMenuActions, exports: RecordMenuEntry[
           a.unschedule && { id: "unschedule", icon: <CalendarX />, label: t("Termin entfernen", "Unschedule"), run: a.unschedule },
         ],
         [
-          icon && { id: "icon", icon: <Smiley />, label: icon.set ? t("Symbol ändern", "Change icon") : t("Symbol hinzufügen", "Add icon"), run: icon.run },
-          cover && { id: "cover", icon: <ImageIcon />, label: cover.set ? t("Cover ändern", "Change cover") : t("Cover hinzufügen", "Add cover"), run: cover.run },
+          icon && { id: "icon", icon: <Smiley />, label: icon.set ? t("Symbol ändern …", "Change icon …") : t("Symbol hinzufügen …", "Add icon …"), run: icon.run },
+          cover && { id: "cover", icon: <ImageIcon />, label: cover.set ? t("Cover ändern …", "Change cover …") : t("Cover hinzufügen …", "Add cover …"), run: cover.run },
           access && { id: "access", icon: <UsersThree />, label: t("Rechte des Eintrags", "Record permissions"), checked: access.on, run: access.run },
           arrange && { id: "arrange", icon: <ArrowsDownUp />, label: t("Eigenschaften anordnen", "Arrange properties"), checked: arrange.on, run: arrange.run },
           layout && { id: "layout", icon: <SlidersHorizontal />, label: t("Layout anpassen", "Adjust layout"), checked: layout.on, run: layout.run },
@@ -194,11 +194,18 @@ function Entry({ entry }: { entry: RecordMenuEntry }) {
         <span>{entry.label}</span>
       </Menu.Item>
     );
+  if (entry.toggle)
+    return (
+      <Menu.SwitchItem className={props.className} disabled={entry.disabled} title={entry.title} checked={entry.checked} onChange={entry.run}>
+        {entry.icon}
+        <span>{entry.label}</span>
+      </Menu.SwitchItem>
+    );
   return (
     <Menu.CheckboxItem {...props} checked={entry.checked}>
       {entry.icon}
       <span>{entry.label}</span>
-      {entry.toggle ? <MenuSwitch on={entry.checked} /> : entry.checked && <Check size={14} className="dropdown-hint" aria-hidden />}
+      {entry.checked && <Check size={14} className="dropdown-hint" aria-hidden />}
     </Menu.CheckboxItem>
   );
 }

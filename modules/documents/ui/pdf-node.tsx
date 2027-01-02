@@ -78,12 +78,7 @@ function ModelCard({ node, selected }: NodeViewProps) {
       data-title={title}
       contentEditable={false}
     >
-      <button
-        type="button"
-        className="model-card"
-        onClick={() => openModel(src, name)}
-        aria-label={drawing ? t(`Zeichnung „${name}“ öffnen`, `Open drawing “${name}”`) : t(`3D-Modell „${name}“ öffnen`, `Open 3D model “${name}”`)}
-      >
+      <button type="button" className="model-card" onClick={() => openModel(src, name)}>
         <span className="model-card-icon display-grid shrink-0 place-items-center w-fixed-48 h-fixed-48 rounded-[theme(--spacing-fixed-10)] [background:var(--blue-light)] text-primary" aria-hidden>
           {drawing ? <Blueprint size={30} weight="duotone" /> : <Cube size={30} weight="duotone" />}
         </span>

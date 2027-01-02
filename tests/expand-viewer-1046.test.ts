@@ -143,6 +143,7 @@ test("a document's items in order; read-only images get their button", async () 
   const win = new Window({ url: "https://flowplan.test/" });
   const browser = {
     window: win,
+    EventTarget: win.EventTarget,
     document: win.document,
     HTMLElement: win.HTMLElement,
     HTMLImageElement: win.HTMLImageElement,

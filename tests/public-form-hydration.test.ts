@@ -93,7 +93,7 @@ for (const welcome of [false, true]) {
 test("ticket keeps the draft until a new customer reply appears in the response", async (t) => {
   const previous = { id: "old", team: false, name: "", body: "Hello", created_at: 1 };
   const initial = { title: "Support", subject: "Ticket", created_at: 0, status: [], answers: [], messages: [previous] };
-  const host = await hydrate(t, createElement(TicketClient, { token: "example", initial }));
+  const host = await hydrate(t, createElement(TicketClient, { token: "example", brand: { name: "", logo: null }, initial }));
   const input = host.querySelector("textarea")!;
   assert.equal(input.disabled, false);
   await act(async () => {

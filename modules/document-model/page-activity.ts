@@ -44,6 +44,7 @@ export const editActions = new Set([
   "row.document.sync",
   "rows.import",
   "row.update",
+  "row.button",
   "row.delete",
   "whiteboard.sync",
   "notebook.sheet.add",

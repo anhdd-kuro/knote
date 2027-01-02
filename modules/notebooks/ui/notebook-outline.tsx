@@ -5,10 +5,11 @@
 // ins Inhaltsverzeichnis" through addOutlineHeading, outline-api.ts) – and
 // below it the bookmarked sheets with their titles. A tap jumps there;
 // editors rename, nest (indent, outdent), reorder and remove entries, with
-// buttons and keys (Alt + arrows move, Tab / Shift+Tab nest).
+// buttons and keys (Alt + arrows: up and down move, right and left nest).
 import { reportError } from "@/modules/ui/ui/ui";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, BookmarkSimple, PencilSimpleLine, Plus, TextIndent, TextOutdent, Trash } from "@phosphor-icons/react";
+import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cleanTitle, OUTLINE_TITLE_MAX, outlineIndent, outlineMove, type OutlineEntry } from "@/modules/notebooks/notebook-organize-model";
 import type { NotebookSheet } from "@/modules/notebooks/notebook";
@@ -31,6 +32,7 @@ export function NotebookOutline({
   onAddChapter: (sheetId: string) => void;
 }) {
   const t = useT();
+  const keyHints = useKeyboardHints();
   const number = new Map(sheets.map((s, i) => [s.id, i + 1]));
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
   const bookmarks = sheets.filter((s) => s.bookmark);
@@ -48,9 +50,11 @@ export function NotebookOutline({
     if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       event.preventDefault();
       save(outlineMove(outline, entry.id, event.key === "ArrowUp" ? -1 : 1));
-    } else if (event.key === "Tab" && event.altKey) {
+    } else if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      // Not on to "back" and "forward" of the app (modules/ui/keymap.ts).
       event.preventDefault();
-      save(outlineIndent(outline, entry.id, event.shiftKey ? -1 : 1));
+      event.stopPropagation();
+      save(outlineIndent(outline, entry.id, event.key === "ArrowLeft" ? -1 : 1));
     } else if (event.key === "F2") {
       event.preventDefault();
       setEditing({ id: entry.id, title: entry.title });
@@ -60,7 +64,7 @@ export function NotebookOutline({
     <div className="notebook-outline">
       <section aria-labelledby="notebook-outline-heading">
         <div className="notebook-outline-head flex flex-wrap items-center justify-between gap-fixed-8 mb-fixed-8">
-          <h3 id="notebook-outline-heading">{t("Inhaltsverzeichnis", "Table of contents")}</h3>
+          <h2 id="notebook-outline-heading">{t("Inhaltsverzeichnis", "Table of contents")}</h2>
           {canEdit && current && (
             <button type="button" className="notebook-chip items-center gap-fixed-6 min-h-fixed-32" onClick={() => onAddChapter(current)}>
               <Plus size={15} /> {t(`Blatt ${number.get(current) ?? 1} als Kapitel`, `Sheet ${number.get(current) ?? 1} as a chapter`)}
@@ -94,7 +98,15 @@ export function NotebookOutline({
                     className="notebook-outline-open flex items-center gap-fixed-8 flex-1 min-w-[0] min-h-fixed-40 p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-10)] text-left"
                     onClick={() => onShow(entry.sheet, entry.y)}
                     onKeyDown={(e) => keys(e, entry)}
-                    title={canEdit ? t("Springen; Alt+Pfeile verschieben, Alt+Tab rückt ein, F2 benennt um", "Jump; Alt+arrows move, Alt+Tab indents, F2 renames") : undefined}
+                    aria-keyshortcuts={canEdit ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft F2" : undefined}
+                    title={
+                      canEdit && keyHints.visible
+                        ? t(
+                            `Springen; ${keyHints.keys("Alt+ArrowUp")} und ${keyHints.keys("Alt+ArrowDown")} verschieben, ${keyHints.keys("Alt+ArrowRight")} rückt ein, ${keyHints.keys("Alt+ArrowLeft")} rückt aus, F2 benennt um`,
+                            `Jump; ${keyHints.keys("Alt+ArrowUp")} and ${keyHints.keys("Alt+ArrowDown")} move, ${keyHints.keys("Alt+ArrowRight")} indents, ${keyHints.keys("Alt+ArrowLeft")} outdents, F2 renames`,
+                          )
+                        : undefined
+                    }
                   >
                     <span className="notebook-outline-title flex-1 min-w-[0] overflow-hidden text-ellipsis whitespace-nowrap">{entry.title}</span>
                     <span className="notebook-outline-page text-secondary-text [font-size:var(--text-sm)] [font-variant-numeric:tabular-nums]">{number.get(entry.sheet)}</span>
@@ -143,7 +155,7 @@ export function NotebookOutline({
         )}
       </section>
       <section aria-labelledby="notebook-bookmarks-heading">
-        <h3 id="notebook-bookmarks-heading">{t("Lesezeichen", "Bookmarks")}</h3>
+        <h2 id="notebook-bookmarks-heading">{t("Lesezeichen", "Bookmarks")}</h2>
         {bookmarks.length ? (
           <ol className="notebook-outline-list m-[0] p-[0] [list-style:none] max-w-fixed-760">
             {bookmarks.map((sheet) => (

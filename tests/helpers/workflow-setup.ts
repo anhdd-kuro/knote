@@ -4,7 +4,7 @@
 // runs. Import it after FLOWPLAN_DATA_DIR is set (the database opens on
 // first use).
 import { z } from "zod";
-import type { WorkflowNode, WorkflowSettings } from "../../modules/workflows/graph";
+import type { WorkflowNode, WorkflowGraph } from "../../modules/workflows/graph";
 import { createdResult } from "./created-result";
 import assert from "node:assert/strict";
 import type { Field, Identity } from "../../modules/shared/types";
@@ -78,7 +78,7 @@ let edgeSeq = 0;
 export const edge = (from: TestNode, to: TestNode, port = "out") => ({ id: `e_${++edgeSeq}`, from: { node: from.id, port }, to: { node: to.id, port: "in" } });
 export const chain = (...nodes: TestNode[]) => ({ nodes, edges: nodes.slice(1).map((n, i) => edge(nodes[i], n)) });
 
-type TestGraph = { nodes: unknown[]; edges?: unknown[]; settings?: Partial<WorkflowSettings> };
+type TestGraph = { nodes: unknown[]; edges?: unknown[]; settings?: Partial<WorkflowGraph["settings"]> };
 const draftResult = z.object({ issues: z.array(z.object({ code: z.string(), level: z.string(), nodeId: z.string().optional() })) });
 export async function workflow(title: string, graph: TestGraph, who: Identity = owner, activate = true) {
   const pageId = createdResult(await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "workflow", title }, who)).id;

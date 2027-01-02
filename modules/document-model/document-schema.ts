@@ -1,3 +1,4 @@
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { z } from "zod";
 import { CALLOUT_TYPES, type CalloutType } from "@/modules/document-model/callout-kinds";
 export { CALLOUT_TYPES, type CalloutType } from "@/modules/document-model/callout-kinds";
@@ -32,15 +33,13 @@ import { taskRepeatValue } from "@/modules/document-model/task-repeat";
 import { parseTaskAssignees, taskAssigneesValue } from "@/modules/document-model/task-assignee";
 import {
   continuedOn,
+  describeTask,
   isContinuedShown,
-  isLegacyContinued,
   isStoredStatus,
   isTaskSymbol,
   shownStatusOf,
   statusHtmlAttrs,
-  statusName,
   taskStatusAttrs,
-  taskSymbolOf,
 } from "@/modules/document-model/task-status";
 import type { TaskItemOptions } from "@tiptap/extension-task-item";
 import {
@@ -553,21 +552,12 @@ export const FlowTaskItem = TaskItem.extend<FlowTaskItemOptions>({
       const describe = (node: PMNode) => {
         if (!box) return;
         // A continued journal task (#469) shows the state it kept (#536).
-        const status = shownStatusOf(node.attrs);
-        const symbol = taskSymbolOf(node.attrs);
-        const t = options.translate;
-        const text = node.firstChild?.textContent.trim() || t("Leere Aufgabe", "Empty task");
-        const on = continuedOn(node.attrs);
-        const date = on || "";
-        continuedTitle = on ? t(`Weitergeführt am ${date}`, `Continued on ${date}`) : "";
-        // Copied on before #536: carried over, not cancelled.
-        const state = isLegacyContinued(node.attrs) ? t("Übernommen in einen späteren Tag", "Carried over to a later day") : statusName(t, status);
-        const name = `${state}${symbol ? ` [${symbol}]` : ""}${continuedTitle && !isLegacyContinued(node.attrs) ? `, ${continuedTitle}` : ""}: ${text}`;
-        box.setAttribute("aria-label", name);
-        if (hidden) hidden.textContent = name;
-        box.indeterminate = status === "progress";
-        // Stored as cancelled, ticked as the state it shows.
-        if (on) box.checked = status === "done" || status === "cancelled";
+        const told = describeTask(options.translate, node.attrs, node.firstChild?.textContent, LOCALE_TAG);
+        continuedTitle = told.continued;
+        box.setAttribute("aria-label", told.name);
+        if (hidden) hidden.textContent = told.name;
+        box.indeterminate = told.status === "progress";
+        if (continuedOn(node.attrs)) box.checked = told.ticked;
         sync();
       };
       describe(props.node);

@@ -5,7 +5,7 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { readUpload as readStored } from "@/modules/platform/storage";
 import { HttpError } from "@/modules/platform/http-error";
 

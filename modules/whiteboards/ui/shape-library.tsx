@@ -7,6 +7,7 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent, useMemo } from "react";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { ChartBarHorizontal, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "@/modules/ui/ui/ui";
 import type { Point } from "@/modules/whiteboards/whiteboard-model";
@@ -143,7 +144,8 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
       onClick={() => add(id)}
     >
       {id === "timeline" ? <ChartBarHorizontal size={30} /> : <LibraryPreview id={id} w={w} h={h} />}
-      <span className="text-xs text-center text-secondary-text line-clamp-2 leading-[1.2]">{t(...name)}</span>
+      {/* A long name breaks after its slash, not within a word. */}
+      <span className="text-xs text-center text-secondary-text line-clamp-2 leading-[1.2]">{t(...name).replaceAll("/", "/\u200b")}</span>
     </button>
   );
   const libraryGrid = `display-grid gap-1 ${board.dock ? "grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))]"}`;
@@ -156,7 +158,7 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
           className={LIB_SEARCH_INPUT}
           autoFocus={!board.dock}
           aria-label={t("Formen suchen", "Search shapes")}
-          placeholder={t("Formen suchen, z. B. Entscheidung, Server, Button …", "Search shapes, e.g. decision, server, button …")}
+          placeholder={t("Formen suchen", "Search shapes")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -171,12 +173,12 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
           }}
         />
       </div>
-      <div className={`flex gap-1 ${board.dock ? "mt-2 mb-1 flex-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain pb-0.5" : "flex-wrap"}`} role="radiogroup" aria-label={t("Bibliothek", "Library")}>
-        <button type="button" role="radio" aria-checked={!set} className={`${SET_BUTTON} ${board.dock ? "flex-none" : ""} ${!set ? SET_ACTIVE : SET_IDLE}`} onClick={() => setSet(null)}>
+      <div className={`flex gap-1 ${board.dock ? "mt-2 mb-1 flex-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain pb-0.5" : "flex-wrap"}`} role="radiogroup" aria-label={t("Bibliothek", "Library")} onKeyDown={choiceKeys}>
+        <button type="button" role="radio" aria-checked={!set} tabIndex={set ? -1 : 0} className={`${SET_BUTTON} ${board.dock ? "flex-none" : ""} ${!set ? SET_ACTIVE : SET_IDLE}`} onClick={() => setSet(null)}>
           {t("Alle", "All")}
         </button>
         {librarySetOrder.map((id) => (
-          <button key={id} type="button" role="radio" aria-checked={set === id} className={`${SET_BUTTON} ${board.dock ? "flex-none" : ""} ${set === id ? SET_ACTIVE : SET_IDLE}`} onClick={() => setSet(set === id ? null : id)}>
+          <button key={id} type="button" role="radio" aria-checked={set === id} tabIndex={set === id ? 0 : -1} className={`${SET_BUTTON} ${board.dock ? "flex-none" : ""} ${set === id ? SET_ACTIVE : SET_IDLE}`} onClick={() => setSet(set === id ? null : id)}>
             {t(...librarySetNames[id])}
           </button>
         ))}
@@ -198,8 +200,8 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
       </div>
       <p className={`${libNote(board.dock)} muted`}>
         {t(
-          "Alle Formen und Symbole sind für K-Note gezeichnet (keine Herstellerlogos). Texte per Doppelklick bearbeiten; Abschnitte mit einer Zeile „--“ trennen.",
-          "All shapes and icons are drawn for K-Note (no vendor logos). Double-click to edit texts; separate compartments with a line “--”.",
+          "Alle Formen und Symbole sind für K-Note gezeichnet (keine Herstellerlogos). Öffne eine Form, um ihren Text zu bearbeiten; Abschnitte mit einer Zeile „--“ trennen.",
+          "All shapes and icons are drawn for K-Note (no vendor logos). Open a shape to edit its text; separate compartments with a line “--”.",
         )}
       </p>
     </>

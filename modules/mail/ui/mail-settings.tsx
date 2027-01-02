@@ -2,7 +2,7 @@
 // "Mail-Einstellungen" (docs/specs/mail.md, part 3): reading and sending
 // (open = read, undo time, notifications, conversations), writing (text
 // snippets, the contacts database; their editors load with the dialog,
-// ./compose-helpers.tsx), in the desktop app new mail while Flowplan is
+// ./compose-helpers.tsx), in the desktop app new mail while K-Note is
 // closed (per account, "Desktop watch"), the lock (after how
 // long, passkeys), the passphrase and recovery key, images allowed per
 // sender, and deleting the vault.
@@ -125,7 +125,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
     saveDevicePrefs(storage, ctx.userId, next);
     onPrefs(next);
   };
-  const minutesLabel = (m: number) => (m === 0 ? t("Nur beim Neuladen", "Only on reload") : m < 60 ? t(`Nach ${m} Minuten`, `After ${m} minutes`) : t(`Nach ${m / 60} Stunde(n)`, `After ${m / 60} hour(s)`));
+  const minutesLabel = (m: number) => (m === 0 ? t("Nur beim Neuladen", "Only on reload") : m < 60 ? t(`Nach ${m} Minuten`, `After ${m} minutes`) : m === 60 ? t("Nach 1 Stunde", "After 1 hour") : t(`Nach ${m / 60} Stunden`, `After ${m / 60} hours`));
   return (
     <Modal
       open
@@ -163,30 +163,32 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
             ))}
           </Select>
         </label>
-        <label className="checkbox-label mail-check">
-          <input
-            type="checkbox"
-            checked={settings.notify}
-            onChange={(e) => {
-              const on = e.target.checked;
-              start("notify", async () => {
-                if (on && typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
-                if (on && (typeof Notification === "undefined" || Notification.permission !== "granted"))
-                  throw new Error(t("Der Browser erlaubt keine Benachrichtigungen für K-Note.", "The browser does not allow notifications for K-Note."));
-                await runtime.updateSettings({ notify: on });
-              });
-            }}
-          />
-          {t("Neue Mails melden, solange K-Note offen ist", "Announce new mail while K-Note is open")}
-        </label>
-        <p className="muted">{t("Absender und Betreff stellt dein Browser zusammen; nichts davon geht an den Server.", "Your browser puts sender and subject together; none of it goes to the server.")}</p>
+        <div className="mail-switch-group">
+          <label className="checkbox-label mail-check">
+            <input
+              type="checkbox"
+              checked={settings.notify}
+              onChange={(e) => {
+                const on = e.target.checked;
+                return run("notify", async () => {
+                  if (on && typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+                  if (on && (typeof Notification === "undefined" || Notification.permission !== "granted"))
+                    throw new Error(t("Der Browser erlaubt keine Benachrichtigungen für K-Note.", "The browser does not allow notifications for K-Note."));
+                  await runtime.updateSettings({ notify: on });
+                }).then(() => undefined);
+              }}
+            />
+            {t("Neue Mails melden, solange K-Note offen ist", "Announce new mail while K-Note is open")}
+          </label>
+          <p className="muted">{t("Absender und Betreff stellt dein Browser zusammen; nichts davon geht an den Server.", "Your browser puts sender and subject together; none of it goes to the server.")}</p>
+        </div>
         {desktopMailWatch() && <DesktopWatchSection runtime={runtime} accounts={snapshot.accounts} />}
         <AppWatchSettings />
         {runtime.boot.fetch && <ServerFetchSection accounts={snapshot.accounts.filter((a) => !snapshot.shares[a.id])} workspaceId={ctx.workspaceId} />}
         <SiteIconsSection allowed={ctx.boot.icons} accounts={snapshot.accounts} on={settings.iconAccounts} onChange={(iconAccounts) => change("icons", { iconAccounts })} />
         {settings.remoteSenders.length > 0 && (
           <p>
-            {t(`Bilder werden immer geladen für ${settings.remoteSenders.length} Absender.`, `Images always load for ${settings.remoteSenders.length} sender(s).`)}{" "}
+            {settings.remoteSenders.length === 1 ? t("Bilder werden immer geladen für 1 Absender.", "Images always load for 1 sender.") : t(`Bilder werden immer geladen für ${settings.remoteSenders.length} Absender.`, `Images always load for ${settings.remoteSenders.length} senders.`)}{" "}
             <button type="button" className="text-button" onClick={() => { clearSenders().catch(warnFailure("Mail: sender list not cleared")); }}>
               {t("Liste leeren", "Clear the list")}
             </button>
@@ -265,7 +267,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
                   {shownDevice(d.label) || t("App", "App")}
                   {d.id === thisApp && device ? ` · ${t("dieses Gerät", "this device")}` : ""}
                 </span>
-                <Button variant="ghost" loading={busy === `app-${d.id}`} onClick={() => { removeDevice(d).catch(warnFailure("Mail: device not removed")); }}>
+                <Button variant="ghost" aria-label={`${t("Entfernen", "Remove")}: ${d.label || t("App", "App")}`} loading={busy === `app-${d.id}`} onClick={() => { removeDevice(d).catch(warnFailure("Mail: device not removed")); }}>
                   {t("Entfernen", "Remove")}
                 </Button>
               </li>
@@ -386,7 +388,7 @@ function SiteIconsSection({ allowed, accounts, on, onChange }: { allowed: boolea
     </label>
   );
   return (
-    <div className="mail-desktop-watch" data-testid="mail-site-icons">
+    <div className="mail-switch-group" data-testid="mail-site-icons">
       {accounts.length === 1 ? (
         row(accounts[0], label)
       ) : (
@@ -407,7 +409,7 @@ function SiteIconsSection({ allowed, accounts, on, onChange }: { allowed: boolea
   );
 }
 
-// "Neue Mails auch melden, wenn Flowplan geschlossen ist" (desktop app only,
+// "Neue Mails auch melden, wenn K-Note geschlossen ist" (desktop app only,
 // modules/mail/mail-desktop-watch.ts): one switch per account; switched on, the
 // account's sign-in goes to the app on this computer, never to the server.
 function DesktopWatchSection({ runtime, accounts }: { runtime: MailRuntime; accounts: MailAccount[] }) {
@@ -448,7 +450,7 @@ function DesktopWatchSection({ runtime, accounts }: { runtime: MailRuntime; acco
     );
   };
   return (
-    <div className="mail-desktop-watch" data-testid="mail-desktop-watch">
+    <div className="mail-switch-group" data-testid="mail-desktop-watch">
       {accounts.length === 1 ? row(accounts[0], label) : (
         <>
           <p>{label}</p>

@@ -4,9 +4,11 @@ import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { util } from "zod";
 import { choiceChipClass, optionColor } from "@/modules/database-model/option-colors";
+import { singleKeyOff } from "@/modules/ui/keymap";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { focusKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { Select } from "@/modules/ui/ui/select";
-import { useState, useEffectEvent, useRef, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useState, useEffectEvent, useRef, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode, useId } from "react";
 import { isCellNumber, isEmptyValue } from "@/modules/database-model/empty-value";
 import { InlineText } from "@/modules/ui/ui/inline-text";
 import { fieldUnit, ratingMax, stripUnit } from "@/modules/database-model/field-format";
@@ -197,7 +199,12 @@ function CellInputBody({
   relationCreate,
   relationFilter,
   keep = false,
+  describedBy,
+  autoComplete,
 }: {
+  // Forms: the explanation of the question, and what the browser may fill in.
+  describedBy?: string;
+  autoComplete?: string;
   // A required property's value that may not become empty (CellInput).
   keep?: boolean;
   // Select and multi-select values with the search (#423,
@@ -253,6 +260,7 @@ function CellInputBody({
   // browser's language; what cannot be read is marked, never saved.
   const decimal = useDecimalSeparator();
   const notANumber = useNotANumber();
+  const errorId = useId();
   const isNumber = f.type === "number";
   const readNumber = (text: string) => (text.trim() === "" ? null : parseNumberInput(text, decimal));
   const stored = isNumber ? numberDraft(value, decimal) : cellText(value);
@@ -330,17 +338,32 @@ function CellInputBody({
     const max = ratingMax(f),
       current = isCellNumber(value) ? value : 0;
     return (
-      <span className="rating-input" role="radiogroup" aria-label={f.name}>
+      <span
+        className="rating-input"
+        role="radiogroup"
+        aria-label={f.name}
+        // Choosing saves: the arrow keys only move, Enter or Space chooses,
+        // 0 or Delete clears.
+        onKeyDown={(e) => {
+          if (!["0", "Delete", "Backspace"].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey || singleKeyOff(e)) return focusKeys(e);
+          e.preventDefault();
+          e.stopPropagation();
+          if (current && !disabled) onChange(null)?.catch(reportError);
+        }}
+      >
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
           <button
             key={n}
             type="button"
             role="radio"
             aria-checked={current === n}
+            // An imported 3.5, or 7 of what are 5 stars by now, has a Tab stop too.
+            tabIndex={tabStop(n - 1, Math.min(max, Math.round(current)) - 1)}
             aria-label={n === 1 ? t("1 Stern", "1 star") : t(`${n} Sterne`, `${n} stars`)}
             className={n <= current ? "on" : ""}
             disabled={disabled}
             // Choosing the current rating again clears it.
+            title={current === n && !disabled ? t("Noch einmal klicken entfernt die Bewertung", "Click again to remove the rating") : undefined}
             onClick={() => onChange(current === n ? null : n)}
           >
             ★
@@ -537,6 +560,8 @@ function CellInputBody({
   const input = (
     <input
       aria-label={unit ? `${f.name} (${unit})` : f.name}
+      aria-describedby={[describedBy, numberInvalid && !inCell && errorId].filter(Boolean).join(" ") || undefined}
+      autoComplete={autoComplete}
       onPaste={
         unit
           ? (e) => {
@@ -588,7 +613,7 @@ function CellInputBody({
   );
   // Outside a table cell the message shows under the input.
   const error = numberInvalid && !inCell && (
-    <span className="field-error number-input-error" role="alert">
+    <span className="field-error number-input-error" id={errorId} role="alert">
       {notANumber}
     </span>
   );

@@ -3,10 +3,12 @@
 // tools, favourite pens, colours (and an own one), widths, undo/redo, paste
 // and the gear. Tapping the tool in hand again – or the gear – opens its
 // panel (modules/notebooks/ui/ink/ink-panel.tsx: free width, text face, colour
-// picker, favourites, eraser kinds, shape kind and style, pen settings);
+// picker, favourites, eraser kinds, shape kind and style, pen settings; on
+// phones a bottom sheet);
 // the ruler has its button in the row. `page`: the page the
 // person looks at (the eraser's "clear page"; else the last one drawn on).
 // `children` go at the end (save, done, …).
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { swatchStyle } from "./panel-parts";
 import { useId, useRef, useState } from "react";
@@ -23,17 +25,32 @@ import {
   Shapes,
   TextT,
 } from "@phosphor-icons/react";
+import { choiceKeys, tabStop } from "@/modules/ui/ui/choice-keys";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { colorName } from "@/modules/shared/color-names";
 import type { InkTool } from "@/modules/notebooks/ink/presets";
 import { INK_TOOL_KEYS, type InkEditor } from "./use-ink-editor";
 import { InkCustomColor } from "./ink-style-picker";
-import { FavoriteChips, InkPanel } from "./ink-panel";
+import { FavoriteChips, InkPanel, InkPanelSheet } from "./ink-panel";
 import { RulerToggle } from "./shape-panel";
+import { fadeAtEnd } from "@/modules/ui/ui/scroll-fade";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 
 // Tools with a panel of their own (tap the tool in hand again).
 const PANEL_TOOLS: InkTool[] = ["pen", "highlighter", "text", "eraser", "shape"];
+
+// Phones: the row scrolls, its end (save, done) stays. A button that lies half
+// under that end or the fade before it comes out whole.
+function reveal(bar: HTMLElement, button: Element) {
+  const { left, right } = button.getBoundingClientRect(),
+    row = bar.getBoundingClientRect();
+  const end = (bar.querySelector(":scope > .ink-end")?.getBoundingClientRect().left ?? row.right) - 28,
+    start = row.left + 8;
+  if (right > end || left < start) bar.scrollBy({ left: right > end ? right - end : left - start });
+}
 
 export function InkToolbar({
   editor,
@@ -51,26 +68,36 @@ export function InkToolbar({
   const t = useT();
   const hintId = useId();
   const keyHints = useKeyboardHints();
-  // The open panel: under the tool in hand, or under the gear.
+  // The open panel: under the tool in hand, or under the gear; on phones one
+  // sheet for both, which closes by itself (ink-sheet.tsx).
   const [panel, setPanel] = useState<"tool" | "gear" | null>(null);
+  const sheet = useMedia(SHEET_MEDIA);
   const anchor = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
-  useEventListener(panel ? globalThis.document : null, "pointerdown", (event) => {
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutSync(() => fadeAtEnd(bar.current), []);
+  // When the bar opens, the pen in hand is whole. After a press the row stays:
+  // it would slide from under a finger that taps the same tool again.
+  const pressed = useRef(false);
+  useLayoutSync(() => {
+    const chosen = editor.favorite >= 0 && bar.current?.querySelector(":scope > .ink-group > .ink-preset.active");
+    if (chosen && !pressed.current) reveal(bar.current!, chosen);
+  }, [editor.favorite]);
+  useEventListener(panel && !sheet ? globalThis.document : null, "pointerdown", (event) => {
     if (!(event.target instanceof Node) || !anchor.current?.contains(event.target)) setPanel(null);
   }, true);
-  useEventListener(panel ? globalThis.window : null, "keydown", (event) => {
+  useEventListener(panel && !sheet ? globalThis.window : null, "keydown", (event) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
     setPanel(null);
     opener.current?.focus();
   }, true);
-  useBackLayer(!!panel, () => setPanel(null));
+  useBackLayer(!!panel && !sheet, () => setPanel(null));
   // The tool panel follows the tool in hand (a favourite, keys, Pencil
   // double-tap) and closes for a tool without one.
   if (panel === "tool" && !PANEL_TOOLS.includes(editor.tool)) setPanel(null);
-  const panelFor = (align: "start" | "end") => (
-    <InkPanel editor={editor} page={page || editor.lastPage.current} fromGear={panel === "gear"} align={align} onClose={() => (setPanel(null), opener.current?.focus())} />
-  );
+  const shown = { editor, page: page || editor.lastPage.current, fromGear: panel === "gear" };
+  const panelFor = (align: "start" | "end") => !sheet && <InkPanel {...shown} align={align} onClose={() => (setPanel(null), opener.current?.focus())} />;
   // Single-key tool shortcuts where they are on (useInkShortcuts `tools`).
   const toolKey = (tool: InkTool) => (toolKeys ? keyHints.suffix(Object.entries(INK_TOOL_KEYS).find(([, v]) => v === tool)?.[0].toUpperCase() || "") : "");
   const tools: [InkTool, string, React.ReactNode][] = [
@@ -88,8 +115,19 @@ export function InkToolbar({
       ? [t("Kleine Schrift", "Small text"), t("Mittlere Schrift", "Medium text"), t("Große Schrift", "Large text")][i]
       : [t("Fein", "Fine||pen width"), t("Mittel", "Medium"), t("Breit", "Bold||pen width")][i];
   return (
-    <div className="ink-toolbar" role="toolbar" aria-label={label || t("Werkzeuge zum Anmerken", "Annotation tools")}>
-      <div role="radiogroup" aria-label={t("Werkzeug", "Tool")} className="ink-group flex shrink-0 items-center">
+    <div
+      className="ink-toolbar"
+      ref={bar}
+      onClick={(e) => {
+        pressed.current = true;
+        const button = e.target instanceof Element && e.target.closest("button");
+        // Not one in a sheet or dialog opened here.
+        if (button && e.currentTarget.contains(button) && !button.closest(".ink-menu, .ink-end")) reveal(e.currentTarget, button);
+      }}
+      role="toolbar"
+      aria-label={label || t("Werkzeuge zum Anmerken", "Annotation tools")}
+    >
+      <div role="radiogroup" aria-label={t("Werkzeug", "Tool")} className="ink-group flex shrink-0 items-center" onKeyDown={choiceKeys}>
         {tools.map(([id, label, icon]) => {
           const on = editor.tool === id;
           const hasPanel = on && PANEL_TOOLS.includes(id);
@@ -99,6 +137,7 @@ export function InkToolbar({
               type="button"
               role="radio"
               aria-checked={on}
+              tabIndex={on ? 0 : -1}
               aria-label={label}
               aria-describedby={hasPanel ? hintId : undefined}
               title={label + toolKey(id) + (hasPanel ? ` – ${t("noch einmal tippen für Einstellungen", "tap again for settings")}` : "")}
@@ -113,17 +152,19 @@ export function InkToolbar({
               {icon}
             </button>
           );
-          return hasPanel ? (
+          // Also around a tool not in hand: its button keeps the focus when
+          // the arrow keys choose it.
+          return PANEL_TOOLS.includes(id) ? (
             <span
               key={id}
               className="ink-menu-anchor relative"
               ref={(el) => {
-                if (panel === "tool") anchor.current = el;
+                if (hasPanel && panel === "tool") anchor.current = el;
               }}
             >
               {button}
               <span hidden id={hintId}>{panel === "tool" ? t("Schließen", "Close") : t("noch einmal tippen für Einstellungen", "tap again for settings")}</span>
-              {panel === "tool" && panelFor("start")}
+              {hasPanel && panel === "tool" && panelFor("start")}
             </span>
           ) : (
             button
@@ -137,14 +178,15 @@ export function InkToolbar({
       )}
       {styled && (
         <div className="ink-group flex shrink-0 items-center">
-          <div role="radiogroup" aria-label={t("Farbe", "Colour")} className="ink-group flex shrink-0 items-center">
-            {editor.palette.map((c) => (
+          <div role="radiogroup" aria-label={t("Farbe", "Colour")} className="ink-group flex shrink-0 items-center" onKeyDown={choiceKeys}>
+            {editor.palette.map((c, i) => (
               <button
                 key={c}
                 type="button"
                 role="radio"
                 aria-checked={editor.style.color === c}
-                aria-label={t(`Farbe ${c}`, `Colour ${c}`)}
+                tabIndex={tabStop(i, editor.palette.indexOf(editor.style.color))}
+                aria-label={t(`Farbe ${colorName(c, t)}`, `Colour ${colorName(c, t)}`)}
                 className={`ink-swatch${editor.style.color === c ? " active" : ""}`}
                 style={swatchStyle(c)}
                 onClick={() => editor.setStyle({ color: c })}
@@ -156,13 +198,14 @@ export function InkToolbar({
       )}
       {styled && (
         <div className="ink-group flex shrink-0 items-center">
-          <div role="radiogroup" aria-label={editor.tool === "text" ? t("Schriftgröße", "Text size") : t("Strichstärke", "Line width")} className="ink-group flex shrink-0 items-center">
+          <div role="radiogroup" aria-label={editor.tool === "text" ? t("Schriftgröße", "Text size") : t("Strichstärke", "Line width")} className="ink-group flex shrink-0 items-center" onKeyDown={choiceKeys}>
             {editor.widths.map((w, i) => (
               <button
                 key={w}
                 type="button"
                 role="radio"
                 aria-checked={editor.style.width === w}
+                tabIndex={tabStop(i, editor.widths.indexOf(editor.style.width))}
                 aria-label={widthLabel(i)}
                 title={widthLabel(i)}
                 className={editor.style.width === w ? "active" : ""}
@@ -218,6 +261,7 @@ export function InkToolbar({
         </div>
       </div>
       {children && <div className="ink-group flex shrink-0 items-center ink-end">{children}</div>}
+      {panel && sheet && <InkPanelSheet {...shown} onClose={() => setPanel(null)} />}
     </div>
   );
 }

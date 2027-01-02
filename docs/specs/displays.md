@@ -364,7 +364,7 @@ Block =
   { "type": "image", "imageUrl", "width", "height", "alt"? }
   { "type": "table", "header": true, "rows": [ [ [Span] ] ] }
   { "type": "divider" }
-  { "type": "unsupported", "label": "Video" }            // what a TV cannot show, named
+  { "type": "unsupported", "label": "Video (only in Flowplan)" }   // what a TV cannot show, named
 
 Span = { "text", "bold"?: true, "italic"?: true, "strike"?: true, "code"?: true, "color"?: "red" }
 ```
@@ -410,7 +410,8 @@ Span = { "text", "bold"?: true, "italic"?: true, "strike"?: true, "code"?: true,
 - A slide changed while it is presented keeps its index: ask for the shown
   slide again with its ETag every 60 seconds.
 - 410 `ended`: the presentation is over (stopped, taken over, or the presenter
-  signed out, lost the page or was not heard of for 2 minutes). Read the state.
+  signed out, lost the page, began to present on another display or was not
+  heard of for 2 minutes). Read the state.
 - The remote may move as well: `POST /api/display/present/{id}` `{ "index": 4 }`.
 
 ## 8. Calls and the screen (#1475, #1476, #1477)

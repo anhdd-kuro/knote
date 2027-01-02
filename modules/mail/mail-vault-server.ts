@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { one, run } from "@/modules/platform/db";
-import { MAIL_VAULT_FORMAT, MAIL_VAULT_MAX_BYTES, MAIL_VAULT_MAX_DEVICES, MAIL_VAULT_MAX_PRF, type StoredVault, type VaultBody } from "./mail-vault";
+import { MAIL_VAULT_FORMAT, MAIL_VAULT_MAX_BYTES, MAIL_VAULT_MAX_DEVICES, MAIL_VAULT_MAX_PRF, type StoredVault } from "./mail-vault";
 import { setMailIcons } from "./mail-icons";
 import type { Identity } from "@/modules/shared/types";
 
@@ -120,7 +120,7 @@ export async function mailVaultVersion(userId: string): Promise<number | null> {
 }
 
 // A PUT body: the vault and the version it started from (null: none stored).
-export type MailVaultPut = VaultBody & { baseVersion: number | null; icons?: boolean };
+export type MailVaultPut = z.infer<typeof vaultBodySchema> & { baseVersion: number | null; icons?: boolean };
 // Checks the shapes again (strict, with the size bounds), whoever calls it.
 export async function putMailVault(user: Pick<Identity, "id">, input: MailVaultPut, now = Date.now()) {
   const { baseVersion, ...body } = vaultPutSchema.parse(input);
@@ -193,11 +193,3 @@ export async function deleteMailVault(user: Pick<Identity, "id">) {
   await run("DELETE FROM mail_fetch WHERE user_id=?", user.id);
   return { deleted: Number((await run("DELETE FROM mail_vault WHERE user_id=?", user.id)).changes) > 0 };
 }
-
-// For the administration and the person's own overview: whether there is a
-// vault and how large – never its contents.
-export async function mailVaultSize(userId: string): Promise<number | null> {
-  const row = await one<{ size: number }>("SELECT size FROM mail_vault WHERE user_id=?", userId);
-  return row ? Number(row.size) : null;
-}
-export type { VaultBody };

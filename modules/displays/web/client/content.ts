@@ -161,7 +161,7 @@ const WIDTH = { small: 1, medium: 2, large: 3, full: 4 } satisfies Record<Tile["
 function tile(t: Tile): HTMLElement | null {
   switch (t.type) {
     case "number":
-      return h("div", "number", h("div", "value", t.text), t.progress !== undefined && progress(t.progress), t.caption && h("div", "caption", t.caption));
+      return h("div", "number", h("div", "value", t.text), h("div", "under", t.progress != null && progress(t.progress), t.caption && h("div", "caption", t.caption)));
     case "chart":
       return chart(t);
     case "table":

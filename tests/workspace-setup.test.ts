@@ -26,7 +26,7 @@ const { command } = await import("../modules/api/api");
 const { identityFromToken } = await import("../modules/auth/auth");
 const { FEATURE_MODULES, OPT_IN_MODULES } = await import("../modules/instance/feature-modules");
 const presets = await import("../modules/feature-modules/workspace-presets");
-const { setupSteps, setupSummary, workspaceSetupSchema } = await import("../modules/feature-modules/workspace-setup");
+const { setupSteps, setupSummary, withTypedInvite, workspaceSetupSchema } = await import("../modules/feature-modules/workspace-setup");
 const { storedWorkspaceModules } = await import("../modules/feature-modules/workspace-modules");
 const { navigationOf } = await import("../modules/workspaces/workspace-navigation");
 const { saveInstanceSettings } = await import("../modules/instance/instance-settings");
@@ -245,4 +245,12 @@ test("a name alone stays as before; limits and switches still apply", async () =
   } finally {
     await saveInstanceSettings({ inviteLinks: true });
   }
+});
+
+test("an address still in the invitation field counts, something that is none does not get lost", () => {
+  const invited = [{ email: "ada@example.test", role: "viewer" as "viewer" | "editor" }];
+  assert.equal(withTypedInvite(invited, { email: "  ", role: "editor" }), invited);
+  assert.deepEqual(withTypedInvite(invited, { email: " Ben@Example.test ", role: "editor" }), [...invited, { email: "ben@example.test", role: "editor" }]);
+  assert.deepEqual(withTypedInvite(invited, { email: "ada@example.test", role: "editor" }), [{ email: "ada@example.test", role: "editor" }]);
+  assert.equal(withTypedInvite(invited, { email: "ben@example", role: "editor" }), null);
 });

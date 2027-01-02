@@ -21,7 +21,7 @@ const WAYS = {
   "modules/tasks/ui/my-records.tsx": [1, "a tap does the same"],
   "modules/tasks/ui/my-task-menu.tsx": [2, PRESS],
   "modules/tasks/ui/my-tasks-row.tsx": [1, "a tap does the same"],
-  "modules/notebooks/ui/notebook-overview.tsx": [1, "no menu, only keeps the browser's away"],
+  "modules/notebooks/ui/notebook-overview.tsx": [2, "no menu, only keeps the browser's away"],
   "modules/notebooks/ui/notebook-presentation.tsx": [1, "no menu, only keeps the browser's away"],
   "modules/office/ui/document/pointer-menu.tsx": [1, "the toolbar has the same commands"],
   "modules/office/ui/sheet-editor.tsx": [1, PRESS],

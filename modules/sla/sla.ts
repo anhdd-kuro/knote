@@ -19,7 +19,7 @@
 //   database's owners and trigger automations and workflows ("SLA at risk",
 //   "SLA missed").
 import { doneRule, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
-import { addWorkingMs, hasWorkingTime, MINUTE, workingMs, type WorkCalendar } from "@/modules/shared/sla-time";
+import { addWorkingMs, MINUTE, workingMs, type WorkCalendar } from "@/modules/shared/sla-time";
 import type { SlaSettings, SlaState, SlaStatus, SlaTarget } from "@/modules/shared/sla-schema";
 // The status types live with the schema (a record carries them); re-exported for the SLA module.
 export type { SlaStatus, SlaTargetStatus } from "@/modules/shared/sla-schema";
@@ -113,4 +113,3 @@ export function slaLeftNow(sla: SlaSettings, info: Pick<SlaStatus, "left" | "run
   if (!info.running) return info.left;
   return info.left - workingMs(slaCalendar(sla), info.asOf, now);
 }
-export const slaCalendarUsable = (sla: SlaSettings) => hasWorkingTime(slaCalendar(sla));

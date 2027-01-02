@@ -11,12 +11,16 @@ import { ArrowLeft, CaretRight } from "@phosphor-icons/react";
 import { parseSettingsHash, settingsHash, settingsRouteFor, type SettingsArea, type SettingsRoute, type Text } from "@/modules/settings-kit/settings-sections";
 import { anchorLevel, hiddenEntries, higherLevel, sectionMinLevel, withinLevel, type SettingsLevel } from "@/modules/settings-kit/settings-level";
 import { LevelDot, LevelMore, LevelNotice, LevelViewProvider } from "@/modules/settings-kit/ui/settings-level";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { SettingsSkeleton } from "@/modules/ui/ui/skeleton";
+import { opensKeyboard } from "@/modules/ui/ui/dialog-focus";
+import { firstField, focusOn } from "@/modules/ui/ui/focus-after";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { StatusBadge, type Tone } from "@/modules/ui/ui/form-primitives";
 import { Sparkline } from "@/modules/ui/ui/sparkline";
 import type { SectionDef } from "@/modules/settings/ui/section-definition";
 import { useSettingsDialog } from "@/modules/settings-kit/ui/settings-frame";
+import { useAdmin } from "./admin-context";
 import { useSettingsBack } from "@/modules/settings-kit/ui/settings-back";
 import { isSettingsOverview } from "@/modules/settings-kit/settings-back";
 
@@ -75,11 +79,21 @@ export function AdminLoading() {
   );
 }
 
+// An instance section until the parts of /api/admin it shows are there.
+export function AdminPending() {
+  const { failed, refresh } = useAdmin();
+  return (
+    <LoadState error={failed} onRetry={refresh}>
+      <AdminLoading />
+    </LoadState>
+  );
+}
+
 type DetailProps = {
   area: SettingsArea;
   // The screen's name ("Einstellungen") in the breadcrumb.
   title: string;
-  // The section's group in the breadcrumb ("Instanz › Personen").
+  // The section's group in the breadcrumb ("Personen", after "Instanz").
   groupName: string;
   section: SectionDef;
   anchor: string | null;
@@ -265,13 +279,15 @@ export function BackBar({ describePlace }: { describePlace: (hash: string) => { 
   );
 }
 
-export function SettingsDetail({ title, groupName, detailActions, section, anchor, Wrap, level, describePlace }: DetailProps) {
+export function SettingsDetail({ area, title, groupName, detailActions, section, anchor, Wrap, level, describePlace }: DetailProps) {
   const t = useT();
   const tx = useText();
   // The dialog (wide screens) has no breadcrumb, back bar, icon tile or
   // level marks: a title with its line of explanation, then the sections.
   const dialog = useSettingsDialog();
   const heading = useRef<HTMLHeadingElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const shownPlace = useRef("");
   // Levels (#294): "Trotzdem zeigen" shows this section up to a higher
   // level for now; another section starts at the person's level again.
   const [reveal, setReveal] = useState<{ section: string; level: SettingsLevel } | null>(null);
@@ -292,18 +308,31 @@ export function SettingsDetail({ title, groupName, detailActions, section, ancho
     if (!destination.anchor && !dialog) heading.current?.focus({ preventScroll: true });
   }, [destination, dialog]);
   useSubscription(() => {
+    const { section, anchor } = destination;
+    if (!anchor) return () => {};
+    // Not from what was focused on the way (the section's tabs set the
+    // address too), and not again when only the level changed.
+    const from = document.activeElement;
+    const here = shownPlace.current === `${section}/${anchor}`;
+    shownPlace.current = `${section}/${anchor}`;
+    const focus = (el: HTMLElement | null) => {
+      const now = document.activeElement;
+      const free = !now || now === document.body || (!here && now === from && (!detail.current?.contains(now) || now.matches("a[href]")));
+      if (free && el) focusOn(el, { preventScroll: true });
+    };
     // The anchor may appear once the section has loaded its data.
     let tries = 0;
     const find = () => {
-      if (!destination.anchor) return;
-      const target = document.getElementById(destination.anchor);
-      if (target) target.scrollIntoView({ block: "start" });
-      else if (tries < 20) {
-        tries += 1;
-        timer = setTimeout(find, 150);
-      }
+      const target = document.getElementById(anchor);
+      if (target) {
+        target.scrollIntoView({ block: "start" });
+        // The title of a group, the control of a row.
+        const control = firstField(target);
+        focus(document.getElementById(`${anchor}-title`) ?? (control && !opensKeyboard(control) ? control : target));
+      } else if (tries++ < 20) timer = setTimeout(find, 150);
+      else focus(heading.current);
     };
-    let timer = destination.anchor ? setTimeout(find, 0) : undefined;
+    let timer = setTimeout(find, 0);
     return () => clearTimeout(timer);
   }, [destination]);
   const body = viewLevel ? (
@@ -315,7 +344,7 @@ export function SettingsDetail({ title, groupName, detailActions, section, ancho
     <Component />
   );
   return (
-    <div className="settings-detail" data-detail={section.id}>
+    <div ref={detail} className="settings-detail" data-detail={section.id}>
       {/* Narrow: a sticky bar with "back" instead of the breadcrumb (phones
           have the named arrow in the top bar). */}
       <BackBar describePlace={describePlace} />
@@ -324,6 +353,12 @@ export function SettingsDetail({ title, groupName, detailActions, section, ancho
           {title}
         </a>
         <CaretRight size={12} aria-hidden />
+        {area === "admin" && (
+          <>
+            <span>{t("Instanz", "Instance")}</span>
+            <CaretRight size={12} aria-hidden />
+          </>
+        )}
         <span>{groupName}</span>
         <CaretRight size={12} aria-hidden />
         <span aria-current="page">{tx(section.title)}</span>

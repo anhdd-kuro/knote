@@ -10,7 +10,6 @@ import pg from "pg";
 import { z } from "zod";
 import { postgresSchema, postgresSessionUrl } from "../db-driver/context";
 import { configureTypes } from "../db-driver/pg-types.mjs";
-import { errorMessage } from "../error-message";
 
 configureTypes(pg);
 
@@ -27,7 +26,6 @@ type State = {
   generation: number;
   attempt: number;
   closed: boolean;
-  lastError: string | null;
   timer?: ReturnType<typeof setTimeout>;
   // Queries in flight on this connection (see on()).
   busy: number;
@@ -38,7 +36,7 @@ type State = {
 // of a round still running on it.
 type Name = "session" | "duties";
 const holder: typeof globalThis & { flowplanPgSession?: State; flowplanPgSessions?: Map<Name, State> } = globalThis;
-const fresh = (name: Name): State => ({ name, client: null, connecting: null, listeners: new Map(), generation: 0, attempt: 0, closed: false, lastError: null, busy: 0 });
+const fresh = (name: Name): State => ({ name, client: null, connecting: null, listeners: new Map(), generation: 0, attempt: 0, closed: false, busy: 0 });
 const state = (name: Name = "session"): State => {
   const all = (holder.flowplanPgSessions ??= new Map());
   let s = all.get(name);
@@ -53,12 +51,6 @@ const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 export function sessionGeneration() {
   return state().generation;
-}
-export function sessionConnected() {
-  return !!state().client;
-}
-export function sessionError() {
-  return state().lastError;
 }
 
 // The connection, opened if needed.
@@ -81,9 +73,9 @@ async function open(s: State): Promise<pg.Client> {
     connectionTimeoutMillis: 10_000,
     keepAlive: true,
   });
-  client.on("error", (error) => {
-    s.lastError = error.message;
-  });
+  // Without a listener a lost connection would end the process; "end" below
+  // opens the next one.
+  client.on("error", () => {});
   client.on("notification", (message) => {
     for (const listener of s.listeners.get(message.channel) ?? [])
       try {
@@ -102,7 +94,6 @@ async function open(s: State): Promise<pg.Client> {
   try {
     await client.connect();
   } catch (error) {
-    s.lastError = errorMessage(error) ?? "PostgreSQL connection failed";
     const pause = Math.min(10_000, 250 * 2 ** s.attempt++);
     if (s.listeners.size && !s.closed) reconnect(s, pause);
     throw error;
@@ -114,15 +105,12 @@ async function open(s: State): Promise<pg.Client> {
   s.client = client;
   s.generation++;
   s.attempt = 0;
-  s.lastError = null;
   return client;
 }
 
 function reconnect(s: State, pause: number) {
   s.timer = setTimeout(() => {
-    sessionClient(s.name).catch((error) => {
-      s.lastError = errorMessage(error) ?? "PostgreSQL connection failed";
-    });
+    sessionClient(s.name).catch(() => console.error("PostgreSQL session reconnect failed"));
   }, pause);
   s.timer.unref?.();
 }
@@ -173,7 +161,6 @@ async function on<T>(name: Name, fn: (client: pg.Client) => Promise<T>): Promise
     return await fn(client);
   } catch (error) {
     if (readOnlyFailure.safeParse(error).success) {
-      s.lastError = errorMessage(error) ?? "PostgreSQL session is read-only";
       client.end().catch(() => console.error("Failed to close read-only PostgreSQL session"));
     }
     throw error;

@@ -3,6 +3,7 @@ import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { GitCommit, GitPullRequest, GitMerge } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { StatusBadge, type Tone } from "@/modules/ui/ui/form-primitives";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 
 type Link = { id: string; kind: string; ref: string; title: string; url: string; author: string; state: string; at: number };
@@ -10,7 +11,7 @@ type Link = { id: string; kind: string; ref: string; title: string; url: string;
 // Commits and pull requests that mention the record (Git connection).
 export function RecordGit({ pageId, rowId }: { pageId: string; rowId: string }) {
   const t = useT();
-  const { data: links = [] } = usePanelQuery(["git-links", pageId, rowId], (signal) =>
+  const { data: links = [], error: failed, refetch } = usePanelQuery(["git-links", pageId, rowId], (signal) =>
     api<Link[]>(`/api/git-links?page=${pageId}&row=${rowId}`, undefined, {}, signal),
   );
   // The state of a pull/merge request as a badge (GitHub/Gitea: open,
@@ -23,10 +24,11 @@ export function RecordGit({ pageId, rowId }: { pageId: string; rowId: string }) 
         : state === "closed"
           ? ["off", t("Geschlossen", "Closed||pull request")]
           : ["off", state];
-  if (!links.length) return null;
+  if (!links.length && failed === null) return null;
   return (
     <section className="settings-section record-git" aria-label={t("Entwicklung", "Development")}>
       <h3>{t("Entwicklung", "Development")}</h3>
+      {failed !== null && <LoadFailed size="sm" error={failed} onRetry={() => refetch()} />}
       <ul>
         {links.map((l) => {
           const Icon = l.kind === "commit" ? GitCommit : l.state === "merged" ? GitMerge : GitPullRequest;

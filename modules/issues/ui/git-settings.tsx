@@ -1,17 +1,19 @@
 "use client";
 import { formatDateTime } from "@/modules/ui/clock";
 import { useCallback, useState } from "react";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { ChatCircleText, GitBranch } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
+import { useInlineForm } from "@/modules/ui/ui/focus-after";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ISSUE_PROVIDER_NAMES, ProviderServerFields } from "./issue-provider";
 import type { IssueProvider as Provider } from "@/modules/shared/issue-types";
+import { GroupLoading } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { api } from "@/modules/ui/ui/ui";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 
 type Access = { provider: Provider; web: string; setAt: string } | null;
 type BackLink = { url: string; at: number; status: number | null; error: string | null } | null;
@@ -35,18 +37,20 @@ export function GitSettings<Result>(props: GitSettingsProps<Result>) {
 function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsProps<Result>) {
   const t = useT();
   const [config, setConfig] = useState<Config | undefined>(undefined);
+  const [error, setError] = useState<Error | null>(null);
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
   const request = useCallback((signal?: AbortSignal) => api<Config>(`/api/git-config?page=${pageId}`, undefined, {}, signal), [pageId]);
-  useAbortableTask(request, { onSuccess: setConfig, onError: () => setConfig(null) });
-  const load = () => request().then(setConfig).catch(() => setConfig(null));
+  useAbortableTask(request, { reload: round, onSuccess: setConfig, onError: setError });
+  const reload = () => setRound((n) => n + 1);
+  const load = () => {
+    setConfig(undefined);
+    setError(null);
+    reload();
+  };
   const url = config ? `${location.origin}/api/git/${config.token}` : "";
-  if (config === undefined)
-    return (
-      <p className="settings-loading" role="status">
-        {t("Wird geladen …", "Loading …")}
-      </p>
-    );
+  if (config === undefined || error) return <GroupLoading error={error} onRetry={load} />;
   return (
     <div className="display-grid gap-3 [&_label]:display-grid [&_label]:gap-1">
       <p className="muted">
@@ -57,7 +61,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
       </p>
       {!hasIds && (
         <p className="callout-inline">
-          {t("Lege dafür eine Eigenschaft vom Typ „ID (Ticketnummer)“ mit Präfix an.", "For this, add a property of the type “ID (ticket number)” with a prefix.")}
+          {t("Erstelle dafür eine Eigenschaft vom Typ „ID (Ticketnummer)“ mit Präfix.", "For this, add a property of the type “ID (ticket number)” with a prefix.")}
         </p>
       )}
       {!config ? (
@@ -68,7 +72,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             onClick={async () => {
               setBusy(true);
               const work = async () => {
-                if (await act({ action: "git.setup" })) await load();
+                if (await act({ action: "git.setup" })) load();
               };
               await work().finally(() => {
                 setBusy(false);
@@ -100,7 +104,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           )}
           <details>
-            <summary>GitHub</summary>
+            <summary className="cursor-pointer">GitHub</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Repository → Settings → Webhooks → Add webhook: Adresse und Secret einfügen, Content type „application/json“, Ereignisse „Pushes“ und „Pull requests“.",
@@ -109,7 +113,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           </details>
           <details>
-            <summary>GitLab</summary>
+            <summary className="cursor-pointer">GitLab</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Projekt → Settings → Webhooks: Adresse, Secret token, Trigger „Push events“ und „Merge request events“.",
@@ -118,7 +122,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
             </p>
           </details>
           <details>
-            <summary>Gitea / Forgejo</summary>
+            <summary className="cursor-pointer">Gitea / Forgejo</summary>
             <p className="mx-0 mt-1.5 mb-0 text-md text-secondary-text">
               {t(
                 "Repository → Einstellungen → Webhooks → Gitea: Adresse, Secret, Content type JSON, Ereignisse „Push“ und „Pull Request“.",
@@ -126,7 +130,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
               )}
             </p>
           </details>
-          <BackLinkSettings config={config} editable={editable} act={act} reload={load} />
+          <BackLinkSettings config={config} editable={editable} act={act} reload={reload} />
           {editable && (
             <div className="modal-actions">
               <button
@@ -140,7 +144,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
                   if (!(await confirmDanger(ask, t("Neu erstellen", "Create new")))) return;
                   setBusy(true);
                   const work = async () => {
-                    if (await act({ action: "git.setup" })) await load();
+                    if (await act({ action: "git.setup" })) load();
                   };
                   await work().finally(() => {
                     setBusy(false);
@@ -160,7 +164,7 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
                   if (!(await confirmDanger(ask, t("Ausschalten", "Switch off")))) return;
                   setBusy(true);
                   const work = async () => {
-                    if (await act({ action: "git.disable" })) setConfig(null);
+                    if (await act({ action: "git.disable" })) load();
                   };
                   await work().finally(() => {
                     setBusy(false);
@@ -188,10 +192,11 @@ function BackLinkSettings<Result>({
   config: NonNullable<Config>;
   editable: boolean;
   act: GitSettingsProps<Result>["act"];
-  reload: () => Promise<void>;
+  reload: () => void;
 }) {
   const t = useT();
   const [draft, setDraft] = useState<{ provider: Provider; baseUrl: string; token: string } | null>(null);
+  const inline = useInlineForm(!!draft);
   const [busy, setBusy] = useState(false);
   const access = config.access || null;
   const last = config.backLink || null;
@@ -209,7 +214,7 @@ function BackLinkSettings<Result>({
     const work = async () => {
       if (await act({ action: "git.token", ...body })) {
         setDraft(null);
-        await reload();
+        reload();
       }
     };
     await work().finally(() => {
@@ -245,7 +250,7 @@ function BackLinkSettings<Result>({
       )}
       {editable && !draft && (
         <div className="modal-actions">
-          <button type="button" className="button" disabled={busy} onClick={() => setDraft({ provider: access?.provider || "github", baseUrl: access && !/^https:\/\/(github|gitlab)\.com$/.test(access.web) ? access.web : "", token: "" })}>
+          <button ref={inline.opener} type="button" className="button" disabled={busy} onClick={() => setDraft({ provider: access?.provider || "github", baseUrl: access && !/^https:\/\/(github|gitlab)\.com$/.test(access.web) ? access.web : "", token: "" })}>
             {access ? t("Token ersetzen", "Replace token") : t("Zugangstoken hinterlegen", "Add access token")}
           </button>
           {access && (
@@ -258,7 +263,7 @@ function BackLinkSettings<Result>({
         </div>
       )}
       {editable && draft && (
-        <div className="display-grid gap-3" role="group" aria-label={t("Zugangstoken", "Access token")}>
+        <div ref={inline.form} className="display-grid gap-3" role="group" aria-label={t("Zugangstoken", "Access token")}>
           <ProviderServerFields provider={draft.provider} baseUrl={draft.baseUrl} allowedHosts={config.allowedHosts ?? []} busy={busy} onChange={(patch) => setDraft({ ...draft, ...patch })} />
           <label>
             {t("Zugangstoken", "Access token")}

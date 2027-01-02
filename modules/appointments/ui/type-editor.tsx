@@ -24,6 +24,7 @@ import { AfterTab } from "./after-settings";
 import { HolidaySettings } from "./holiday-settings";
 import { durationLabel } from "./labels";
 import { ROW, ROW_NOTE, ROW_TEXT, TICK } from "./styles";
+import { focusAdded } from "@/modules/ui/ui/focus-after";
 
 type Hosts = { together: boolean; hosts: TeamType["hosts"] };
 type Draft = { name: string; slug: string; enabled: TypeOpen; config: TypeConfig } & Partial<Hosts>;
@@ -232,7 +233,7 @@ function TeamTab({ together, hosts, members, change }: Hosts & { members: TeamMe
 // "Von 09:00 bis 12:00", several a day. From, to and the bin stay on one line:
 // the fields give way, on a phone without the clock, which would cut off "AM"
 // (a tap on the field opens the picker).
-const TIME = "w-auto min-w-0 flex-[0_1_auto] px-2 ldap-narrow:[&::-webkit-calendar-picker-indicator]:hidden";
+const TIME = "w-34 min-w-0 flex-[0_1_auto] px-2 ldap-narrow:[&::-webkit-calendar-picker-indicator]:hidden";
 function Ranges({ label, value, onChange }: { label: string; value: TimeRange[]; onChange: (next: TimeRange[]) => void }) {
   const t = useT();
   const add = () => {
@@ -304,7 +305,11 @@ function TimesTab({ config, set }: TabProps) {
         <SettingsBlock>
           <small>{t("Für einen Tag andere Zeiten, oder gar keine: zum Beispiel Urlaub.", "Other times for one day, or none at all: a holiday, for example.")}</small>
           {config.exceptions.length < APPOINTMENT_LIMITS.exceptions && (
-            <button type="button" className="button compact justify-self-start" onClick={() => set({ exceptions: [...config.exceptions, { date: deviceToday(), ranges: [] }] })}>
+            <button type="button" className="button compact justify-self-start" onClick={(e) => {
+              const group = e.currentTarget.parentElement?.parentElement;
+              focusAdded(() => group?.querySelectorAll(".sd-block:has(> .date-field)"));
+              set({ exceptions: [...config.exceptions, { date: deviceToday(), ranges: [] }] });
+            }}>
               <Plus size={16} aria-hidden /> {t("Tag hinzufügen", "Add day")}
             </button>
           )}
@@ -399,7 +404,10 @@ function QuestionsTab({ config, set, address }: TabProps & { address: string }) 
         </SettingsGroup>
       ))}
       {config.questions.length < APPOINTMENT_LIMITS.questions && (
-        <button type="button" className="button self-start justify-self-start" onClick={() => set({ questions: [...config.questions, { id: newIdempotencyKey().slice(0, 40), label: t("Worum geht es?", "What is it about?"), kind: "short", required: false, options: [] }] })}>
+        <button type="button" className="button self-start justify-self-start" onClick={() => {
+          focusAdded(() => document.querySelectorAll(`[id^="${CSS.escape(id)}-"][id$="-label"]`));
+          set({ questions: [...config.questions, { id: newIdempotencyKey().slice(0, 40), label: t("Worum geht es?", "What is it about?"), kind: "short", required: false, options: [] }] });
+        }}>
           <Plus size={16} aria-hidden /> {t("Frage hinzufügen", "Add question")}
         </button>
       )}
@@ -460,7 +468,7 @@ function BookingTab({ config, set, targets }: TabProps & { targets: OwnAppointme
       <SettingsGroup title={t("Erinnerungen", "Reminders")}>
         <SettingsBlock>
           <small>{t("E-Mails an die Person, die gebucht hat.", "E-mails to the person who booked.")}</small>
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1" role="group" aria-label={t("Erinnerungen", "Reminders")}>
+          <span className="display-grid w-full grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-x-4 gap-y-2" role="group" aria-label={t("Erinnerungen", "Reminders")}>
             {[...new Set([...REMINDERS, ...config.reminders])]
               .sort((a, b) => b - a)
               .map((m) => (
@@ -474,7 +482,7 @@ function BookingTab({ config, set, targets }: TabProps & { targets: OwnAppointme
       </SettingsGroup>
       {(targets.length > 0 || config.contact) && (
         <SettingsGroup title={t("Kontakte", "Contacts")}>
-          <SettingsRow label={t("Besucher eintragen in", "Enter visitors in")} htmlFor={`${id}-contact`} hint={t("Name, E-Mail-Adresse und Telefonnummer. Wer mit dieser E-Mail-Adresse schon da ist, wird nicht doppelt angelegt, nur Leeres wird ergänzt.", "Name, e-mail address and phone number. Nobody is added twice under the same e-mail address, only what is empty is filled in.")}>
+          <SettingsRow label={t("Besucher eintragen in", "Enter visitors in")} htmlFor={`${id}-contact`} hint={t("Name, E-Mail-Adresse und Telefonnummer. Wer mit dieser E-Mail-Adresse schon da ist, bekommt keinen zweiten Eintrag, nur Leeres wird ergänzt.", "Name, e-mail address and phone number. Nobody is added twice under the same e-mail address, only what is empty is filled in.")}>
             <Select id={`${id}-contact`} value={config.contact?.pageId ?? ""} onChange={(e) => set({ contact: e.target.value ? { pageId: e.target.value } : null })}>
               <option value="">{t("Nicht eintragen", "Do not enter")}</option>
               {config.contact && !targets.some((x) => x.id === config.contact?.pageId) && <option value={config.contact.pageId}>{t("Datenbank ohne Zugriff", "Database without access")}</option>}
@@ -490,7 +498,7 @@ function BookingTab({ config, set, targets }: TabProps & { targets: OwnAppointme
               <small>
                 {config.confirm
                   ? t("Eingetragen wird mit den Rechten dessen, der den Termin hat. Wer in dieser Datenbank nicht schreiben darf, trägt auch niemanden ein.", "Entered with the rights of whoever has the appointment. Those who may not write to this database enter nobody.")
-                  : t("Ohne den Klick in der E-Mail ist die Adresse ungeprüft. Dann kommen nur neue Besucher dazu, an vorhandenen Einträgen ändert sich nichts.", "Without the click in the e-mail the address is not checked. Then only new visitors are added and existing entries stay unchanged.")}
+                  : t("Ohne den Klick in der E-Mail ist die Adresse ungeprüft. Dann kommen nur neue Besucher dazu, an vorhandenen Einträgen ändert sich nichts.", "Without the click in the e-mail the address is not checked. Then only new visitors are added and existing records stay unchanged.")}
               </small>
             </SettingsBlock>
           )}

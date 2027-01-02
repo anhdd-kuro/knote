@@ -2,11 +2,9 @@
 // What every section of the (user) settings needs: the bootstrap, saving,
 // errors and – for workspace owners – the workspace's invitations, groups,
 // grants and SSO mappings (/api/settings), loaded once for all sections.
-import { useCallback, createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useCallback, createContext, useContext, useMemo, type ReactNode } from "react";
 import type { z } from "zod";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import type { ThemeChoice } from "@/modules/appearance/theme";
 import type { Bootstrap } from "@/modules/shared/types";
 import { redactSecrets } from "@/modules/platform/redact";
@@ -14,6 +12,7 @@ import { classifyError } from "@/modules/shared/error-kinds";
 import { DONE_MS } from "@/modules/ui/confirmation";
 import { useSaveState } from "@/modules/ui/ui/form-primitives";
 import { api, ApiError, friendlyError, isOfflineNotice, offlineNotice, reportError } from "@/modules/ui/ui/ui";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import type { SsoMappingRow } from "@/modules/auth/ui/sso-mappings";
 
 export function settingsError(cause: unknown) {
@@ -102,6 +101,8 @@ type Ctx = UserSettingsProps & {
   owner: boolean;
   // /api/settings of the workspace; null until loaded and for non-owners.
   workspace: WorkspaceSettingsData | null;
+  // Why it could not be loaded: a list that is not there is not an empty one.
+  workspaceError: unknown;
   reload: () => Promise<void>;
   // A workspace command, then a reload; false when it failed (the error is
   // shown already).
@@ -119,33 +120,29 @@ export function UserSettingsProvider(props: ProviderProps) {
 function UserSettingsSession({ children, ...props }: ProviderProps) {
   const { boot, mutate, onError, onRefresh, onWorkspaceExit, theme, setTheme, describePlace } = props;
   const owner = boot.workspace.role === "owner";
-  const [workspace, setWorkspace] = useState<WorkspaceSettingsData | null>(null);
-  const read = useCallback(async (signal?: AbortSignal) => {
-    if (!owner) return null;
-    return api<WorkspaceSettingsData>(`/api/settings?workspace=${boot.workspace.id}`, undefined, {}, signal);
-  }, [owner, boot.workspace.id]);
-  useAbortableTask(read, { onSuccess: setWorkspace, onError: (cause) => onError(settingsError(cause)) });
-  const currentReadRef = useLiveRef(read);
-  const reload = useCallback(async () => {
-    if (!owner || currentReadRef.current !== read) return;
-    const data = await read();
-    if (currentReadRef.current === read) setWorkspace(data);
-  }, [owner, read, currentReadRef]);
-  const act = useCallback(async (b: SettingsCommand) => {
-    try {
-      await mutate({ workspaceId: boot.workspace.id, ...b });
-      await reload();
-      return true;
-    } catch (e) {
-      onError(settingsError(e));
-      return false;
-    }
-  }, [mutate, boot.workspace.id, reload, onError]);
+  const {
+    data: workspace,
+    error: workspaceError,
+    reload,
+  } = useLoad<WorkspaceSettingsData | null>(async () => (owner ? await api<WorkspaceSettingsData>(`/api/settings?workspace=${boot.workspace.id}`) : null), { key: `${boot.workspace.id} ${owner}`, onError });
+  const act = useCallback(
+    async (b: Record<string, unknown>) => {
+      try {
+        await mutate({ workspaceId: boot.workspace.id, ...b });
+        await reload();
+        return true;
+      } catch (e) {
+        onError((e as Error).message);
+        return false;
+      }
+    },
+    [mutate, boot.workspace.id, reload, onError],
+  );
   // One value per change, not per render: a render of the app above
   // re-renders no section that reads this.
   const value = useMemo(
-    () => ({ boot, mutate, onError, onRefresh, onWorkspaceExit, theme, setTheme, describePlace, owner, workspace: owner ? workspace : null, reload, act }),
-    [boot, mutate, onError, onRefresh, onWorkspaceExit, theme, setTheme, describePlace, owner, workspace, reload, act],
+    () => ({ boot, mutate, onError, onRefresh, onWorkspaceExit, theme, setTheme, describePlace, owner, workspace: owner ? workspace : null, workspaceError, reload, act }),
+    [boot, mutate, onError, onRefresh, onWorkspaceExit, theme, setTheme, describePlace, owner, workspace, workspaceError, reload, act],
   );
   return <UserSettingsContext.Provider value={value}>{children}</UserSettingsContext.Provider>;
 }

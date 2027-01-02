@@ -11,6 +11,8 @@ import { LOCALE_TAG, PAGE_LOCALE, tr } from "@/modules/i18n/locale-tag";
 import { useCallback, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { loadView } from "@/modules/ui/ui/load-view";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { useLoad } from "@/modules/ui/ui/use-load";
 import {
   CalendarBlank,
   CaretLeft,
@@ -38,6 +40,7 @@ import { moodFaces } from "../journal-trackers";
 import type { OverviewOptions } from "@/modules/shared/journal-overview";
 import type { PagePropertyDef } from "@/modules/shared/page-properties";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { focusAdded, focusSoon } from "@/modules/ui/ui/focus-after";
 
 // The AI summary of a review (Markdown rendering): loaded when asked for.
 const JournalAiSummary = dynamic(() => loadView(() => import("./journal-ai-summary").then((m) => m.JournalAiSummary), { quiet: true }), { ssr: false });
@@ -261,7 +264,11 @@ export function JournalSettingsDialog({
     setCurrent({ ...current, options: { ...options, eventDates: next } });
     if (!(await save({ options: { eventDates: next } }))) setCurrent(before);
   };
-  const trackersChanged = JSON.stringify(trackers) !== JSON.stringify(current.trackers);
+  const newTracker = t("Neuer Tracker", "New tracker");
+  // A new tracker without a name is left out; one that is there waits for its name.
+  const isNewTracker = (tracker: Tracker) => !current.trackers.some((x) => x.id === tracker.id);
+  const keptTrackers = trackers.filter((tracker) => tracker.name.trim() || !isNewTracker(tracker));
+  const trackersChanged = JSON.stringify(keptTrackers) !== JSON.stringify(current.trackers);
   const save = async (body: {
     template?: string;
     templateFromDay?: string;
@@ -471,21 +478,21 @@ export function JournalSettingsDialog({
                 {todayId && (
                   <button
                     type="button"
-                    className="text-button"
+                    className="button compact"
                     disabled={busy}
                     title={t("Der Inhalt des heutigen Tages wird zur Vorlage für jeden neuen Tag.", "Today's content becomes the template for every new day.")}
                     onClick={() => setTemplate({ templateFromDay: todayId }, t("Der heutige Tag ist jetzt die Vorlage.", "Today is now the template."))}
                   >
-                    {t("Heutigen Tag als Vorlage speichern", "Save today as template")}
+                    {t("Heute als Vorlage speichern", "Save today as template")}
                   </button>
                 )}
                 {workspaceId && (
-                  <button type="button" className="text-button" disabled={busy || savedLoading} aria-expanded={!!saved} aria-controls="journal-saved-templates" onClick={openSaved}>
+                  <button type="button" className="button compact" disabled={busy || savedLoading} aria-expanded={!!saved} aria-controls="journal-saved-templates" onClick={openSaved}>
                     {t("Aus Vorlage wählen …", "Choose from templates …")}
                   </button>
                 )}
                 {current.template && (
-                  <button type="button" className="text-button" disabled={busy} onClick={() => setTemplate({ template: "" }, t("Vorlage entfernt.", "Template removed."))}>
+                  <button type="button" className="button compact" disabled={busy} onClick={() => setTemplate({ template: "" }, t("Vorlage entfernt.", "Template removed."))}>
                     {t("Entfernen", "Remove")}
                   </button>
                 )}
@@ -600,11 +607,13 @@ export function JournalSettingsDialog({
                     <li key={tracker.id}>
                       <input
                         aria-label={t("Name des Trackers", "Tracker name")}
+                        placeholder={newTracker}
+                        autoFocus={!tracker.name && isNewTracker(tracker)}
                         value={tracker.name}
                         maxLength={40}
                         onChange={(e) => setTrackers(trackers.map((t, j) => (j === i ? { ...t, name: e.target.value } : t)))}
                       />
-                      <select
+                      <Select
                         aria-label={t("Art", "Kind")}
                         value={tracker.kind}
                         onChange={(e) => {
@@ -617,7 +626,7 @@ export function JournalSettingsDialog({
                             {kindNames[kind]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       {tracker.kind === "number" ? (
                         <input
                           aria-label={t("Einheit", "Unit")}
@@ -633,7 +642,7 @@ export function JournalSettingsDialog({
                       <button
                         type="button"
                         className="icon-button"
-                        aria-label={t(`${tracker.name} entfernen`, `Remove ${tracker.name}`)}
+                        aria-label={t(`${tracker.name || newTracker} entfernen`, `Remove ${tracker.name || newTracker}`)}
                         onClick={() => setTrackers(trackers.filter((_, j) => j !== i))}
                       >
                         <Trash size={16} />
@@ -653,7 +662,12 @@ export function JournalSettingsDialog({
                       type="button"
                       className="chip"
                       disabled={trackers.length >= 12}
-                      onClick={() => setTrackers([...trackers, { ...suggestion, id: idFor(suggestion.name) }])}
+                      onClick={(e) => {
+                        // The chosen chip goes: on to the others.
+                        const chips = e.currentTarget.parentElement;
+                        focusSoon(() => chips?.querySelector("button:enabled"), document.body);
+                        setTrackers([...trackers, { ...suggestion, id: idFor(suggestion.name) }]);
+                      }}
                     >
                       <Plus size={12} /> {suggestion.name}
                     </button>
@@ -662,7 +676,11 @@ export function JournalSettingsDialog({
                   type="button"
                   className="chip"
                   disabled={trackers.length >= 12}
-                  onClick={() => setTrackers([...trackers, { id: idFor("tracker"), name: t("Neuer Tracker", "New tracker"), kind: "scale" }])}
+                  onClick={(e) => {
+                    const block = e.currentTarget.closest(".journal-tracker-add")?.parentElement;
+                    focusAdded(() => block?.querySelector(".js-trackers")?.children);
+                    setTrackers([...trackers, { id: idFor("tracker"), name: "", kind: "scale" }]);
+                  }}
                 >
                   <Plus size={12} /> {t("Eigener", "Custom")}
                 </button>
@@ -676,11 +694,11 @@ export function JournalSettingsDialog({
                 <button
                   type="button"
                   className="button primary"
-                  disabled={busy || !trackersChanged || trackers.some((t) => !t.name.trim())}
+                  disabled={busy || keptTrackers.some((t) => !t.name.trim())}
                   onClick={() =>
                     save(
                       {
-                        trackers: trackers.map((t) => ({
+                        trackers: keptTrackers.map((t) => ({
                           ...t,
                           name: t.name.trim(),
                           ...(t.kind === "number" && t.unit?.trim() ? { unit: t.unit.trim() } : { unit: undefined }),
@@ -721,7 +739,7 @@ export function JournalSettingsDialog({
             <JournalSwitch
               label={t("An diesem Tag erledigt", "Completed this day")}
               hint={t(
-                "Unter jedem Tag die Datensätze aus Datenbanken, die an diesem Tag erledigt wurden – nur solche, die du sehen darfst. Wird nicht in den Tag kopiert.",
+                "Unter jedem Tag die Einträge aus Datenbanken, die an diesem Tag erledigt wurden – nur solche, die du sehen darfst. Wird nicht in den Tag kopiert.",
                 "Below each day the database records completed that day – only those you may see. Nothing is copied into the day.",
               )}
               checked={options.completed !== false}
@@ -744,7 +762,7 @@ export function JournalSettingsDialog({
                 wide
               >
                 <div className="journal-inline-form flex flex-wrap gap-fixed-6">
-                  <input type="url" placeholder="https://… .ics" value={ics} onChange={(e) => setIcs(e.target.value)} aria-label="iCal-Adresse" />
+                  <input type="url" placeholder="https://… .ics" value={ics} onChange={(e) => setIcs(e.target.value)} aria-label={t("iCal-Adresse", "iCal address")} />
                   <ConfirmButton
                     className="button"
                     disabled={busy || ics === (current.icsUrl || "")}
@@ -1081,8 +1099,12 @@ export function JournalReview({
   // The review of the period it was loaded for: after a switch of the
   // period the previous one's numbers never show under the new label, not
   // even for the render before the effect below starts the new load.
-  const [loaded, setLoaded] = useState<{ pageId: string; from: string; to: string; review: Review; signal: AbortSignal } | null>(null);
-  const review = loaded?.pageId === pageId && loaded.from === range.from && loaded.to === range.to ? loaded.review : null;
+  const {
+    data: review,
+    error: failed,
+    reload,
+    set: setReview,
+  } = useLoad(() => api<Review>(`/api/journals/${pageId}/review?from=${range.from}&to=${range.to}`), { key: `${pageId}:${range.from}:${range.to}` });
   // "Mit KI zusammenfassen" (#170): the period as an AI review, shown here
   // as a preview until it is saved or discarded.
   const ai = useAiAvailability("summarize", pageId);
@@ -1093,47 +1115,34 @@ export function JournalReview({
   // offers the page that is there (or, on purpose, a fresh one).
   const summarize = async (again = false) => {
     setCreating(true);
-    const work = async () => {
-      try {
-        const result = await api<{ id: string; existing: boolean }>("/api/command", {
-          action: "journal.summary",
-          pageId,
-          month: range.from.slice(0, 7),
-          ...(again && { again: true }),
-        });
-        if (result.existing) {
-          setLoaded((l) => (l && l.signal === loaded?.signal ? { ...l, review: { ...l.review, summaryId: result.id } } : l));
-          return;
-        }
-        await onChanged?.();
-        if (loaded && !loaded.signal.aborted) onOpen(result.id);
-      } catch (e) {
-        onError(journalError(e));
+    try {
+      const result = await api<{ id: string; existing: boolean }>("/api/command", {
+        action: "journal.summary",
+        pageId,
+        month: range.from.slice(0, 7),
+        again: again || undefined,
+      });
+      if (result.existing) {
+        setReview((r) => ({ ...r, summaryId: result.id }));
+        return;
       }
-    };
-    await work().finally(() => {
+      await onChanged?.();
+      onOpen(result.id);
+    } catch (e) {
+      onError(journalError(e));
+    } finally {
       setCreating(false);
-    });
+    }
   };
-  const loadReview = useCallback(async (signal: AbortSignal) => {
-    const review = await readJournal<Review>(`/api/journals/${pageId}/review?from=${range.from}&to=${range.to}`, signal);
-    return { pageId, from: range.from, to: range.to, review, signal };
-  }, [pageId, range.from, range.to]);
-  useAbortableTask(loadReview, {
-    onSuccess: setLoaded,
-    onError: (error) => onError(journalError(error)),
-  });
   const label =
     mode === "week"
       ? t(`Woche vom ${longDate(utc(range.from))} bis ${longDate(utc(range.to))}`, `Week from ${longDate(utc(range.from))} to ${longDate(utc(range.to))}`)
       : monthName.format(utc(range.from));
   const chooseMode = (next: "week" | "month") => {
     if (next === mode) return;
-    setLoaded(null);
     setMode(next);
   };
   const move = (n: number) => {
-    setLoaded(null);
     if (mode === "week") setAnchor(shiftDay(range.from, 7 * n));
     else {
       const d = utc(range.from);
@@ -1143,30 +1152,34 @@ export function JournalReview({
   return (
     <Modal open onClose={onClose} title={t("Rückblick", "Review")} wide sheet className="journal-review">
       <div className="journal-review-head flex items-center gap-fixed-8 flex-wrap mb-fixed-12">
-        <div className="journal-layout" role="group" aria-label={t("Zeitraum", "Period")}>
-          <button type="button" className={mode === "week" ? "active" : ""} aria-pressed={mode === "week"} onClick={() => chooseMode("week")}>
+        <div className="segmented" role="group" aria-label={t("Zeitraum", "Period")}>
+          <button type="button" aria-pressed={mode === "week"} onClick={() => chooseMode("week")}>
             {t("Woche", "Week")}
           </button>
-          <button type="button" className={mode === "month" ? "active" : ""} aria-pressed={mode === "month"} onClick={() => chooseMode("month")}>
+          <button type="button" aria-pressed={mode === "month"} onClick={() => chooseMode("month")}>
             {t("Monat", "Month")}
           </button>
         </div>
-        <button type="button" className="icon-button" aria-label={t("Früher", "Earlier")} onClick={() => move(-1)}>
-          <CaretLeft size={16} />
-        </button>
-        <strong>{label}</strong>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={t("Später", "Later")}
-          disabled={range.to >= today}
-          onClick={() => move(1)}
-        >
-          <CaretRight size={16} />
-        </button>
+        <div className="journal-review-period">
+          <button type="button" className="icon-button" aria-label={t("Früher", "Earlier")} onClick={() => move(-1)}>
+            <CaretLeft size={16} />
+          </button>
+          <strong>{label}</strong>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("Später", "Later")}
+            disabled={range.to >= today}
+            onClick={() => move(1)}
+          >
+            <CaretRight size={16} />
+          </button>
+        </div>
       </div>
       {!review ? (
-        <p className="muted">{t("Wird zusammengestellt …", "Compiling …")}</p>
+        <LoadState error={failed} onRetry={() => reload()} size="sm">
+          <p className="muted">{t("Wird zusammengestellt …", "Compiling …")}</p>
+        </LoadState>
       ) : !review.days.length ? (
         <div className="sd-empty display-grid justify-items-center gap-fixed-6 text-center journal-review-empty">
           <CalendarBlank size={28} aria-hidden />
@@ -1238,7 +1251,7 @@ export function JournalReview({
             </section>
           )}
           <section>
-            <h3>{t("Tage", "days")}</h3>
+            <h3>{t("Tage", "Days")}</h3>
             <div className="journal-review-days flex flex-wrap gap-fixed-6">
               {review.days.map((day) => (
                 <button key={day.id} type="button" className="chip" onClick={() => onOpen(day.id)}>
@@ -1265,7 +1278,7 @@ export function JournalReview({
               editable={editable}
               existingId={review.aiSummaryId || null}
               onSaved={async (id) => {
-                setLoaded((l) => (l && l.signal === loaded?.signal ? { ...l, review: { ...l.review, aiSummaryId: id } } : l));
+                setReview((r) => ({ ...r, aiSummaryId: id }));
                 await onChanged?.();
               }}
               onOpen={onOpen}

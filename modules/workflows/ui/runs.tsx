@@ -15,6 +15,7 @@ import { ArrowClockwise, ArrowLeft, Check, Clock, MagnifyingGlass, MinusCircle, 
 import { useLocale } from "@/modules/i18n/ui/i18n";
 import type { WorkflowErrorHandler } from "./workflow-error-handler";
 import { api } from "@/modules/ui/ui/ui";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { StatusBadge, type Tone } from "@/modules/ui/ui/form-primitives";
 import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import type { WorkflowGraph } from "@/modules/workflows/graph";
@@ -74,6 +75,7 @@ const FILTERS = [
   ["test", "Tests", "Tests"],
 ] as const;
 
+const RUNS_SHOWN = 100;
 export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; graph: WorkflowGraph | null; onOpen: (id: string) => void; onError: WorkflowErrorHandler }) {
   const t = useStableT();
   const locale = useLocale();
@@ -81,10 +83,10 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search, 300).trim();
   const session = useQuerySession();
-  const { data, refetch } = usePanelQuery(["workflow.runs", pageId, filter, query], async (signal) => {
+  const { data, refetch, error } = usePanelQuery(["workflow.runs", pageId, filter, query], async (signal) => {
     const q = [filter === "test" ? "mode=test" : filter ? `status=${filter}` : "", query ? `q=${encodeURIComponent(query)}` : ""].filter(Boolean).join("&");
     try {
-      return await api<{ runs: RunSummary[] }>(`/api/workflows/${pageId}/runs?limit=100${q ? `&${q}` : ""}`, undefined, {}, signal);
+      return await api<{ runs: RunSummary[] }>(`/api/workflows/${pageId}/runs?limit=${RUNS_SHOWN}${q ? `&${q}` : ""}`, undefined, {}, signal);
     } catch (error) {
       if (!signal.aborted) onError(error);
       throw error;
@@ -92,7 +94,7 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
   });
   useInterval(() => {
     if (document.visibilityState === "visible") return refetch({ cancelRefetch: false });
-  }, session ? 5000 : null);
+  }, session && data ? 5000 : null);
   const runs = data?.runs ?? null;
   const labels = new Map((graph?.nodes || []).map((n) => [n.id, n.label]));
   return (
@@ -111,7 +113,9 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
         </label>
       </div>
       {runs === null ? (
-        <p className="muted">{t("Läufe werden geladen …", "Loading runs …")}</p>
+        <LoadState size="sm" error={error} onRetry={() => refetch()}>
+          <p className="muted">{t("Läufe werden geladen …", "Loading runs …")}</p>
+        </LoadState>
       ) : !runs.length ? (
         <p className="muted px-0 py-6">{filter || query ? t("Keine Läufe mit diesem Filter.", "No runs with this filter.") : t("Noch keine Läufe. Ein Testlauf oder das erste Ereignis erscheint hier.", "No runs yet. A test run or the first event shows up here.")}</p>
       ) : (
@@ -143,6 +147,9 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
             );
           })}
         </ul>
+      )}
+      {runs && runs.length >= RUNS_SHOWN && (
+        <p className="muted text-md">{t(`Nur die neuesten ${RUNS_SHOWN} Läufe. Ältere findest du mit der Suche und den Filtern.`, `Only the latest ${RUNS_SHOWN} runs. Find older ones with the search and the filters.`)}</p>
       )}
     </section>
   );
@@ -248,7 +255,7 @@ export function RunView({
           {steps.map((s) => (
             <li key={s.id} className={cn(TIMELINE_ITEM, s.status === "succeeded" && "border-s-wf-ok", s.status === "failed" && "border-s-wf-fail")}>
               <details>
-                <summary className="cursor-pointer">
+                <summary className="fold-summary cursor-pointer">
                   <strong>{labels.get(s.nodeId) || s.nodeId}</strong>
                   {s.iteration && <span className="ms-1.5 rounded-[0.3125rem] bg-surface px-1.25 py-0 text-xs-plus">#{s.iteration.split(".").map((x) => Number(x) + 1).join(".")}</span>}
                   <span className="muted">
@@ -262,14 +269,14 @@ export function RunView({
                 {s.error && <p className={STEP_ERROR}>{localizedMessage(s.error, locale)}</p>}
                 {s.input?.config !== undefined && (
                   <>
-                    <h3 className={IO_HEADING}>{t("Eingabe", "Input")}</h3>
-                    <pre className={IO_PRE}>{JSON.stringify(s.input.config, null, 2)}</pre>
+                    <h2 className={IO_HEADING}>{t("Eingabe", "Input")}</h2>
+                    <pre tabIndex={0} role="region" aria-label={t("Eingabe", "Input")} className={IO_PRE}>{JSON.stringify(s.input.config, null, 2)}</pre>
                   </>
                 )}
                 {s.output !== null && s.output !== undefined && (
                   <>
-                    <h3 className={IO_HEADING}>{t("Ausgabe", "Output")}</h3>
-                    <pre className={IO_PRE}>{JSON.stringify(s.output, null, 2)}</pre>
+                    <h2 className={IO_HEADING}>{t("Ausgabe", "Output")}</h2>
+                    <pre tabIndex={0} role="region" aria-label={t("Ausgabe", "Output")} className={IO_PRE}>{JSON.stringify(s.output, null, 2)}</pre>
                   </>
                 )}
               </details>

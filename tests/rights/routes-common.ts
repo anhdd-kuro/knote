@@ -32,10 +32,16 @@ const { HttpError } = await import("../../modules/platform/http-error");
 const { readExportZip } = await import("../helpers/read-export-zip");
 const { routeMethod } = await import("../../modules/platform/api-routes");
 const route = await import("../../app/api/[...path]/route");
+const { drainSearchIndex } = await import("../../modules/search/search-index");
+const { run } = await import("../../modules/platform/db");
 // Each request is undone again, what it indexed for the search too: the index
 // is made once before, or a search on a slow machine answers with the part it
-// got to (modules/search/search-index.ts, INLINE_MS).
-await (await import("../../modules/search/search-index")).drainSearchIndex();
+// got to (modules/search/search-index.ts, INLINE_MS) and leaves the rest to the
+// background, which then writes in the middle of another case. By the first
+// case, as the files loaded after this one still make their content. What the
+// index leaves for the AI's search goes again (tests/rights/pages-content.ts).
+let index: Promise<unknown> | undefined;
+export const indexed = () => (index ??= drainSearchIndex().then(() => run("DELETE FROM ai_embed_dirty")));
 
 type Payload = JsonMembers | BodyInit | undefined;
 type Make = (c: Content, me: Identity) => Payload | Promise<Payload>;
@@ -294,8 +300,10 @@ async function checkGate(key: string, item: GateCase) {
 export async function runRoutes(routes: Routes) {
   for (const [key, cases] of Object.entries(routes))
     for (const item of [cases].flat())
-      await test(item.name ? `${key}, ${item.name}` : key, async () =>
-        "list" in item ? await checkList(key, item) : "link" in item ? await checkLink(key, item) : "gate" in item ? await checkGate(key, item) : await checkRoute(key, item));
+      await test(item.name ? `${key}, ${item.name}` : key, async () => {
+        await indexed();
+        return "list" in item ? await checkList(key, item) : "link" in item ? await checkLink(key, item) : "gate" in item ? await checkGate(key, item) : await checkRoute(key, item);
+      });
 }
 
 // Members without guests; whoever opens the shared page.

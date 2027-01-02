@@ -59,6 +59,7 @@ export function CollectDialog({ folderId, onClose }: { folderId: string; onClose
   const send = async (body: Command): Promise<CollectLink | true | null> => {
     setBusy(true);
     setError("");
+    setMessage("");
     try {
       const answer = await api<CollectLink | { ok: true }>("/api/command", { pageId: folderId, ...body });
       await refetch();
@@ -170,7 +171,7 @@ export function CollectDialog({ folderId, onClose }: { folderId: string; onClose
             </button>
           </>
         )}
-        <p role="status" className="sr-only">
+        <p role="status" className={message ? "text-muted-foreground" : "sr-only"}>
           {message}
         </p>
       </div>
@@ -308,7 +309,7 @@ function CollectForm({ link, busy, onSave, onCancel }: { link: CollectLink | nul
         <small className={cn(COLLECT_NOTE, "basis-full")}>{t("Ohne Auswahl kommt alles an, was auch du hochladen kannst.", "Without a choice everything arrives that you can upload yourself.")}</small>
       </fieldset>
       <details open={!valid || undefined}>
-        <summary className="min-h-8 cursor-pointer text-md hover-none:min-h-11">{t("Grenzen", "Limits")}</summary>
+        <summary className="fold-summary min-h-8 cursor-pointer text-md hover-none:min-h-11">{t("Grenzen", "Limits")}</summary>
         <div className="sh-grid-2 mt-2 display-grid at-sheet:gap-3">
           {limit("visitFiles", t("Dateien pro Besuch", "Files per visit"), COLLECT_LIMITS.visitFiles)}
           {limit("visitMb", t("MB pro Besuch", "MB per visit"), COLLECT_LIMITS.mb)}

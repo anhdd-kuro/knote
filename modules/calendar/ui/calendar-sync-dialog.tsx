@@ -3,7 +3,7 @@
 // 365 or CalDAV calendars a view with a date property is synced with
 // (modules/calendar/calendar-sync.ts). Personal: everyone maps their own calendar.
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
-import { calendarError } from "./calendar-error";
+import { calendarError, calendarLoadError } from "./calendar-error";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useRef, useState } from "react";
 import { CalendarCheck } from "@phosphor-icons/react";
@@ -14,6 +14,7 @@ import { MappingStatus, syncedAt } from "./calendar-mapping-status";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useSyncFollow, type SyncBefore } from "./calendar-sync-status";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
@@ -36,9 +37,12 @@ export function CalendarSyncModal({ pageId, fields, views, open, onClose }: { pa
 function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields: Field[]; views: View[] }) {
   const t = useT();
   const [status, setStatus] = useState<CalendarSyncStatus | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
   const [viewId, setViewId] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [calendars, setCalendars] = useState<CalendarInfo[] | null>(null);
+  const [calendarsFailed, setCalendarsFailed] = useState<Error | null>(null);
+  const [round, setRound] = useState(0);
   const [calendarId, setCalendarId] = useState("");
   const [acting, setActing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,6 +65,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
     reload,
     onSuccess: ({ result, first }) => {
       setRefreshing(false);
+      setFailed(null);
       setStatus(result);
       // The first time: start with a synced view and its calendar.
       if (started.current && result.connections.some((c) => c.id === connectionId)) return;
@@ -72,7 +77,8 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
     },
     onError: (e) => {
       setRefreshing(false);
-      setMessage(calendarError(e));
+      if (status) setMessage(calendarError(e));
+      else setFailed(calendarLoadError(e));
     },
   });
   // Back from "Kalender verbinden" (modules/calendar/ui/calendar-wizard.tsx).
@@ -81,7 +87,9 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
     if (connectionId) return api<{ calendars: CalendarInfo[] }>(`/api/calendar-sync/calendars?connection=${connectionId}`, undefined, {}, signal);
   }, [connectionId]);
   useAbortableTask(readCalendars, {
+    reload: round,
     onStart: () => {
+      setCalendarsFailed(null);
       setCalendars(null);
       setCalendarId("");
     },
@@ -92,10 +100,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
       wanted.current = "";
       setCalendarId(pick?.id || r.calendars.find((c) => c.primary)?.id || r.calendars[0]?.id || "");
     },
-    onError: (e) => {
-      setCalendars([]);
-      setMessage(calendarError(e));
-    },
+    onError: (e) => setCalendarsFailed(calendarLoadError(e)),
   });
   const follow = useSyncFollow(status, async () => {
     try {
@@ -142,7 +147,19 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
     load();
     return ok;
   };
-  if (!status) return <p className="muted">{message || t("Lädt …", "Loading …")}</p>;
+  if (!status)
+    return (
+      <LoadState
+        error={failed}
+        onRetry={() => {
+          setFailed(null);
+          load();
+        }}
+        size="sm"
+      >
+        <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+      </LoadState>
+    );
   const { dated, here, mapping, taken } = syncDialogState({ status, pageId, fields, views, viewId, connectionId, calendarId });
   const viewName = (id: string) => views.find((v) => v.id === id)?.name || id;
   // Picking a view shows the calendar it is synced with.
@@ -277,6 +294,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
               ))}
             </Select>
           </label>
+          {calendarsFailed !== null && <LoadFailed error={calendarsFailed} onRetry={() => setRound((n) => n + 1)} size="sm" />}
           {taken ? (
             // Not a dead end (#964): say where the calendar is synced and offer to move it here.
             <div className="calendar-sync-current display-grid gap-1.5 rounded-[0.5rem] border border-border px-3 py-2.5" role="note">
@@ -285,7 +303,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
               </p>
               <MappingStatus mapping={taken} />
               <div className="calendar-subscribe-actions flex flex-wrap gap-fixed-8">
-                <button className="button primary" disabled={busy || !!taken.syncing || !viewId} onClick={() => connect(true)}>
+                <button className="button primary" disabled={busy || !!taken.syncing || !viewId || !calendarId || !calendars} onClick={() => connect(true)}>
                   {t(`Hierher verschieben: ${quoted(viewName(viewId))}`, `Move here: ${quoted(viewName(viewId))}`)}
                 </button>
                 {taken.pageId !== pageId && (
@@ -297,7 +315,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
             </div>
           ) : (
             <div className="calendar-subscribe-actions flex flex-wrap gap-fixed-8">
-              <button className="button primary" disabled={busy || !!mapping?.syncing || !viewId || !calendarId} onClick={() => connect(false)}>
+              <button className="button primary" disabled={busy || !!mapping?.syncing || !viewId || !calendarId || !calendars} onClick={() => connect(false)}>
                 {mapping ? t("Speichern und synchronisieren", "Save and sync") : t("Verbinden", "Connect")}
               </button>
             </div>

@@ -39,7 +39,7 @@ import { recordSharesTable } from "@/modules/platform/db-schema/record-shares";
 import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
+import { fileLinksTable } from "@/modules/platform/db-schema/file-links";
 import { recordShareFieldsTable } from "./db-schema/record-share-fields";
 import { shareUploadsTable } from "./db-schema/share-uploads";
 import { HttpError } from "@/modules/platform/http-error";
@@ -395,7 +395,7 @@ async function requireRecordSharer(user: Identity, raw: Parameters<typeof target
     .from(rowsTable)
     .where(and(eq(rowsTable.id, b.rowId), eq(rowsTable.page_id, page.id)))
     .limit(1);
-  if (!row) throw new HttpError(404, "Datensatz nicht gefunden.");
+  if (!row) throw new HttpError(404, "Eintrag nicht gefunden.");
   await assertRowAccess(user, page, row, true);
   return { page, row, b };
 }

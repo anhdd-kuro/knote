@@ -210,7 +210,7 @@ function AiSummaryBody({ target }: { target: AiSummaryTarget }) {
               <CopyButton className="button compact" icon={<Copy size={14} />} value={() => cleanAnswer(answer)} onRefused={setStatus} />
             )}
             <button type="button" className="button compact" onClick={run}>
-              <ArrowClockwise size={14} /> {t("Erneut", "Retry")}
+              <ArrowClockwise size={14} /> {t("Erneut versuchen", "Try again")}
             </button>
           </>
         )}
@@ -231,9 +231,9 @@ export function AiSummaryPanel({ target, onClose }: { target: AiSummaryTarget; o
   return (
     <aside className="comments-panel w-85 ai-narrow:w-auto [&_.ai-preview]:max-h-none" aria-label={t("KI-Zusammenfassung", "AI summary")}>
       <header>
-        <h3 className="flex items-center gap-1.5">
+        <h2 className="flex items-center gap-1.5">
           <Sparkle size={16} weight="fill" aria-hidden className="text-primary" /> {t("Zusammenfassung", "Summary")}
-        </h3>
+        </h2>
         <button className="icon-button" aria-label={t("Zusammenfassung schließen", "Close summary")} onClick={onClose}>
           <X />
         </button>

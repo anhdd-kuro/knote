@@ -10,7 +10,7 @@
 // storage, the endpoints, OpenAPI, migration and report-once stay.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -25,7 +25,8 @@ const { id, run, one } = await import("../modules/platform/db");
 const db = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { setMailSender, flushMailQueue } = await import("../modules/notifications/mail");
+const { setMailSender } = await import("../modules/notifications/mail");
+const { mailsSent } = await import("./helpers/mail-queue");
 const { createApiToken } = await import("../modules/auth/api-tokens");
 const { registerMobileDevice } = await import("../modules/mobile/mobile-devices");
 const { setUserClock, setDeviceClock, deviceClock, userClockHours, personClockHours, visitorClockHours } = await import("../modules/notifications/user-clock");
@@ -121,6 +122,7 @@ test("the consumers pass the reader's clock", () => {
   assert.doesNotMatch(read("modules/shared/date-values.ts"), /from "\.\/clock/);
   for (const file of ["modules/databases/ui/row-document.tsx", "modules/auth/ui/setup-restore.tsx", "modules/calls/ui/call-history-views.tsx", "modules/screens/ui/record-activity.tsx"])
     assert.doesNotMatch(read(file), /toLocaleString\(\s*LOCALE_TAG\s*,?\s*\)/, file);
+  for (const file of ["modules/comments/ui/page-comment.tsx", "modules/app-shell/ui/topbar-edited.tsx"]) assert.doesNotMatch(read(file), /toLocaleString\(/, file);
 });
 
 test("dates of the inbox and fixed times of day stay in 24 hours", () => {
@@ -186,10 +188,10 @@ test("meeting invitations: every member's mail and notification in 24 hours", as
   await run("INSERT INTO members VALUES(?,?,?)", wid, cleo.id, "editor");
   await command(anna, { action: "workspace.modules", workspaceId: wid, turnOn: ["scheduling"] });
   const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-  await flushMailQueue(Date.now() + 1000);
+  await mailsSent();
   sent.splice(0);
   const m = createdResult(await command(anna, { action: "scheduling.create", workspaceId: wid, title: "Planning", start: `${day}T20:00`, timeZone: "UTC", duration: 30, members: [ben.id, cleo.id] }));
-  await flushMailQueue(Date.now() + 1000);
+  await mailsSent();
   const mailOf = (who: Identity) => sent.find((x) => x.to === who.email)!;
   assert.match(mailOf(ben).text, /20:00 – 20:30 \(UTC\)/, "Ben chose 24 hours");
   assert.match(mailOf(cleo).text, /20:00 – 20:30 \(UTC\)/, "Cleo's device reported 12 hours: still 24");
@@ -336,4 +338,16 @@ test("the endpoints are in the API table and the OpenAPI document", async () => 
   const doc = openApiDocument();
   assert.deepEqual(doc.paths["/api/me/clock"].get.security, [{ bearerAuth: [] }, { deviceToken: [] }]);
   assert.ok(doc.paths["/api/me/device-clock"].put.responses["204"]);
+});
+
+test("mail shows its times in the person's clock as well", () => {
+  const files = readdirSync(new URL("../modules/mail/ui", import.meta.url)).map((name) => `modules/mail/ui/${name}`);
+  const own = [...files, "modules/mail/ui/record-mail.tsx"].flatMap((file) =>
+    read(file)
+      .split("\n")
+      .filter((line) => /(timeStyle|hour): "/.test(line) && !/clockOptions\(|formatDateTime\(/.test(line))
+      .map((line) => `${file}: ${line.trim()}`),
+  );
+  // Only the line above a quoted or forwarded text, which goes to others.
+  assert.deepEqual(own.map((line) => line.split(":")[0]), ["modules/mail/ui/mail-compose.tsx"], own.join("\n"));
 });

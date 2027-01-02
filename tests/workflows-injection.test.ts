@@ -2,7 +2,7 @@
 // workflow's own workspace although the runner belongs to others too (the
 // nodes resolve a page, database or record from a placeholder – a form
 // answer, an e-mail, an AI answer). The same on SQLite and PostgreSQL.
-import type { WorkflowNode, WorkflowSettings } from "../modules/workflows/graph";
+import type { WorkflowNode, WorkflowGraph } from "../modules/workflows/graph";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -30,7 +30,7 @@ const ownRow = createdResult(await act({ action: "row.create", pageId: dbId, cel
 const lastRun = async (pageId: string) => (await runsOf(pageId)).at(-1)!;
 const { untrustedTargetIssues, untrustedOrigin, needsUntrustedSetting } = await import("../modules/workflows/provenance");
 const { parseGraph } = await import("../modules/workflows/graph");
-const graphOf = (g: { nodes: unknown[]; edges: unknown[] }, settings: Partial<WorkflowSettings> = {}) => parseGraph({ ...g, settings: { timeZone: "UTC", ...settings } });
+const graphOf = (g: { nodes: unknown[]; edges: unknown[] }, settings: Partial<WorkflowGraph["settings"]> = {}) => parseGraph({ ...g, settings: { timeZone: "UTC", ...settings } });
 const codes = (g: ReturnType<typeof graphOf>) => untrustedTargetIssues(g).map((i) => `${i.level}:${i.code}:${i.nodeId}:${i.params?.node}`);
 const input = { inputs: [{ name: "ziel", type: "text", required: false }] };
 

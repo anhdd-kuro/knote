@@ -14,7 +14,7 @@ import { all } from "@/modules/platform/db";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { pageShielded } from "@/modules/page-locks/page-locks";
 import { encryptedSpace } from "@/modules/auth/e2ee-server";
-import { htmlText } from "./search-index";
+import { excerptText } from "./search-index";
 import type { Identity, Page } from "@/modules/shared/types";
 import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
@@ -58,7 +58,7 @@ export async function pageExcerpts(user: Identity, ids: readonly string[]): Prom
   const out: Record<string, string> = {};
   for (const row of rows) {
     // The prefix may end inside a tag: that half tag is no text.
-    const text = excerptOf(htmlText(await withRecordValues(user, await labelsFor(user, (row.html || "").replace(/<a\b(?:(?!<\/a>)[\s\S])*$|<[^>]*$/, "")))));
+    const text = excerptOf(excerptText(await withRecordValues(user, await labelsFor(user, (row.html || "").replace(/<a\b(?:(?!<\/a>)[\s\S])*$|<[^>]*$/, "")))));
     if (text) out[row.page_id] = text;
   }
   return out;

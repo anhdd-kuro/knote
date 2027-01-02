@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Param } from "../modules/platform/db-driver";
+import type { Param } from "../modules/platform/db-driver/types";
 import { nowText } from "../modules/platform/db-driver/dialect";
 import { test } from "node:test";
 import assert from "node:assert/strict";

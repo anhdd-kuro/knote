@@ -126,14 +126,18 @@ test("switching accounts discards late calendars and blocks mapping on a failed 
 
 test("subscription failures stay visible and CalDAV copy refusal selects the credential only in its own view", async (t) => {
   let attempts = 0;
+  let reads = 0;
   respond = async (url) => {
-    if (url.pathname === "/api/calendar-feed") return Promise.reject(null);
+    if (url.pathname === "/api/calendar-feed") return ++reads === 1 ? Promise.reject(null) : win.Response.json({ active: false });
     if (++attempts === 1) return Promise.reject({ message: "private server" });
     return win.Response.json({ server: "server", username: "name", password: "secret", calendar: "address" });
   };
   const render = await mount(t, h(CalendarSubscribe, { pageId: "page", viewId: "one" }));
   await act(async () => button("Subscribe").click());
-  assert.equal(document.querySelector('[role="status"]')?.textContent, "That did not work. Try again.");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Try again/);
+  await act(async () => button("Try again").click());
+  assert.equal(reads, 2);
+  assert.equal(document.querySelector('[role="alert"]'), null);
   await act(async () => button("Set up access").click());
   assert.equal(document.querySelector('[role="alert"]')?.textContent, "That did not work. Try again.");
   await act(async () => button("Set up access").click());
@@ -163,7 +167,7 @@ test("a rejected profile download keeps the chosen calendar and releases the but
   assert.equal(document.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked, true);
 });
 
-test("a late feed read keeps a new link visible and an old view's new link never appears in another view", async (t) => {
+test("creating a link waits for the feed read and an old view's new link never appears in another view", async (t) => {
   const feed = Promise.withResolvers<BrowserResponse>();
   const link = Promise.withResolvers<BrowserResponse>();
   let reads = 0;
@@ -178,8 +182,10 @@ test("a late feed read keeps a new link visible and an old view's new link never
   };
   const render = await mount(t, h(CalendarSubscribe, { pageId: "page", viewId: "one" }));
   await act(async () => button("Subscribe").click());
-  await act(async () => button("Create link").click());
+  assert.equal(writes, 0);
+  assert.ok(![...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create link"));
   await act(async () => feed.resolve(win.Response.json({ active: false })));
+  await act(async () => button("Create link").click());
   assert.equal(document.querySelector<HTMLInputElement>('input[aria-label="Subscription link"]')?.value, "https://flowplan.test/token");
   await render(h(CalendarSubscribe, { pageId: "page", viewId: "two" }));
   await act(async () => button("Create link").click());

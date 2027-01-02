@@ -236,7 +236,6 @@ export async function commsLive(now = Date.now()) {
     activeChannelsToday: await firstNumber(orm.select({ n: count() }).from(c).where(gte(c.last_message_at, startOfDay(now)))),
   };
 }
-export type CommsLive = Awaited<ReturnType<typeof commsLive>>;
 
 // The local Whisper (CALLS_WHISPER_URL, or WHISPER_URL without a key): any
 // HTTP answer below 500 counts as reachable. At most once a minute.
@@ -288,7 +287,6 @@ export async function commsHealth(now = Date.now()) {
     whisper: { ...(await whisperHealth(now)), transcription: media.transcription },
   };
 }
-export type CommsHealth = Awaited<ReturnType<typeof commsHealth>>;
 
 export type CommsRange = "day" | "week" | "month";
 export const COMMS_RANGES: CommsRange[] = ["day", "week", "month"];

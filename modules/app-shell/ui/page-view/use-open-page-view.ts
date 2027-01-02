@@ -43,7 +43,7 @@ export function useOpenPageView({ core, env, frames, paletteHandle, prefs, short
     }
     palette.current?.hide();
     setShortcuts(false);
-    setPresenting({ html: readHtml(), title: d.page.title || t("Ohne Titel", "Untitled") });
+    setPresenting({ pageId: d.page.id, encrypted: !!d.encrypted, html: readHtml(), title: d.page.title || t("Ohne Titel", "Untitled") });
   };
   // On a display of the workspace (#1479), where one is opened for it.
   const presentDisplays = !!boot.instance?.presentDisplays;

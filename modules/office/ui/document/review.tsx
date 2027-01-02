@@ -5,11 +5,12 @@
 import { useMemo, useRef, useState } from "react";
 import { ArrowUUpLeft, Check, CheckCircle, PencilLine, Trash, X } from "@phosphor-icons/react";
 import type { CommentsSlice, SelectionCapture, TrackChangesSlice } from "superdoc/ui";
-import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { useT } from "@/modules/i18n/ui/i18n";
 import { Avatar } from "@/modules/ui/ui/ui";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import type { Run } from "./run";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { replaced } from "./replaced";
 import { isComment } from "./view";
 import type { DocView } from "./core";
@@ -24,7 +25,6 @@ const QUOTE = "block truncate rounded-none border-l-2 border-border p-0 pl-2 tex
 
 export function Review({ view, me, readOnly, run, draft, endDraft, close }: { view: DocView; me: { name: string }; readOnly: boolean; run: Run; draft: NewComment | null; endDraft: () => void; close: () => void }) {
   const t = useT();
-  const locale = useLocale();
   const [comments, setComments] = useState<Comment[]>([]);
   const [changes, setChanges] = useState<Change[]>([]);
   const [active, setActive] = useState<string[]>([]);
@@ -49,7 +49,7 @@ export function Review({ view, me, readOnly, run, draft, endDraft, close }: { vi
   }, [comments]);
   const when = (time: number | string | undefined) => {
     const date = time ? new Date(time) : null;
-    return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(locale, { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "";
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(LOCALE_TAG, { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "";
   };
   // Two people of one name get a code behind it in the file.
   const by = (name: string | undefined, time: number | string | undefined) => (

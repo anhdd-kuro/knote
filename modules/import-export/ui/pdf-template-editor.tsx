@@ -114,6 +114,7 @@ export function PdfTemplateEditor({
   const [pane, setPane] = useState<"source" | "preview">("source");
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   // The previews one after the other: the server makes one PDF per person
   // at a time, so the next waits until the last has answered.
   const previewTurn = useRef<Promise<void>>(Promise.resolve());
@@ -140,7 +141,7 @@ export function PdfTemplateEditor({
             databaseId: chosen.databaseId,
           }
         : {
-            name: t("Neue Vorlage", "New template"),
+            name: "",
             source: result.starter,
             logo: "",
             isDefault: !!databaseId,
@@ -149,7 +150,7 @@ export function PdfTemplateEditor({
       setDraft(next);
       setSaved(JSON.stringify(next));
     },
-    [workspaceId, databaseId, t],
+    [workspaceId, databaseId],
   );
   const firstLoad = useCallback(() => load(), [load]);
   useAbortableTask(firstLoad, { onError: reportError });
@@ -228,10 +229,11 @@ export function PdfTemplateEditor({
   const leave = async (then: () => void) => {
     if (!changed || (await confirmDiscard())) then();
   };
-  const show = (next: Draft) =>
+  const show = (next: Draft, then?: () => void) =>
     leave(() => {
       setDraft(next);
       setSaved(JSON.stringify(next));
+      then?.();
     });
   async function save() {
     if (!draft) return;
@@ -367,13 +369,16 @@ export function PdfTemplateEditor({
             type="button"
             className="text-button"
             onClick={() =>
-              { show({
-                name: t("Neue Vorlage", "New template"),
-                source: starter,
-                logo: "",
-                isDefault: !!databaseId && !list.length,
-                databaseId,
-              }).catch(reportError); }
+              { show(
+                {
+                  name: "",
+                  source: starter,
+                  logo: "",
+                  isDefault: !!databaseId && !list.length,
+                  databaseId,
+                },
+                () => requestAnimationFrame(() => nameField.current?.focus()),
+              ).catch(reportError); }
             }
           >
             <Plus size={14} aria-hidden /> {t("Neue Vorlage", "New template")}
@@ -390,7 +395,9 @@ export function PdfTemplateEditor({
             <label className="pdf-template-field">
               <span>{t("Name", "Name")}</span>
               <input
+                ref={nameField}
                 value={draft.name}
+                placeholder={t("Neue Vorlage", "New template")}
                 maxLength={80}
                 disabled={!editable}
                 onChange={(e) => set({ name: e.target.value })}

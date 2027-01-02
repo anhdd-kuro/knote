@@ -19,7 +19,7 @@ import { nativeScan, nativeScanAvailable } from "@/modules/ui/native-app";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { layerHost, takeTextEscape } from "@/modules/ui/ui/layer-host";
 import type { BlockHit as BlockSearchHit } from "@/modules/documents/block-links";
-import { MentionPicker, linkJournalDay, type MentionChoice, type ReferenceOptionProps } from "@/modules/documents/ui/mention-picker";
+import { MentionPicker, linkJournalDay, useServerHits, type MentionChoice, type ReferenceOptionProps } from "@/modules/documents/ui/mention-picker";
 import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { DateChipDialog } from "@/modules/documents/ui/date-chip-dialog";
 import { DATE_CHIP, DateChip, chipValue } from "@/modules/document-model/date-chip-node";
@@ -67,6 +67,7 @@ import {
   SuggestChanges,
 } from "@/modules/document-model/suggestions";
 import { syncedBlockNode, type PagePlace, type SyncedContext } from "@/modules/documents/ui/synced-block";
+import { dialogMarksPlugin } from "@/modules/editor-kit/dialog-marks";
 import { meetingNode, MeetingCiteView, MeetingTranscriptView, type MeetingContext } from "@/modules/meetings/ui/meeting-block";
 import { MeetingAgenda, MeetingSegmentNode, MeetingSummary } from "@/modules/document-model/meeting-schema";
 import { VoiceRecorder } from "@/modules/transcription/ui/voice-recorder";
@@ -103,6 +104,8 @@ import {
 } from "@/modules/document-model/block-ids";
 import { BlockIds, HeadingLinks } from "@/modules/document-model/block-ids-plugin";
 import { showToast, showUndo } from "@/modules/ui/ui/toast";
+import { opensKeyboard } from "@/modules/ui/ui/dialog-focus";
+import { useNextRow } from "@/modules/ui/ui/focus-after";
 import { documentStoreName, DOCUMENT_FORMAT, formatHeaders } from "@/modules/shared/document-format";
 import { markUnsent, rescueOlderGenerations } from "@/modules/documents/ui/unsent-rescue";
 import { accountHeaders, openWriter, type Writer } from "@/modules/unsent/ui/unsent-store";
@@ -128,7 +131,7 @@ import {
   DiagramEditorDialog,
   type DiagramTarget,
 } from "@/modules/editor-kit/ui/mermaid-editor";
-import { DEFAULT_DIAGRAM } from "@/modules/document-model/mermaid-source";
+import { exampleDiagram } from "@/modules/document-model/mermaid-source";
 import { drawioNodeView, DrawioEditorDialog, type DrawioTarget } from "@/modules/drawio/ui/drawio-editor";
 import { drawioEditor, drawioOpenQueued, takeDrawioOpen } from "@/modules/drawio/editor-session";
 import { DocumentBlockControls } from "@/modules/documents/ui/document-block-controls";
@@ -260,6 +263,8 @@ import {
   Table as TableIcon,
   PresentationChart,
   Scribble,
+  ArrowDown,
+  ArrowUp,
   ArrowUUpLeft,
   ArrowUUpRight,
   TextHOne,
@@ -364,7 +369,7 @@ import { Footnote, footnoteText, MAX_FOOTNOTE, type FootnoteEdit } from "@/modul
 import { heldNode, heldRange, holdNode, holdRange, type HeldNode, type HeldRange } from "@/modules/editor-kit/held-position";
 import { followSlash } from "@/modules/editor-kit/slash-follow";
 import { beginUndoStep } from "@/modules/editor-kit/node-target";
-import { applyLinkEdit, linkTarget, removeLink, targetFits, type LinkTarget } from "@/modules/documents/link-edit";
+import { applyLinkEdit, linkTarget, removeLink, targetFits, typedAddress, type LinkTarget } from "@/modules/documents/link-edit";
 import { BlockDirectionExtension } from "@/modules/document-model/text-direction";
 import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
 import { BlockColorAttribute } from "@/modules/document-model/block-colors";
@@ -881,7 +886,15 @@ function TiptapSession({
   const [references, setReferences] = useState(false),
     [referenceQuery, setReferenceQuery] = useState(""),
     [embed, setEmbed] = useState(false),
-    [embedUrl, setEmbedUrl] = useState("");
+    [embedUrl, setEmbedUrl] = useState(""),
+    [embedBusy, setEmbedBusy] = useState(false);
+  // The embed being looked up; closing the dialog gives it up.
+  const embedRun = useRef(0);
+  const closeEmbed = () => {
+    embedRun.current++;
+    setEmbedBusy(false);
+    setEmbed(false);
+  };
   // The mention dialog was opened by typing "@" (not from the "/" menu):
   // Escape, or Enter without a hit, types the "@" and the search instead.
   const referenceByAt = useRef(false);
@@ -963,6 +976,11 @@ function TiptapSession({
   // "Vorschlagen": changes become suggestions others can accept or reject.
   const [suggesting, setSuggesting] = useState(false);
   const [suggestionList, setSuggestionList] = useState(false);
+  // Accepted or rejected, a suggestion's row goes: the same button of the next
+  // one has the focus, after the last one the text (not on a touch screen,
+  // where that opens the keyboard).
+  const suggestionBar = useRef<HTMLDivElement>(null);
+  const suggestionButton = useRef("");
   const [syncedPicker, setSyncedPicker] = useState<
     { id: string; preview: string; origin: string }[] | null
   >(null);
@@ -1292,6 +1310,7 @@ function TiptapSession({
         // Marks the text the writing assistant works on (modules/editor-kit/target.ts) and
         // briefly what it inserted (modules/ai/insert.ts).
         Extension.create({ name: "aiTarget", addProseMirrorPlugins: () => [aiTargetPlugin, aiInsertedPlugin] }),
+        Extension.create({ name: "dialogMarks", addProseMirrorPlugins: () => [dialogMarksPlugin()] }),
         // Files on their way to the server (#561).
         UploadPlaceholders,
       ],
@@ -1307,6 +1326,7 @@ function TiptapSession({
         attributes: {
           class: "document-editor",
           "aria-label": t("Dokumentinhalt", "Document content"),
+          ...(!embedded && !rowId && { "aria-description": t("Esc, Esc, Tab verlässt den Text", "Esc, Esc, Tab leaves the text") }),
         },
         // With the on-screen keyboard docked, the caret stays above it and
         // its toolbar (#181, modules/documents/ui/keep-caret.ts).
@@ -1634,7 +1654,7 @@ function TiptapSession({
       title = String(first.attrs.title || "").trim();
       content = [...first.content.content];
     } else title = first.textContent.replace(/\s+/g, " ").trim();
-    title = title.slice(0, 200) || t("Unbenannt", "Untitled");
+    title = title.slice(0, 200) || t("Ohne Titel", "Untitled");
     // A record just made has to be on the server before a page goes below it.
     if (rowId && !(await ensureCreated())) return;
     const created = await api<{ id: string }>("/api/command", {
@@ -2848,8 +2868,10 @@ function TiptapSession({
   // A voice note: the audio, below it the spoken words (from the server's
   // transcription, or from the app's on the device) and, when asked, the
   // AI's summary or tasks.
-  const insertVoice = async (file: File, toText: boolean, summarize: boolean, actions: boolean, transcript: Transcript | null = null, seconds?: number) => {
-    await upload(file);
+  // `uploaded`: the audio is on the page (not called when that failed).
+  const insertVoice = async (file: File, toText: boolean, summarize: boolean, actions: boolean, transcript: Transcript | null = null, seconds?: number, uploaded?: () => void) => {
+    if (!(await upload(file))) return;
+    uploaded?.();
     if (!toText) return;
     onStatus("transcribing");
     const transcribe = async () => {
@@ -3304,7 +3326,7 @@ function TiptapSession({
       keywords: ["mermaid", "diagramm", "flowchart", "chart"],
       description: t("Abläufe, Sequenzen und Beziehungen", "Flows, sequences and relationships"),
       icon: Code,
-      run: () => setDiagram({ source: DEFAULT_DIAGRAM }),
+      run: () => setDiagram({ source: exampleDiagram() }),
     },
     {
       id: "flow",
@@ -4093,6 +4115,11 @@ function TiptapSession({
   }
   // The link dialog works on the selection grown to the whole link it
   // touches: text and address prefilled (#530).
+  const nextSuggestion = useNextRow(() => {
+    const buttons = suggestionBar.current?.querySelectorAll<HTMLElement>(`.suggestion-actions ${suggestionButton.current || "button"}`);
+    const text = editor && !editor.isDestroyed ? editor.view.dom : null;
+    return buttons?.length || !text || opensKeyboard(text) ? buttons : [text];
+  });
   const openLinkDialog = () => {
     if (!editor || editor.isDestroyed) return;
     const target = linkTarget(editor.state);
@@ -4125,10 +4152,10 @@ function TiptapSession({
   }, [editor]);
   // The mention dialog's hits in the order they are shown; mouse and
   // keyboard pick through the same list.
-  const referenceBlockHits = useBlockReferences(workspaceId, references ? referenceQuery : "", pageId);
+  const referenceBlockSearch = useBlockReferences(workspaceId, references ? referenceQuery : "", pageId);
   const referenceBlocks = [
     ...ownHeadingReferences(rowId ? [] : headings, referenceQuery, pageId, host?.title || ""),
-    ...referenceBlockHits,
+    ...referenceBlockSearch.hits,
   ];
   const pickBlock = async (hit: BlockHit) => {
     try {
@@ -4717,13 +4744,13 @@ function TiptapSession({
                 ),
                 align: () => <AlignMenu editor={editor} />,
                 blockUp: () => (
-                  <button title={t("Block nach oben", "Move block up")} onClick={() => moveBlock(-1)}>
-                    ↑
+                  <button title={t("Block nach oben", "Move block up")} aria-label={t("Block nach oben", "Move block up")} onClick={() => moveBlock(-1)}>
+                    <ArrowUp />
                   </button>
                 ),
                 blockDown: () => (
-                  <button title={t("Block nach unten", "Move block down")} onClick={() => moveBlock(1)}>
-                    ↓
+                  <button title={t("Block nach unten", "Move block down")} aria-label={t("Block nach unten", "Move block down")} onClick={() => moveBlock(1)}>
+                    <ArrowDown />
                   </button>
                 ),
                 indent: () => (
@@ -4810,8 +4837,8 @@ function TiptapSession({
                 bulletList: { label: t("Aufzählung", "Bulleted list"), icon: <ListBullets />, run: () => chain()?.toggleBulletList().run(), active: !!activeFormats?.bulletList },
                 orderedList: { label: t("Nummerierte Liste", "Numbered list"), icon: <ListNumbers />, run: () => chain()?.toggleOrderedList().run(), active: !!activeFormats?.orderedList },
                 taskList: { label: t("Aufgabenliste", "Task list"), icon: <CheckSquare />, run: () => chain()?.toggleTaskList().run(), active: !!activeFormats?.taskList },
-                blockUp: { label: t("Block nach oben", "Move block up"), icon: <span aria-hidden>↑</span>, run: () => moveBlock(-1) },
-                blockDown: { label: t("Block nach unten", "Move block down"), icon: <span aria-hidden>↓</span>, run: () => moveBlock(1) },
+                blockUp: { label: t("Block nach oben", "Move block up"), icon: <ArrowUp />, run: () => moveBlock(-1) },
+                blockDown: { label: t("Block nach unten", "Move block down"), icon: <ArrowDown />, run: () => moveBlock(1) },
                 indent: { label: t("Einrücken", "Indent"), icon: <TextIndent />, run: () => shiftText(false), disabled: !shiftable?.includes("i") },
                 outdent: { label: t("Ausrücken", "Outdent"), icon: <TextOutdent />, run: () => shiftText(true), disabled: !shiftable?.includes("o") },
                 inlineMath: { label: t("Inline-Formel", "Inline formula"), icon: <FunctionIcon />, run: openInlineMath },
@@ -4925,24 +4952,31 @@ function TiptapSession({
           const apply = (accept: boolean, test: (a: { id: string; kind: string }) => boolean) =>
             editor.view.dispatch(resolveSuggestions(editor.state, accept, test));
           return (
-            <div className="suggestion-bar" role="region" aria-label={t("Vorschläge", "Suggestions")}>
+            <div className="suggestion-bar" ref={suggestionBar} role="region" aria-label={t("Vorschläge", "Suggestions")}>
               <button type="button" className="suggestion-count" aria-expanded={suggestionList} onClick={() => setSuggestionList(!suggestionList)}>
                 <PencilLine size={15} />
                 {ids.size} {ids.size === 1 ? t("Vorschlag", "Suggestion") : t("Vorschläge", "Suggestions")}
               </button>
               {editable && (
                 <>
-                  <button type="button" className="text-button" onClick={() => apply(true, () => true)}>
+                  <button type="button" className="text-button" onClick={() => (nextSuggestion(suggestionBar.current), apply(true, () => true))}>
                     {t("Alle annehmen", "Accept all")}
                   </button>
-                  <button type="button" className="text-button" onClick={() => apply(false, () => true)}>
+                  <button type="button" className="text-button" onClick={() => (nextSuggestion(suggestionBar.current), apply(false, () => true))}>
                     {t("Alle ablehnen", "Reject all")}
                   </button>
                 </>
               )}
               {suggestionList && (
                 <ul className="suggestion-list">
-                  {groups.map((g) => (
+                  {groups.map((g) => {
+                    const text = g.text.length > 80 ? `${g.text.slice(0, 78)}…` : g.text;
+                    const decide = (button: HTMLElement, accept: boolean) => {
+                      suggestionButton.current = accept ? "button:first-child" : "button:last-child";
+                      nextSuggestion(button.closest("li"));
+                      apply(accept, (a) => a.id === g.id);
+                    };
+                    return (
                     <li key={`${g.id}:${g.kind}`} className={`suggestion-item ${g.kind}`}>
                       <button
                         type="button"
@@ -4955,20 +4989,21 @@ function TiptapSession({
                       >
                         <strong>{g.name || t("Jemand", "Someone")}</strong>
                         <span>{g.kind === "insert" ? t("fügt ein", "inserts") : t("löscht", "deletes")}</span>
-                        <q>{g.text.length > 80 ? `${g.text.slice(0, 78)}…` : g.text}</q>
+                        <q>{text}</q>
                       </button>
                       {editable && (
                         <span className="suggestion-actions">
-                          <button type="button" aria-label={t("Annehmen", "Accept")} title={t("Annehmen", "Accept")} onClick={() => apply(true, (a) => a.id === g.id)}>
+                          <button type="button" aria-label={t(`Annehmen: ${text}`, `Accept: ${text}`)} title={t("Annehmen", "Accept")} onClick={(e) => decide(e.currentTarget, true)}>
                             <Check size={15} />
                           </button>
-                          <button type="button" aria-label={t("Ablehnen", "Reject")} title={t("Ablehnen", "Reject")} onClick={() => apply(false, (a) => a.id === g.id)}>
+                          <button type="button" aria-label={t(`Ablehnen: ${text}`, `Reject: ${text}`)} title={t("Ablehnen", "Reject")} onClick={(e) => decide(e.currentTarget, false)}>
                             <X size={15} />
                           </button>
                         </span>
                       )}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -5303,10 +5338,11 @@ function TiptapSession({
         summarizeHint={aiBlockedHint}
         actions={embedded || rowId ? "hidden" : aiActions}
         onClose={() => setVoice(false)}
-        onInsert={(file, toText, summarize, actions, seconds, transcript) => {
-          setVoice(false);
-          runAction(insertVoice(file, toText, summarize, actions, transcript, seconds));
-        }}
+        onInsert={(file, toText, summarize, actions, seconds, transcript) =>
+          new Promise<void>((done) => {
+            insertVoice(file, toText, summarize, actions, transcript, seconds, () => (setVoice(false), done())).catch((error) => actionFailed(error)).finally(done);
+          })
+        }
       />
       {aiWorkspace && <AiResultsPanel workspaceId={aiWorkspace} request={transcriptActions} onClose={() => setTranscriptActions(null)} />}
       <Modal sheet
@@ -5323,12 +5359,12 @@ function TiptapSession({
             syncedPicker.map((block) => (
               <button key={block.id} className="synced-choice display-grid gap-fixed-2 w-full p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] text-left" onClick={() => insertSynced(block.id)}>
                 <strong>{block.preview}</strong>
-                {block.origin && <small>{t("aus „", "from “")}{block.origin}“</small>}
+                {block.origin && <small>{t(`aus „${block.origin}“`, `from “${block.origin}”`)}</small>}
               </button>
             ))
           ) : (
             <p className="muted">
-              {t("Noch keine synchronisierten Blöcke. Lege mit /sync einen an.", "No synced blocks yet. Create one with /sync.")}
+              {t("Noch keine synchronisierten Blöcke. Erstelle einen mit /sync.", "No synced blocks yet. Create one with /sync.")}
             </p>
           )}
         </div>
@@ -5494,7 +5530,7 @@ function TiptapSession({
                     if (!view) {
                       setLinkedProblem(
                         t(
-                          `„${source.label}“ hat keine Relation zu dieser Datenbank. Lege dort zuerst eine Relation an.`,
+                          `„${source.label}“ hat keine Relation zu dieser Datenbank. Erstelle dort zuerst eine Relation.`,
                           `“${source.label}” has no relation to this database. Add a relation there first.`,
                         ),
                       );
@@ -5549,8 +5585,9 @@ function TiptapSession({
           initialText={linkText}
           textEditable={!!linkEdit?.textEditable}
           editing={!!linkEdit?.href}
-          onApply={({ href, text }) => {
-            if (!(/^https?:\/\//i.test(href) || /^mailto:/i.test(href) || href.startsWith("/"))) {
+          onApply={({ href: address, text }) => {
+            const href = typedAddress(address);
+            if (!href) {
               onError(t("Bitte eine gültige URL eingeben.", "Please enter a valid URL."));
               return false;
             }
@@ -5647,6 +5684,7 @@ function TiptapSession({
         }
         extra={{
           items: referenceBlockItems,
+          search: referenceBlockSearch,
           render: (option) => <BlockReferences hits={referenceBlocks} labelId={`${blocksLabelId}-blocks`} option={option} />,
         }}
       />
@@ -5674,12 +5712,15 @@ function TiptapSession({
           editor?.commands.focus();
         }}
         open={embed}
-        onClose={() => setEmbed(false)}
+        onClose={closeEmbed}
         title={t("Inhalt einbetten", "Embed content")}
       >
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (embedBusy) return;
+            const run = ++embedRun.current;
+            setEmbedBusy(true);
             try {
               // A Nextcloud share link of a listed server (#1274): its card.
               const cloud = nextcloudShareOf(embedUrl, nextcloudConsentState().servers ?? []);
@@ -5688,7 +5729,7 @@ function TiptapSession({
                 const selection = editor?.state.selection;
                 if (selection instanceof NodeSelection) editor?.chain().focus().insertContentAt(selection.to, node).run();
                 else editor?.chain().focus().insertContent(node).run();
-                setEmbed(false);
+                closeEmbed();
                 return;
               }
               const known = embedFromUrl(embedUrl);
@@ -5706,6 +5747,7 @@ function TiptapSession({
                         image: string;
                       }
                   >(`/api/embed?url=${encodeURIComponent(embedUrl)}`);
+              if (run !== embedRun.current || editor?.isDestroyed) return;
               if (resolved.kind === "card") {
                 const { kind: _kind, ...card } = resolved;
                 const selection = editor?.state.selection;
@@ -5717,7 +5759,7 @@ function TiptapSession({
                     .insertContentAt(selection.to, node)
                     .run();
                 else editor?.chain().focus().insertContent(node).run();
-                setEmbed(false);
+                closeEmbed();
                 return;
               }
               const embedded = {
@@ -5742,8 +5784,10 @@ function TiptapSession({
                   .insertContentAt(selection.to, media)
                   .run();
               else editor?.chain().focus().insertContent(media).run();
-              setEmbed(false);
+              closeEmbed();
             } catch (err) {
+              if (run !== embedRun.current) return;
+              setEmbedBusy(false);
               actionFailed(err);
             }
           }}
@@ -5755,10 +5799,18 @@ function TiptapSession({
               type="text"
               inputMode="url"
               value={embedUrl}
+              readOnly={embedBusy}
               onChange={(e) => setEmbedUrl(e.target.value)}
             />
           </label>
-          <button className="button primary">{t("Einbetten", "Embed")}</button>
+          <div className="modal-actions">
+            <button type="button" className="button" onClick={closeEmbed}>
+              {t("Abbrechen", "Cancel")}
+            </button>
+            <button className="button primary" disabled={embedBusy}>
+              {embedBusy ? t("Wird geladen …", "Loading …") : t("Einbetten", "Embed")}
+            </button>
+          </div>
         </form>
       </Modal>
       <Modal sheet
@@ -5845,25 +5897,12 @@ function ownHeadingReferences(
     : [];
 }
 function useBlockReferences(workspaceId: string, query: string, pageId: string) {
-  const [hits, setHits] = useState<BlockSearchHit[]>([]);
   const term = query.trim();
-  useSubscription(() => {
-    if (!workspaceId || [...term].length < 2) {
-      setHits([]);
-      return () => {};
-    }
-    let active = true;
-    const timer = setTimeout(() => {
-      api<BlockSearchHit[]>(`/api/blocks?workspace=${workspaceId}&q=${encodeURIComponent(term)}&exclude=${pageId}`)
-        .then((found) => active && setHits(found.slice(0, 20)))
-        .catch(() => active && setHits([]));
-    }, 250);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [workspaceId, term, pageId]);
-  return hits;
+  return useServerHits(
+    workspaceId && [...term].length >= 2 ? `/api/blocks?workspace=${workspaceId}&q=${encodeURIComponent(term)}&exclude=${pageId}` : null,
+    250,
+    (found: BlockHit[]) => found.slice(0, 20),
+  );
 }
 function BlockReferences({
   hits,

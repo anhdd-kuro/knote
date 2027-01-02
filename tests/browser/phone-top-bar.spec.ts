@@ -64,7 +64,7 @@ test("the phone top bar leaves the room to the title", async ({ page }, info) =>
     "Seiteninhalt kopieren",
     "Umbenennen …",
     "Duplizieren",
-    "Verschieben",
+    "Verschieben …",
     "Kommentare",
     "Darstellung & Layout …",
     "In den Papierkorb",
@@ -77,11 +77,13 @@ test("the phone top bar leaves the room to the title", async ({ page }, info) =>
   await menuLevel(page, "Darstellung & Layout");
   const sheet = page.locator(".page-menu-sheet");
   await expect(sheet.getByRole("heading", { name: "Darstellung & Layout", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Lesemodus", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "In den Papierkorb" })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Zurück", exact: true }).click();
   await expect(menu.getByRole("menuitem", { name: "Darstellung & Layout …" })).toBeFocused();
   await menuLevel(page);
   await expect(sheet.getByRole("heading", { name: "Mehr", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Exportieren …", exact: true })).toBeVisible();
   await page.goBack();
   await expect(menu.getByRole("menuitem", { name: "Mehr …" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`page=${pageId}`));
@@ -121,4 +123,23 @@ test("the phone top bar leaves the room to the title", async ({ page }, info) =>
 
   expect(errors).toEqual([]);
   await command({ action: "page.delete", pageId });
+});
+
+test("the path in the phone top bar cuts the page above, not the open page", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  await page.request.post("/api/auth/demo", { headers: { origin } });
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const create = async (title: string, parentId?: string) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: parentId ?? null, title, kind: "document" } });
+    expect(response.ok(), await response.text()).toBe(true);
+    return z.string().parse((await response.json()).id);
+  };
+  const above = await create("Veranstaltungsplanung im Herbst");
+  const pageId = await create("Startplan", above);
+  await page.goto(`/#page=${pageId}`);
+  const crumb = page.locator(".topbar .breadcrumb-current .breadcrumb-link > span");
+  await expect(crumb).toHaveText("Startplan");
+  await expect.poll(() => crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.request.post("/api/command", { headers: { origin }, data: { action: "page.delete", pageId: above } });
 });

@@ -17,13 +17,13 @@
 // messages first in each group.
 import "@/modules/chat/ui/chat.css";
 import { cn } from "@/modules/ui/cn";
-import { AVATAR_DOT, AVATAR_PRESENCE, STATUS_EMOJI } from "./chat-classes";
+import { AVATAR_DOT, STATUS_EMOJI } from "./chat-classes";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { At, CaretRight, ChatsCircle, Hash, Lock, MagnifyingGlass, PhoneCall, Plus, Smiley, SortDescending, SpeakerHigh, UsersThree } from "@phosphor-icons/react";
+import { At, CaretRight, ChatsCircle, Hash, MagnifyingGlass, PhoneCall, Plus, Smiley, SortDescending } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Collapse } from "@/modules/ui/ui/motion";
 import { Avatar } from "@/modules/ui/ui/ui";
@@ -32,10 +32,11 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { requestChatList, useChatList } from "./chat-store";
 import { useChatWords } from "./chat-names";
-import { badgeOf, chatBadgeTotal, chatHash, conversationTitle } from "@/modules/chat/chat-client";
+import { chatBadgeTotal, chatHash, conversationTitle } from "@/modules/chat/chat-client";
 import { unreadFirstOrder } from "@/modules/chat/sidebar-tabs";
 import type { ChannelSummary } from "@/modules/chat/chat";
 import { PresenceDot, usePresence } from "./presence";
+import { ConversationIcon, MutedMark, rowState } from "./row-state";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { activeCall, callKey, serverActiveCall, subscribeActiveCall } from "@/modules/calls/ui/call-store";
@@ -125,16 +126,8 @@ export default function ChatNav({
   // `voice`: the row of a voice room (beside its "Beitreten"); `busy`: people are in it.
   const row = (c: ChannelSummary, voice?: { busy: boolean }) => {
     const title = conversationTitle(c, userId, words);
-    const badge = badgeOf(c);
+    const { badge, muted, stateText } = rowState(c, t);
     const others = (c.members ?? []).filter((m) => m.id !== userId);
-    const unreadText =
-      badge.count > 0
-        ? c.mentions > 0 && c.kind === "channel"
-          ? c.mentions === 1 ? t("1 Erwähnung", "1 mention") : t(`${c.mentions} Erwähnungen`, `${c.mentions} mentions`)
-          : t(`${badge.count} ungelesen`, `${badge.count} unread`)
-        : badge.dot
-          ? t("Neue Nachrichten", "New messages")
-          : "";
     return (
       <a
         key={c.id}
@@ -145,7 +138,7 @@ export default function ChatNav({
           voice && "min-w-0 flex-1",
         )}
         aria-current={current === c.id ? "page" : undefined}
-        aria-label={unreadText ? `${title}, ${unreadText}` : title}
+        aria-label={stateText ? `${title}, ${stateText}` : title}
         data-chat-conversation={c.id}
         data-open-place=""
         onClick={(e) => {
@@ -158,27 +151,10 @@ export default function ChatNav({
           onOpen(chatHash(c.id), e);
         }}
       >
-        <span className={cn(NAV_ICON, voice?.busy && "text-voice-on")} aria-hidden="true">
-          {c.kind === "direct" ? (
-            others.length === 1 ? (
-              <span className={AVATAR_PRESENCE}>
-                <Avatar name={others[0].name} userId={others[0].id} small />
-                <PresenceDot presence={presence[others[0].id]} className={AVATAR_DOT} />
-              </span>
-            ) : (
-              <UsersThree size="100%" />
-            )
-          ) : c.rules?.voice ? (
-            <SpeakerHigh size="100%" />
-          ) : c.icon ? (
-            <span className="overflow-visible text-(length:--sidebar-list-icon-size) leading-none">{c.icon}</span>
-          ) : c.private ? (
-            <Lock size="100%" />
-          ) : (
-            <Hash size="100%" />
-          )}
-        </span>
-        <span className={cn("chat-nav-title min-w-0 flex-1", (badge.count || badge.dot) && "font-semibold text-foreground", c.notify === "muted" && "text-muted-foreground")}>{title}</span>
+        <ConversationIcon conversation={c} userId={userId} sidebar={cn(NAV_ICON, voice?.busy && "text-voice-on")}>
+          <PresenceDot presence={others[0] && presence[others[0].id]} className={AVATAR_DOT} />
+        </ConversationIcon>
+        <span className={cn("chat-nav-title min-w-0 flex-1", (badge.count || badge.dot) && "font-semibold text-foreground", muted && "text-muted-foreground")}>{title}</span>
         {c.kind === "direct" && others.length === 1 && presence[others[0].id]?.status?.emoji && (
           <span className={STATUS_EMOJI} aria-hidden="true">
             {presence[others[0].id].status!.emoji}
@@ -189,7 +165,9 @@ export default function ChatNav({
             {badge.count > 99 ? "99+" : badge.count}
           </span>
         ) : badge.dot ? (
-          <span className="ml-auto size-1.75 flex-none rounded-[50%] bg-primary" aria-hidden="true" />
+          <span className="chat-nav-dot ml-auto size-1.75 flex-none rounded-[50%] bg-primary" aria-hidden="true" />
+        ) : muted ? (
+          <MutedMark />
         ) : null}
       </a>
     );

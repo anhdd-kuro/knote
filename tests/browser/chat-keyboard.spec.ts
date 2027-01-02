@@ -1,9 +1,42 @@
 import { z } from "zod";
 import { createdResult } from "../helpers/created-result";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContextOptions, type Locator } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
+
+const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+// A person of their own with an empty channel in a workspace with these blocks.
+async function channel(browser: Browser, turnOn: string[], device: BrowserContextOptions) {
+  const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
+  db.exec("PRAGMA busy_timeout=5000;");
+  const uid = randomUUID(),
+    token = randomBytes(32).toString("hex");
+  db.prepare("INSERT INTO users(id,subject,name,email,onboarded_at) VALUES(?,?,?,?,?)").run(uid, `chat-keyboard:${uid}`, "Tara Taste", `${uid}@example.test`, Date.now());
+  db.prepare("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)").run(createHash("sha256").update(token).digest("hex"), uid, "[]", Date.now() + 600000);
+  db.close();
+  const context = await browser.newContext({
+    locale: "de-DE",
+    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }] }] },
+    ...device,
+  });
+  await context.addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${origin}/#home`);
+  await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const command = async <Input extends { action: string }>(data: Input) => {
+    const answer = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return await answer.json();
+  };
+  await command({ action: "workspace.modules", workspaceId: boot.workspace.id, turnOn });
+  const space = z.array(z.object({ id: z.string(), deleted_at: z.union([z.string(), z.number()]).nullish(), private: z.union([z.boolean(), z.number()]).optional() })).parse(boot.spaces).find((s) => !s.deleted_at && !s.private)!;
+  const channelId = createdResult(await command({ action: "chat.channel.create", spaceId: space.id, name: "tasten" })).id;
+  return { context, page, errors, command, channelId };
+}
 
 // The messages of a conversation by keyboard (modules/chat/ui/message-keys.ts,
 // modules/ui/ui/reactions.tsx): one Tab stop, the arrows from message to message,
@@ -12,34 +45,8 @@ import { join } from "node:path";
 test("chat: messages, their tools and a reaction by keyboard", async ({ browser }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "Keys on the desktop layout.");
-  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
-  const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
-  db.exec("PRAGMA busy_timeout=5000;");
-  const uid = randomUUID(),
-    token = randomBytes(32).toString("hex");
-  db.prepare("INSERT INTO users(id,subject,name,email,onboarded_at) VALUES(?,?,?,?,?)").run(uid, `chat-keyboard:${uid}`, "Tara Taste", `${uid}@example.test`, Date.now());
-  db.prepare("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)").run(createHash("sha256").update(token).digest("hex"), uid, "[]", Date.now() + 600000);
-  const context = await browser.newContext({
-    locale: "de-DE",
-    viewport: { width: 1280, height: 860 },
-    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }] }] },
-  });
-  await context.addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const { context, page, errors, command, channelId } = await channel(browser, ["chat"], { viewport: { width: 1280, height: 860 } });
   try {
-    await page.goto(`${origin}/#home`);
-    await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
-    const boot = await (await page.request.get("/api/bootstrap")).json();
-    const command = async <Input extends { action: string }>(data: Input) => {
-      const answer = await page.request.post("/api/command", { headers: { origin }, data });
-      expect(answer.ok(), await answer.text()).toBe(true);
-      return await answer.json();
-    };
-    await command({ action: "workspace.modules", workspaceId: boot.workspace.id, turnOn: ["chat"] });
-    const space = z.array(z.object({ id: z.string(), deleted_at: z.union([z.string(), z.number()]).nullish(), private: z.union([z.boolean(), z.number()]).optional() })).parse(boot.spaces).find((s) => !s.deleted_at && !s.private)!;
-    const channelId = createdResult(await command({ action: "chat.channel.create", spaceId: space.id, name: "tasten" })).id;
     const send = (text: string) => command({ action: "chat.send", channelId, messageId: randomUUID(), text });
     for (const text of ["Eins", "Zwei", "Drei"]) await send(text);
     await page.goto(`${origin}/#chat/${channelId}`);
@@ -112,6 +119,41 @@ test("chat: messages, their tools and a reaction by keyboard", async ({ browser 
     expect(errors).toEqual([]);
   } finally {
     await context.close();
-    db.close();
+  }
+});
+
+// "Tastatur ausblenden" floats at the right above the on-screen keyboard: the
+// message field below keeps its room free also while one types a call's topic
+// at the top of the chat, which itself has no gap (#2060).
+test("chat: the button that hides the keyboard covers no send button while a call's topic is typed", async ({ browser }, info) => {
+  test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
+  test.skip(info.project.name !== "mobile", "The keyboard of a touch phone.");
+  const { context, page, errors, channelId } = await channel(browser, ["chat", "calls"], { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${origin}/#chat/${channelId}`);
+    await page.reload();
+    await page.locator(".chat-call-start").tap({ timeout: 60_000 });
+    const card = page.getByRole("dialog", { name: "Anruf im Kanal starten" });
+    await card.getByRole("textbox").tap();
+    // The app makes its web view shorter by the keyboard.
+    await page.setViewportSize({ width: 390, height: 844 - 336 });
+    const hide = page.getByRole("button", { name: "Tastatur ausblenden" });
+    await expect(hide).toBeVisible();
+    const edge = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.x + box.width;
+    };
+    await expect.poll(async () => (await edge(page.locator(".chat-composer:not(.compact) .chat-composer-send"))) <= (await hide.boundingBox())!.x).toBe(true);
+    const field = card.locator(".chat-composer");
+    expect((await edge(field)) - (await edge(field.locator(".chat-composer-send")))).toBeLessThan(20);
+    // Its "@" stands beside the buttons, not in a row of its own.
+    const middle = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    expect(Math.abs((await middle(card.getByRole("button", { name: "Person erwähnen" }))) - (await middle(field.locator(".chat-composer-send"))))).toBeLessThan(4);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
   }
 });

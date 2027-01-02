@@ -23,11 +23,15 @@
 }
 .deadman-inline {
   display: flex;
+  flex-direction: row;
   gap: 10px;
 }
 .deadman-inline > span {
   display: grid;
   gap: 2px;
+  min-width: 0;
+  /* Its first line beside the switch's middle. */
+  padding-top: 2px;
   font-weight: 500;
 }
 .deadman-preview {

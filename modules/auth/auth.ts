@@ -365,7 +365,7 @@ export async function carryOverSession(previousHash: string, nextHash: string, u
 export async function upsertUser(subject: string, name: string, email: string) {
   // Raw: whole-row reads of users (the User handed on).
   let user = await db.one<User>("SELECT * FROM users WHERE subject=?", subject);
-  if (user?.disabled) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
+  if (user?.disabled) throw new HttpError(403, "Dieses Konto ist gesperrt.");
   if (!user) {
     const uid = id();
     await orm.insert(usersTable).values({ id: uid, subject, name, email });
