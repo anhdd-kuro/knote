@@ -10677,7 +10677,7 @@
     },
     "tests/row-patch.test.ts": {
       "upstream": "2ac8939968a4baeafc87d1395cd0802e074ce4a5",
-      "fork": "58ab1771cf27a875959f3df69f7318e19754935f"
+      "fork": "50a537a02b362cd7f7caaa6cd76848308cdcd5f0"
     },
     "tests/row-queue.test.ts": {
       "upstream": "9c259d9209aa7046b09a707648341cccf5dc0cfd",

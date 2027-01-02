@@ -3283,13 +3283,19 @@ function DatabaseViewBody({
     const cells = b.action === "row.update" && rowId && z.util.isObject(b.cells) ? b.cells : null;
     if (!cells) return rowChanges.run(withPage(b), shown, send);
     const seen = () => currentRow(rowId)?.cells;
-    const base = z.util.isObject(b.base) ? b.base : patchBase(seen(), cells);
+    const supplied = z.util.isObject(b.base) ? b.base : undefined;
+    const base = supplied ?? patchBase(seen(), cells);
     // Values somebody else changed while this one was typed (its editor says
     // what it was made on): which one counts is asked before it is sent. Kept
     // when the window goes meanwhile, with a version the server refuses, so
     // the question comes back (modules/offline/offline-queue.ts, mergeChange).
     const foreign = changedMeanwhile(seen() ?? base, base, cells);
-    return rowChanges.run(withPage({ ...b, base, ...(foreign.length > 0 && { version: 0 }) }), shown, (sent) => sendAsking(sent, foreign, seen, send));
+    return rowChanges.run(
+      withPage({ ...b, base, ...(foreign.length > 0 && { version: 0 }) }),
+      shown,
+      (sent) => sendAsking(sent, foreign, seen, send),
+      supplied ? "editor" : "view",
+    );
   };
   // Sends a change of values. The server refuses it when somebody else saved
   // one of them first: asked as well, then sent again.
@@ -4128,7 +4134,8 @@ function DatabaseViewBody({
   // `from`: what a typed value was made on (rowChange asks when somebody
   // else changed it meanwhile).
   async function updateCell(row: Row, field: Field, value: CellValue, from?: { value: unknown }, keepOpen = false) {
-    if (JSON.stringify(row.cells[field.id]) === JSON.stringify(value)) return;
+    // Undo may restore the very value still shown by a closed editor.
+    if (!from && JSON.stringify(row.cells[field.id]) === JSON.stringify(value)) return;
     // The cell's edit this change came from (the same cell opened again
     // meanwhile is a new one and stays open).
     const session = editingCell;
@@ -7808,7 +7815,7 @@ function DatabaseViewBody({
             />
             </>
           ) : sheet === "sort" ? (
-            <SortChipBody view={view} fields={fields} editable={viewEditable} updateView={updateView} />
+            <SortChipBody view={view} fields={fields} editable={viewEditable} updateView={updateView} phone />
           ) : sheet === "properties" ? (
             <PropertyVisibilityBody view={view} fields={fields} editable={viewEditable} updateView={updateView} />
           ) : (

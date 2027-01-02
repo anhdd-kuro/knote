@@ -138,7 +138,7 @@ export function CellInput({ keepRequired, ...props }: Omit<ComponentProps<typeof
     if (keep && isEmptyValue(next, field.type)) {
       setRefused({ value });
       setReset((n) => n + 1);
-      return undefined;
+      return field.type === "checklist" ? Promise.resolve(false) : undefined;
     }
     setRefused(null);
     // Typed and taken back: nothing to save over another value.

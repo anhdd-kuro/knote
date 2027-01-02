@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { patchBase, patchStillApplies, sameCell, changedMeanwhile, datesChanged } from "../modules/databases/row-patch";
 import { createdResult } from "./helpers/created-result";
 import type { Identity } from "../modules/shared/types";
+process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-patch-"));
 const { enterContentLocale } = await import("../modules/platform/content-locale");
 // German texts expected: content outside of a request in German, not in the default language.
 enterContentLocale("de");
@@ -60,7 +61,6 @@ test("the base holds the shown values of the changed properties", () => {
 });
 
 test("row.update: answers with the version, applies an untouched patch, refuses a real conflict", async () => {
-  process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-patch-"));
   const { id, run } = await import("../modules/platform/db");
   const { bootstrap, command, pageData } = await import("../modules/api/api");
   const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -113,4 +113,41 @@ test("the date dialogs notice dates somebody else changed, and nothing else", ()
   assert.equal(datesChanged({ ...opened, end: "2026-09-25" }, opened, dates), true);
   // A view without an end property looks at the start alone.
   assert.equal(datesChanged({ ...opened, end: "2026-09-25" }, opened, [{ id: "start" }, undefined]), false);
+});
+
+test("a checklist undo from a closed view cannot overwrite a newer tick known to the tab's row queue", async () => {
+  const { createRowChanges } = await import("../modules/databases/row-queue");
+  const { id, run } = await import("../modules/platform/db");
+  const { bootstrap, command, database, pageData } = await import("../modules/api/api");
+  const { createWorkspace } = await import("../modules/workspaces/seed");
+  const uid = id();
+  await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Mia", "mia@test.invalid");
+  const user: Identity = { id: uid, name: "Mia", email: "mia@test.invalid", groups: [], isAdmin: false, disabled: 0, created_at: "" };
+  const workspaceId = await createWorkspace(uid, "Checklist");
+  const spaceId = (await bootstrap(user, workspaceId)).spaces[0].id;
+  const pageId = createdResult(await command(user, { action: "page.create", kind: "database", title: "List", workspaceId, spaceId })).id;
+  const db = await database(pageId);
+  await command(user, { action: "database.update", pageId, version: db.version, views: db.views, fields: [...db.fields, { id: "items", type: "checklist", name: "List" }] });
+  const a = { text: "A", done: false }, b = { text: "B", done: false };
+  const rowId = createdResult(await command(user, { action: "row.create", pageId, cells: { title: "Test", items: [a, b] } })).id;
+  const queue = createRowChanges();
+  const saved: unknown[] = [];
+  const send = async (body: Parameters<typeof queue.run>[0]) => {
+    saved.push(body.version);
+    return command(user, body);
+  };
+  const edit = { action: "row.update", rowId, pageId, version: 1 };
+  await queue.run({ ...edit, cells: { items: [b] } }, () => 1, send);
+  const ticked = [{ ...b, done: true }];
+  // A normal tick with a base inferred by the view follows its own last save.
+  const tick = queue.run({ ...edit, base: { items: [b] }, cells: { items: ticked } }, () => 1, send, "view");
+  const undo = queue.run({ ...edit, version: 2, base: { items: [b] }, cells: { items: [a, b] } }, () => 2, send);
+  await Promise.all([tick, assert.rejects(undo, { status: 409 })]);
+  assert.deepEqual(saved, [1, 2, 2]);
+  const data = await pageData(user, pageId);
+  assert.ok("rows" in data && data.rows);
+  assert.deepEqual(data.rows.find((row) => row.id === rowId)?.cells.items, ticked);
+  // A title based on the same stale record can still merge safely.
+  await queue.run({ ...edit, base: { title: "Test" }, cells: { title: "Renamed" } }, () => 2, send);
+  assert.equal(saved.at(-1), 1);
 });

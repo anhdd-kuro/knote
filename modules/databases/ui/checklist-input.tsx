@@ -10,7 +10,7 @@ import { checklistItems, withItemAdded, withItemRemoved, withItemRenamed, CHECKL
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { reportError } from "@/modules/ui/ui/ui";
-import { showUndo } from "@/modules/ui/ui/toast";
+import { dismissToast, showUndo } from "@/modules/ui/ui/toast";
 
 export function ChecklistInput({
   name,
@@ -63,7 +63,11 @@ export function ChecklistInput({
       list.current.change(next)?.catch(reportError);
     }
   }, []);
-  const save = (next: ChecklistItem[], addField?: HTMLInputElement, from?: { value: unknown }) => {
+  const save = (next: ChecklistItem[], { addField, from, settled }: {
+    addField?: HTMLInputElement;
+    from?: { value: unknown };
+    settled?: (saved: boolean) => void;
+  } = {}) => {
     const before = list.current.items;
     const text = addField?.value;
     typed.current = null;
@@ -75,6 +79,7 @@ export function ChecklistInput({
         // back this save if no later edit or incoming value has replaced it.
         if (list.current.items === next) list.current.items = before;
       } else if (addField && addField.value === text) addField.value = "";
+      settled?.(saved !== false && saved !== null);
     };
     const result = list.current.change(next, from);
     if (!result) return finish(undefined);
@@ -92,13 +97,21 @@ export function ChecklistInput({
     const item = list.current.items[index];
     if (!item) return;
     setIdentity((current) => ({ ...current, keys: current.keys.filter((_, i) => i !== index) }));
-    save(withItemRemoved(list.current.items, index));
-    showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), () => {
+    // A refused removal already restored the item. Wait for its own
+    // answer even when Undo was pressed while the write was pending.
+    const removed = new Promise<boolean>((settled) => {
+      save(withItemRemoved(list.current.items, index), { settled });
+    });
+    const offer = showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), async () => {
+      if (!(await removed)) return;
       // The toast outlives this editor. A reopened cell may already hold a
       // newer list, so submit the list we actually based this undo on.
       const value = list.current.items;
-      save([...value.slice(0, index), item, ...value.slice(index)], undefined, { value });
+      save([...value.slice(0, index), item, ...value.slice(index)], { from: { value } });
     });
+    removed.then((saved) => {
+      if (!saved) dismissToast(offer);
+    }).catch(reportError);
   };
   // The ✕ that had the focus is gone: on to the next one, or the last, or the
   // field below.
@@ -117,7 +130,7 @@ export function ChecklistInput({
     if (input.readOnly) return;
     const next = withItemAdded(list.current.items, input.value);
     if (next === list.current.items) input.value = "";
-    else save(next, input);
+    else save(next, { addField: input });
   };
   return (
     <div className="cell-checklist" ref={register} role="group" aria-label={name}>

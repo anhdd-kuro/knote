@@ -926,6 +926,9 @@ export function SortChipBody<Result>({
   const picking = editable && free && view.sorts.length < 20 && (view.sorts.length === 0 || adding);
   return (
     <fieldset className="chip-panel" disabled={!editable}>
+      {!picking && view.sorts.length === 0 && (
+        <p className="muted">{t("Noch keine Sortierung – die Einträge stehen in ihrer Reihenfolge.", "No sorting yet – the records keep their order.")}</p>
+      )}
       {view.sorts.map((s, i) => (
         <div
           className={`chip-condition${hasSortByChoice(fields.find((f) => f.id === s.field)) ? " sort-by-choice" : ""}`}

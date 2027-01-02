@@ -121,9 +121,10 @@ export function createRowChanges() {
     });
   const changes = {
     // Sends `body` once the record's earlier changes are done, with the
-    // newest version known by then. `shown` reads the version of the data
-    // shown right now.
-    run<T>(body: RowCommand, shown: () => number | undefined, send: (body: RowCommand) => Promise<T>): Promise<T | null> {
+    // newest version known by then. A base supplied by an editor belongs
+    // to the version it edited. A later version from another view would
+    // bypass the server's base check, e.g. on Undo after closing the view.
+    run<T>(body: RowCommand, shown: () => number | undefined, send: (body: RowCommand) => Promise<T>, baseSource: "editor" | "view" = "editor"): Promise<T | null> {
       const rowId = isCellText(body.rowId) ? body.rowId : null;
       if (body.action === "row.create" && rowId) {
         creating.add(rowId);
@@ -167,7 +168,8 @@ export function createRowChanges() {
           known = undefined;
         }
         const original = body[key];
-        const version = isCellNumber(original) ? currentVersion(original, seen, known) : original;
+        const keepVersion = body.action === "row.update" && baseSource === "editor" && z.util.isObject(body.base);
+        const version = !keepVersion && isCellNumber(original) ? currentVersion(original, seen, known) : original;
         // Still the same change: its key stays (modules/platform/idempotency-key.ts).
         const same = idempotencyKeyOf(body);
         const next = { ...body, [key]: version };
@@ -190,7 +192,7 @@ export function createRowChanges() {
     creating: (rowId: string) => creating.has(rowId),
     unsent: (): Unsent[] => [...open],
   };
-  return { ...changes, run: <T>(...[body, shown, send]: Parameters<typeof changes.run<T>>) => track(body, () => changes.run(body, shown, send)) };
+  return { ...changes, run: <T>(...args: Parameters<typeof changes.run<T>>) => track(args[0], () => changes.run<T>(...args)) };
 }
 
 // One path for the whole tab: a record open in two views (the page and a

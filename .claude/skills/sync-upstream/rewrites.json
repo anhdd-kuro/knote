@@ -2003,7 +2003,7 @@
       "to": [
         "tests/row-patch.test.ts"
       ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Require a string action in row-patch act input while preserving fields for page.create, row.create, row.update and other commands. Validate creation IDs and row versions while retaining exact update responses and real conflict checks."
+      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Require a string action in row-patch act input while preserving fields for page.create, row.create, row.update and other commands. Validate creation IDs and row versions while retaining exact update responses and real conflict checks. Run the real row queue against a database to verify stale checklist Undo receives a conflict, a newer tick survives, and an unrelated cell can still be edited."
     },
     {
       "from": "tests/scim.test.ts",
