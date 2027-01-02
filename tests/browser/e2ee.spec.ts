@@ -274,7 +274,7 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   await expect(renew.getByRole("button", { name: "Schlüssel ersetzen" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(renew).toHaveCount(0);
-  await expect(page.getByText("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.")).toBeVisible();
+  await expect(page.getByText("Der neue Wiederherstellungsschlüssel wurde nicht gespeichert.")).toBeVisible();
   expect(keys()).toEqual(before);
 
   // A failed identity read after a confirmed write must not undo success.
@@ -302,12 +302,35 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   const confirmation = page.getByRole("dialog", { name: "Schlüssel ändern" });
   await confirmation.getByRole("button", { name: "Bestätigen" }).click();
   await expect(confirmation.getByRole("alert")).toBeVisible();
+  await page.route("**/api/e2ee/identity", (route) => route.fulfill({ status: 503, json: { error: "offline" } }));
   await page.keyboard.press("Escape");
   await expect(confirmation).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(renew).toHaveCount(0);
   await expect(page.getByText(/Bewahre beide Wiederherstellungsschlüssel auf/)).toBeVisible();
-  expect(keys().recovery).not.toBe(replaced);
+  const stored = keys().recovery;
+  expect(stored).not.toBe(replaced);
+  await page.unroute("**/api/auth/e2ee-identity-update");
+  const again = page.getByRole("button", { name: "Neuen erzeugen" });
+  const refused = page.waitForResponse((r) => r.url().endsWith("/api/e2ee/identity") && r.status() === 503);
+  await again.click();
+  await refused;
+  await expect(again).toBeEnabled();
+  await expect(renew).toHaveCount(0);
+  await expect(page.getByText(/Bewahre beide Wiederherstellungsschlüssel auf/)).toBeVisible();
+  await page.unroute("**/api/e2ee/identity");
+  await show();
+  await page.keyboard.press("Escape");
+  await expect(renew).toHaveCount(0);
+  await expect(page.getByText("Der neue Wiederherstellungsschlüssel wurde nicht gespeichert.")).toBeVisible();
+  expect(keys().recovery).toBe(stored);
+  await show();
+  await renew.getByRole("checkbox", { name: /sicher aufbewahrt/ }).check();
+  await renew.getByRole("button", { name: "Schlüssel ersetzen" }).click();
+  await confirmation.getByRole("button", { name: "Bestätigen" }).click();
+  await expect(renew).toHaveCount(0);
+  await expect(page.getByText("Der Wiederherstellungsschlüssel wurde ersetzt.")).toBeVisible();
+  expect(keys().recovery).not.toBe(stored);
   await dora.context.close();
   db.close();
 });

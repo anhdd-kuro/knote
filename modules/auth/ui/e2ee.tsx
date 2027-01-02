@@ -528,6 +528,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const sent = useRef(false);
+  const pending = useRef<NonNullable<typeof prepared>["recoveryWrapped"] | null>(null);
   const [change, changeDialog] = useIdentityChange(() => { sent.current = true; });
   const load = useCallback(() => loadIdentity(userId), [userId]);
   useAbortableTask(load, { onError: (cause) => onError(accountMessage(cause)) });
@@ -538,12 +539,31 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
     setRepeat("");
     setPrepared(null);
   };
+  const replaced = t("Der Wiederherstellungsschlüssel wurde ersetzt.", "The recovery key was replaced.");
+  const notSaved = t("Der neue Wiederherstellungsschlüssel wurde nicht gespeichert.", "The new recovery key was not saved.");
+  const uncertain = t("Die Änderung konnte nicht bestätigt werden. Bewahre beide Wiederherstellungsschlüssel auf.", "The change could not be confirmed. Keep both recovery keys.");
+  // A reply can be lost after the server commits. Keep only the wrapped
+  // value for comparison, never the passphrase or the displayed key.
+  const reconcile = async () => {
+    const expected = pending.current;
+    const identity = await loadIdentity(userId, true);
+    if (!identity || pending.current !== expected) return false;
+    if (expected) {
+      const actual = identity.recoveryWrapped;
+      setMessage(actual.ct === expected.ct && actual.iv === expected.iv && actual.salt === expected.salt ? replaced : notSaved);
+      pending.current = null;
+    }
+    return true;
+  };
   // Closed after the new key was shown: whoever wrote it down has to know.
   const closeRecovery = () => {
     if (busy) return;
-    if (prepared) setMessage(sent.current
-      ? t("Die Änderung konnte nicht bestätigt werden. Bewahre beide Wiederherstellungsschlüssel auf.", "The change could not be confirmed. Keep both recovery keys.")
-      : t("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.", "Nothing changed: the previous recovery key still works."));
+    if (prepared && sent.current) {
+      pending.current = prepared.recoveryWrapped;
+      setMessage(uncertain);
+      setBusy(true);
+      reconcile().catch(() => setMessage(uncertain)).finally(() => setBusy(false));
+    } else if (prepared) setMessage(notSaved);
     close();
   };
   const act = async (task: () => Promise<void>) => {
@@ -607,7 +627,13 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             </button>
           </SettingRow>
           <SettingRow label={t("Wiederherstellungsschlüssel", "Recovery key")} description={t("Ein neuer ersetzt den bisherigen.", "A new one replaces the previous one.")}>
-            <button className="button" onClick={() => { sent.current = false; setMessage(""); setDialog("recovery"); }}>
+            <button className="button" disabled={busy} onClick={() => {
+              act(async () => {
+                if (!(await reconcile())) return;
+                sent.current = false;
+                setDialog("recovery");
+              }).catch(reportError);
+            }}>
               {t("Neuen erzeugen", "Create a new one")}
             </button>
           </SettingRow>
@@ -664,7 +690,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             onStored={() =>
               { act(async () => {
                 await prepared.commit(change);
-                setMessage(t("Der Wiederherstellungsschlüssel wurde ersetzt.", "The recovery key was replaced."));
+                setMessage(replaced);
                 close();
               }).catch(reportError); }
             }

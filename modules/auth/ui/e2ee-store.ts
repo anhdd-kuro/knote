@@ -217,6 +217,7 @@ export async function prepareRecoveryKey(passphrase: string) {
   const recoveryWrapped = await e2ee.wrapWithRecovery(pkcs8, recovery);
   return {
     recoveryKey: e2ee.formatRecoveryKey(recovery),
+    recoveryWrapped,
     async commit(change: IdentityChange) {
       await change({ version: original.version, recoveryWrapped });
       // The confirmed write advances the version once. A failed follow-up
