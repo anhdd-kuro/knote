@@ -2033,6 +2033,7 @@ CommandSpaceMove = TypedDict("CommandSpaceMove", {
     "action": Required[Literal["space.move"]],
     "spaceId": Required[str],
     "parentId": Required[Optional[str]],
+    "changeAccess": dict[str, Any],  # Apply access and the new parent together. Requires the current space version and a different parent. A stale version returns 409.
 }, total=False)
 
 CommandSpaceMoveResult = TypedDict("CommandSpaceMoveResult", {

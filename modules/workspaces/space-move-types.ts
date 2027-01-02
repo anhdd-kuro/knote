@@ -1,3 +1,13 @@
+import { z } from "zod";
+
+// A move that changes who can read a space must apply to the version seen
+// when choosing the destination, including a preceding metadata save.
+export const moveAccessSchema = z.object({
+  version: z.number().int().positive(),
+  visibility: z.enum(["private", "team"]),
+});
+export type MoveAccess = z.infer<typeof moveAccessSchema>;
+
 export type SpaceMovePeople = { total: number; names: string[] };
 export type SpaceMoveChange = { gains: SpaceMovePeople; loses: SpaceMovePeople; writes: SpaceMovePeople; reads: SpaceMovePeople };
 export type SpaceMoveCheck = {

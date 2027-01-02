@@ -48,7 +48,7 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
   const { onPaletteOpened } = startChecklist;
   const { folds } = treeFolds;
   const { activePages, manageableSpaces } = view;
-  const spaceMoved = (space: Space, to: { id: string | null; name: string }, back: boolean) => {
+  const spaceMoved = (space: Space, to: { id: string | null; name: string }, back: boolean, restorePrivateAt?: number) => {
     const reveal = (parentId: string | null | undefined) => {
       const parent = boot.spaces.find((sp) => sp.id === parentId);
       if (!parent) return;
@@ -59,7 +59,13 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
     const text = to.id ? t(`„${space.name}“ liegt jetzt in „${to.name}“.`, `“${space.name}” is now in “${to.name}”.`) : t(`„${space.name}“ liegt jetzt auf der obersten Ebene.`, `“${space.name}” is now at the top level.`);
     if (!back) { showToast({ text }); return; }
     showUndo(text, async () => {
-      if (await act({ action: "space.move", workspaceId: boot.workspace.id, spaceId: space.id, parentId: space.parent_id ?? null })) reveal(space.parent_id);
+      if (await act({
+        action: "space.move",
+        workspaceId: boot.workspace.id,
+        spaceId: space.id,
+        parentId: space.parent_id ?? null,
+        ...(restorePrivateAt !== undefined && { changeAccess: { version: restorePrivateAt, visibility: "private" } }),
+      })) reveal(space.parent_id);
     });
   };
   return (
@@ -229,7 +235,7 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
           parentName={spaceManager.space.parent_id ? boot.spaces.find((sp) => sp.id === spaceManager.space.parent_id)?.name : undefined}
           pages={activePages.filter((p) => p.space_id === spaceManager.space.id && !p.parent_id && !p.parent_row_id).map((p) => ({ id: p.id, title: p.title }))}
           mayMove={manageableSpaces.has(spaceManager.space.id) && boot.spaces.some((sp) => sp.id === spaceManager.space.id)}
-          onMoved={(to, back) => spaceMoved(spaceManager.space, to, back)}
+          onMoved={(to, back, restorePrivateAt) => spaceMoved(spaceManager.space, to, back, restorePrivateAt)}
           onClose={() => setSpaceManager(null)}
           onDone={refresh}
         />

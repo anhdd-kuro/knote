@@ -58,7 +58,7 @@ export function SpaceManager({
   // Whether the caller manages the space and sees it: shows "Übergeordneter
   // Bereich" (#2014). `back`: whether they could move it back.
   mayMove?: boolean;
-  onMoved?: (to: SpaceParent, back: boolean) => void;
+  onMoved?: (to: SpaceParent, back: boolean, restorePrivateAt?: number) => void;
 }) {
   const t = useT();
   const [removing, setRemoving] = useState(purge || remove),
@@ -67,6 +67,7 @@ export function SpaceManager({
     [color, setColor] = useState(space.icon_color || "none"),
     [name, setName] = useState(space.name),
     [visibility, setVisibility] = useState(space.visibility),
+    [savedVisibility, setSavedVisibility] = useState(space.visibility),
     // The space's own choice, also while the workspace shows every space
     // as a library (#564: then `own_library`).
     [library, setLibrary] = useState(ownLibrary(space)),
@@ -74,9 +75,9 @@ export function SpaceManager({
     [pageMode, setPageMode] = useState<SpacePageMode>(spacePageModeOf(space.page_mode) ?? "personal"),
     [confirmation, setConfirmation] = useState(""),
     // The space it lies in, moved with "Speichern".
-    [current] = useState<SpaceParent>({ id: space.parent_id ?? null, name: parentName ?? "" }),
+    [current, setCurrent] = useState<SpaceParent>({ id: space.parent_id ?? null, name: parentName ?? "" }),
     [parent, setParent] = useState(current),
-    // Goes up with a saved change when what follows it is refused.
+    // Keep each accepted version for a retry if the next request fails.
     [version, setVersion] = useState(space.version || 1),
     // A sub-space's overview page and where its pages go when it is deleted.
     [description, setDescription] = useState(space.description ?? ""),
@@ -87,7 +88,7 @@ export function SpaceManager({
     [error, setError] = useState(""),
     [section, setSection] = useState<ManageSection>(protection ? "access" : "general");
   const formId = useId();
-  const sub = !!space.parent_id;
+  const sub = !!current.id;
   // The copy's form starts with a name and an access of its own.
   const changed = useChanged({ name, icon, color, visibility, library, pageMode, description, overview, overviewPage }, duplicating);
   // The choice of who sees the space: a sub-space's two cards, a space's select.
@@ -141,14 +142,18 @@ export function SpaceManager({
       const moving = managing && parent.id !== current.id;
       const move = moving ? await askSpaceMove(t, space, parent, visibility === "private" ? "private" : "team") : null;
       if (moving && !move) return;
+      // Until the move succeeds, the old parent must never provide access.
+      // A retry after a refused move starts from the saved private version.
+      const inheritOnMove = move && savedVisibility === "private" && visibility === "team";
+      const access = inheritOnMove ? "private" : visibility;
       if ((removing && !purge) || duplicating) await flushOpenDocuments();
       await api("/api/command", {
         action: duplicating ? "space.duplicate" : purge ? "space.purge" : removing ? "space.delete" : "space.update",
         spaceId: space.id,
         version,
         name: name.trim(),
-        private: visibility === "private",
-        visibility,
+        private: access === "private",
+        visibility: access,
         icon,
         iconColor: color,
         library,
@@ -159,19 +164,30 @@ export function SpaceManager({
       if (managing) {
         updated = true;
         setVersion(version + 1);
+        setSavedVisibility(access);
       }
       // The overview of a sub-space (#818), when changed.
       if (sub && !removing && !duplicating && (description !== (space.description ?? "") || overview !== (space.overview || "wiki") || (overview === "page" && overviewPage !== space.overview_page)))
         await api("/api/command", { action: "space.overview", spaceId: space.id, description, overview, ...(overview === "page" && { overviewPage }) });
       if (move) {
-        await api("/api/command", { action: "space.move", workspaceId: space.workspace_id, spaceId: space.id, parentId: parent.id });
+        await api("/api/command", {
+          action: "space.move",
+          workspaceId: space.workspace_id,
+          spaceId: space.id,
+          parentId: parent.id,
+          ...(inheritOnMove && { changeAccess: { version: version + 1, visibility } }),
+        });
+        setCurrent(parent);
+        setSavedVisibility(visibility);
+        setVersion(version + 2);
       }
       await onDone();
       onClose();
-      if (move) onMoved?.(parent, move.back);
+      if (move) onMoved?.(parent, move.back, inheritOnMove ? version + 2 : undefined);
     } catch (error) {
       setError(errorMessage(error) ?? "");
-      // Saved, but not moved: what is behind the dialog shows the former.
+      // A save can succeed even if the move is refused. Refresh the space
+      // behind the dialog without discarding its pending destination.
       if (updated) onDone().catch(reportError);
     } finally {
       setBusy(false);
@@ -218,7 +234,7 @@ export function SpaceManager({
       onClose={() => {
         if (!busy) onClose();
       }}
-      dirty={changed && !busy}
+      dirty={(changed || parent.id !== current.id) && !busy}
       className="space-manager"
       sections={managing ? sections : undefined}
       section={section}

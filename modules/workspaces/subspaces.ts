@@ -24,7 +24,8 @@ import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { and, eq, isNull, or, sql as q } from "drizzle-orm";
 import { all, one } from "@/modules/platform/db";
-import { orm } from "@/modules/platform/orm";
+import { changes, orm } from "@/modules/platform/orm";
+import type { MoveAccess } from "./space-move-types";
 import { pagePropertyDefsTable } from "@/modules/platform/db-schema/page-property-defs";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
@@ -136,10 +137,20 @@ export async function checkSpaceMove(user: Identity, space: Space, parentId: str
 // workspace, or a sub-space to the top level with parentId null. At the top
 // level it keeps who sees it: its own access stays private, an inherited
 // one becomes the team's.
-export async function moveSubspace(user: Identity, space: Space, parentId: string | null) {
+export async function moveSubspace(user: Identity, space: Space, parentId: string | null, changeAccess?: MoveAccess) {
   const parent = await checkSpaceMove(user, space, parentId);
+  if (changeAccess && (changeAccess.version !== space.version || (space.parent_id ?? null) === parentId))
+    throw new HttpError(409, "Der Bereich wurde inzwischen geändert. Bitte neu laden.");
   if (!parent && !space.parent_id) return { ok: true };
-  await orm.update(spacesTable).set(setParent(parent?.id ?? null)).where(eq(spacesTable.id, space.id));
+  // Inheriting before the move would let the old parent's readers (at
+  // the top level, the entire workspace) in. Undo restores both at once too.
+  const next = setParent(parent?.id ?? null);
+  const moved = await changes(
+    orm.update(spacesTable)
+      .set(changeAccess ? { ...next, visibility: changeAccess.visibility } : next)
+      .where(and(eq(spacesTable.id, space.id), changeAccess && eq(spacesTable.version, changeAccess.version))),
+  );
+  if (!moved) throw new HttpError(409, "Der Bereich wurde inzwischen geändert. Bitte neu laden.");
   return { ok: true };
 }
 

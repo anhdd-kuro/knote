@@ -8,6 +8,7 @@
 import { rollupAggregates } from "@/modules/database-model/rollups";
 import { COLLECT_DEFAULT_DAYS, COLLECT_EMAIL_DAYS, COLLECT_LIMITS, COLLECT_STATES, collectOptions } from "@/modules/collect/collect-config";
 import { APPOINTMENT_LIMITS, PLACE_KINDS, QUESTION_KINDS, WEEKDAYS } from "@/modules/appointments/shared";
+import { moveAccessSchema } from "@/modules/workspaces/space-move-types";
 import { WORKSPACE_PLACES } from "@/modules/workspaces/workspace-navigation";
 import { workspaceSetupSchema } from "@/modules/feature-modules/workspace-setup";
 import { LOOK_CHOICES, personalLookPatchSchema, personalLookSchema, workspaceThemeSchema } from "@/modules/appearance/workspace-theme";
@@ -1235,6 +1236,7 @@ export const commandActions: ActionDoc[] = [
       action: z.literal("space.move"),
       spaceId: uuid,
       parentId: uuid.nullable(),
+      changeAccess: moveAccessSchema.optional().describe("Apply access and the new parent together. Requires the current space version and a different parent. A stale version returns 409."),
     }),
     result: okResult,
   },

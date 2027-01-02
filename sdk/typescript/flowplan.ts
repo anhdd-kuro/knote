@@ -3347,6 +3347,11 @@ export type CommandSpaceMove = {
   action: "space.move";
   spaceId: string;
   parentId: string | null;
+  /** Apply access and the new parent together. Requires the current space version and a different parent. A stale version returns 409. */
+  changeAccess?: {
+    version: number;
+    visibility: "private" | "team";
+  };
 };
 
 export type CommandSpaceMoveResult = {

@@ -255,6 +255,7 @@ import { saveSpaceGitExport, sweepSpaceGitCopies } from "@/modules/import-export
 import { reorderChildSpaces, reorderSpaces, SPACE_ORDER, visibleSpaces } from "@/modules/workspaces/space-order";
 import { moveSubspace, saveSpaceOverview, subspaceParent } from "@/modules/workspaces/subspaces";
 import { spaceMoveCheck } from "./space-move";
+import { moveAccessSchema } from "@/modules/workspaces/space-move-types";
 import {
   coverSchema,
   appearanceSchema,
@@ -2054,7 +2055,7 @@ async function runCommand(
         const s = await requireSpaceManager(user, uuid.parse(b.spaceId));
         if (s.workspace_id !== wid()) throw new HttpError(404, "Bereich nicht gefunden.");
         await requireMember(user, wid(), "editor");
-        result = await moveSubspace(user, s, b.parentId === null ? null : uuid.parse(b.parentId));
+        result = await moveSubspace(user, s, b.parentId === null ? null : uuid.parse(b.parentId), moveAccessSchema.optional().parse(b.changeAccess));
         break;
       }
       // Where it may go and who gets or loses access there (modules/api/space-move.ts).
