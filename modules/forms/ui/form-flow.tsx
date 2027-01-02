@@ -308,8 +308,9 @@ export function FormFlow({
     // the browser's own bubbles are off (noValidate).
     <form
       ref={invalid.root}
-      // Without the page's script the answers go nowhere, not into the address.
-      method="post"
+      // Suppress native requestSubmit until React owns the form. A POST
+      // fallback after hydration still keeps answers out of the URL.
+      method={hydrated ? "post" : "dialog"}
       action="/api/auth/no-script"
       aria-busy={!hydrated || busy}
       noValidate

@@ -123,7 +123,7 @@ export default function FormClient({
     setDone(plainRichAnswers(fields, config, answers));
   };
   const ticketLink = ticket === "unavailable" ? (
-    <p className="text-center text-foreground">
+    <p role="status" className="text-center text-foreground">
       {t(
         "Deine Anfrage wurde gespeichert. Der private Link kann nicht erneut angezeigt werden. Bitte sende die Anfrage nicht noch einmal.",
         "Your request was saved. We can’t show the private link again. Please don’t resubmit your request.",

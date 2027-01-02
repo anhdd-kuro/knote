@@ -106,6 +106,7 @@ export default function TicketClient({ token, initial, brand }: { token: string;
                 setBody(e.target.value);
                 setSent(false);
               }}
+              disabled={!hydrated}
               readOnly={busy}
             />
           </label>

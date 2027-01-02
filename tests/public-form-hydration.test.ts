@@ -34,14 +34,17 @@ const { SurveyRunner } = await import("../modules/forms/ui/survey-runner");
 const { default: TicketClient } = await import("../modules/forms/ui/ticket-client");
 hooks.deregister();
 
-async function hydrate(t: TestContext, ui: ReactElement) {
+async function hydrate(t: TestContext, ui: ReactElement, method = "post") {
   const host = document.body.appendChild(document.createElement("div"));
   host.innerHTML = renderToString(ui);
   const controls = host.querySelectorAll("input, textarea, select, button");
   assert.ok(controls.length);
   for (const control of controls) assert.ok(control.hasAttribute("disabled"), control.outerHTML);
   const form = host.querySelector("form");
-  if (form) assert.equal(form.getAttribute("method"), "dialog");
+  if (form) {
+    assert.equal(form.getAttribute("method"), method);
+    assert.equal(form.getAttribute("action"), "/api/auth/no-script");
+  }
   const errors: unknown[] = [];
   await act(async () => {
     const root = hydrateRoot(host, ui, { onRecoverableError: (error) => errors.push(error) });
@@ -63,7 +66,8 @@ const fields: Field[] = [
 ];
 
 test("form text, date, picker and submit become usable together after hydration", async (t) => {
-  const host = await hydrate(t, createElement(FormFlow, { fields, config: formConfigSchema.parse({}), submitLabel: "Send", onSubmit: async () => {} }));
+  const host = await hydrate(t, createElement(FormFlow, { fields, config: formConfigSchema.parse({}), submitLabel: "Send", onSubmit: async () => {} }), "dialog");
+  assert.equal(host.querySelector("form")?.getAttribute("method"), "post");
   for (const selector of ["input[type=text]", "input[type=date]", "input[type=file]", ".files-input-choose", "select", "button.primary"]) {
     assert.equal(host.querySelector<HTMLInputElement>(selector)?.disabled, false, selector);
   }

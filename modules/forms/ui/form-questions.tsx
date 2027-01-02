@@ -140,7 +140,7 @@ export default function FormQuestions({
                   type="button"
                   role="radio"
                   aria-checked={values[f.id] === n}
-                  tabIndex={tabStop(i, all.indexOf(values[f.id] as number))}
+                  tabIndex={tabStop(i, all.findIndex((n) => n === values[f.id]))}
                   aria-label={`${f.name}: ${n}`}
                   className={cn("h-9 min-w-9 rounded-control border border-border [background:var(--bg)] pointer-coarse:h-(--control-touch) pointer-coarse:min-w-(--control-touch)", values[f.id] === n && "border-primary [background:var(--blue)] text-primary-foreground")}
                   disabled={disabled}
@@ -173,7 +173,7 @@ export default function FormQuestions({
               field={f}
               describedBy={described(f.id)}
               // Visitors of a public form answer about themselves.
-              autoComplete={internal ? undefined : { email: "email", phone: "tel" }[f.type as string]}
+              autoComplete={internal ? undefined : f.type === "email" ? "email" : f.type === "phone" ? "tel" : undefined}
               value={values[f.id]}
               members={members}
               related={related}

@@ -340,7 +340,7 @@ function Answer({
           className={FIELD_WIDTH}
           aria-label={label}
           aria-describedby={described}
-          autoComplete={own ? { email: "email", phone: "tel" }[q.type as string] : undefined}
+          autoComplete={!own ? undefined : q.type === "email" ? "email" : q.type === "phone" ? "tel" : undefined}
           type={{ short: "text", email: "email", phone: "tel", url: "url", date: "date", time: "time" }[q.type]}
           placeholder={q.placeholder || (q.type === "url" ? "https://" : "")}
           disabled={disabled}
@@ -442,7 +442,7 @@ function Answer({
               type="button"
               role="radio"
               aria-checked={value === n}
-              tabIndex={tabStop(i, all.indexOf(value as number))}
+              tabIndex={tabStop(i, all.findIndex((n) => n === value))}
               aria-label={t(`${n} von ${r.max} Sternen`, `${n} of ${r.max} stars`)}
               className={cn(STAR, isCellNumber(value) && n <= value && "text-star")}
               disabled={disabled}
@@ -476,7 +476,7 @@ function Answer({
                 type="button"
                 role="radio"
                 aria-checked={value === n}
-                tabIndex={tabStop(i, numbers.indexOf(value as number))}
+                tabIndex={tabStop(i, numbers.findIndex((n) => n === value))}
                 aria-label={`${label}: ${n}`}
                 data-band={q.type === "nps" ? (n <= 6 ? "low" : n <= 8 ? "mid" : "high") : undefined}
                 className={cn(SCALE_BUTTON, value === n && "border-survey [background:var(--survey)] text-background")}
@@ -501,7 +501,7 @@ function Answer({
       return (
         <div className="display-grid max-w-130 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1">
           <input
-            className="accent-survey"
+            className="accent-survey data-empty:opacity-45"
             type="range"
             aria-label={label}
             aria-describedby={described}
