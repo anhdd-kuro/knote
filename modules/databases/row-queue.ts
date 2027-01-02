@@ -144,7 +144,7 @@ export function createRowChanges() {
       // and the next change carries the version they led to.
       if (body.action === "row.button" && rowId)
         return queue(rowId, async () => {
-          if (refused.has(rowId)) return null as T;
+          if (refused.has(rowId)) return null;
           const result = await send(body);
           const now = answeredVersion(result);
           if (now !== undefined) answered.set(rowId, now);

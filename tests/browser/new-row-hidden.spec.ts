@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { searchView } from "./database-controls";
+import { newTableRow, searchView } from "./database-controls";
 
-// "+ Neue Zeile" types the new row's title in place only where the row
+// "+ Neuer Eintrag" types the new row's title in place only where the row
 // shows (modules/screens/ui/database-view.tsx, `createInlineRow`): a search
 // or a filter its values do not meet would hide it at once, so there the
 // new record opens as a dialog instead.
@@ -43,7 +43,7 @@ test("a new row the search hides opens as a dialog", async ({ page }, info) => {
   const { count, open } = await setup(page, []);
   await open(1);
   await searchView(page, "Alpha");
-  await page.getByRole("button", { name: "Neue Zeile", exact: true }).click();
+  await newTableRow(page).click();
   await expect(record(page)).toBeVisible();
   await expect.poll(count).toBe(2);
 });
@@ -52,7 +52,7 @@ test("a new row a filter hides opens as a dialog", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "On a phone the new record always opens as a dialog.");
   const { count, open } = await setup(page, [{ field: "n", op: "gt", value: "2" }]);
   await open(0);
-  await page.getByRole("button", { name: "Neue Zeile", exact: true }).click();
+  await newTableRow(page).click();
   await expect(record(page)).toBeVisible();
   await expect.poll(count).toBe(2);
 });
@@ -94,7 +94,7 @@ test("a default template's values count: with a filter the new record opens as a
   await command({ action: "row.template.default", pageId: id, templateId: template.id, enabled: true });
   expect((await read()).rowTemplates.some((t: { is_default?: boolean }) => t.is_default)).toBe(true);
   await open(1);
-  await page.getByRole("button", { name: "Neue Zeile", exact: true }).click();
+  await newTableRow(page).click();
   await expect(record(page)).toBeVisible();
   await expect.poll(count).toBe(3);
 });

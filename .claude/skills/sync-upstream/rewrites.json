@@ -20831,7 +20831,7 @@
       "to": [
         "tests/browser/database-controls.ts"
       ],
-      "note": "Local main keeps its test imports after module splits (modules/screens/ui/database-phone.tsx, modules/databases/ui/database-phone.tsx). Only import paths and grouping differ. Helpers for the docked view settings panel, the grouping settings and the Export and Import entries of the tools menu. Notion parity: helpers add a board group through the Group chip popover. addViewOfType adds a view through the popover at the \"+\" (the phone path keeps its dialog). The fork's addBoardGroup waits for the new column and closes the Group chip's panel through closeChipPanel, which presses Escape once the focus is back in the panel. New helper chooseNewPropertyType: the header's + opens the property type popover and one click on a type adds the property. addViewOfType adds a view through the popover at the \"+\" (the phone path keeps its dialog). endInlineTitle ends the in-place title edit of a new table row with Escape. A board's \"Neue Gruppe\" is reached through the grouping settings (the panel's Gruppieren page, the Group chip on a phone). Use the phone table's View and properties button and close board grouping in the panel or chip that opened it. addBoardGroup finds the new column behind the phone's modal sheet (includeHidden). Open Advanced directly when its picker is visible. After closing the editor on desktop, use the existing filter row’s Add filter button so the toolbar toggle does not hide the row. Keep the mobile sheet path."
+      "note": "Wait for the embedded database’s desktop filter or its phone tool group before opening the advanced filter. Locate the table footer’s new-record button separately from the toolbar, which always opens a dialog."
     },
     {
       "from": "tests/browser/database-phone.spec.ts",
@@ -21977,7 +21977,7 @@
       "to": [
         "tests/title-input.test.ts"
       ],
-      "note": "Title display uses YYYY-MM-DD and local 24-hour time without an offset. Keep field-specific edit formats and verify both Berlin texts parse back to the same UTC instant. Use return types to check Field values without casts. Provide a complete Row fixture for title editing."
+      "note": "Assert ISO day titles, conversion to local 24-hour time across midnight, and localized numeric titles with units in English and German. Use Row cells and the typed field fixture for computed record titles."
     },
     {
       "from": "tests/timestamp-display.test.ts",
@@ -60292,7 +60292,7 @@
       "to": [
         "tests/row-queue.test.ts"
       ],
-      "note": "Gate pending edits on explicit completion, check intermediate ordering and validate versions and failure reasons. Sync fd6f308e: Strict lint: typed values and parsed answers instead of casts. Same tests. Keep concurrent edits in flight through an event loop turn instead of a fixed delay. Type requests as queue bodies and validate their IDs, versions and bulk selections. Yield to the queued work on the next event loop turn."
+      "note": "Gate pending edits on explicit completion, check intermediate ordering and validate versions and failure reasons. Sync fd6f308e: Strict lint: typed values and parsed answers instead of casts. Same tests. Keep concurrent edits in flight through an event loop turn instead of a fixed delay. Type requests as queue bodies and validate their IDs, versions and bulk selections. Yield to the queued work on the next event loop turn. Type the sent button and cell changes with the same row command contract as the queue."
     },
     {
       "from": "tests/related-record.test.ts",
@@ -78207,7 +78207,7 @@
       "to": [
         "tests/browser/new-row-instant.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. + New row adds the row in place with its title focused instead of opening the record dialog."
+      "note": "Use the fork’s “Neuer Eintrag” footer control for inline row creation and fallback dialogs on hidden rows."
     },
     {
       "from": "tests/browser/notification-format.spec.ts",
@@ -124950,6 +124950,76 @@
         "modules/shared/record-button.ts"
       ],
       "note": "Preserve the typed cell collection in button commands and their replies."
+    },
+    {
+      "from": "tests/table-cell-keys.test.ts",
+      "names": [],
+      "to": [
+        "tests/table-cell-keys.test.ts"
+      ],
+      "note": "Import the keyboard helpers from their K-Note database UI module. Use an isolated DOM per test, actual DOMRect instances and the window’s scroll offset to check frozen cells."
+    },
+    {
+      "from": "modules/databases/ui/database-toolbar.tsx",
+      "names": [
+        "GroupChipBody"
+      ],
+      "to": [
+        "modules/databases/ui/database-toolbar.tsx"
+      ],
+      "note": "Report a rejected grouping change through the shared database error handler for both pointer and keyboard selection."
+    },
+    {
+      "from": "modules/databases/ui/property-type-picker.tsx",
+      "names": [
+        "PropertyTypePicker"
+      ],
+      "to": [
+        "modules/databases/ui/property-type-picker.tsx"
+      ],
+      "note": "Use a space before the ellipsis in English labels, matching the German text."
+    },
+    {
+      "from": "modules/databases/ui/database-sprints.tsx",
+      "names": [
+        "Burndown",
+        "Velocity"
+      ],
+      "to": [
+        "modules/databases/ui/database-sprints.tsx"
+      ],
+      "note": "Use the fork chart primitives and utility styles on burndown and velocity."
+    },
+    {
+      "from": "modules/databases/ui/database-toolbar.tsx",
+      "names": [
+        "SearchChip"
+      ],
+      "to": [
+        "modules/databases/ui/database-toolbar.tsx"
+      ],
+      "note": "Use the fork’s view toolbar and search chip focus management."
+    },
+    {
+      "from": "modules/databases/row-patch.ts",
+      "names": [
+        "datesChanged"
+      ],
+      "to": [
+        "modules/databases/row-patch.ts"
+      ],
+      "note": "Use the record cell type when comparing dates before and after an edit."
+    },
+    {
+      "from": "app/database-phone.css",
+      "names": [],
+      "selectors": [
+        ".phone-embed-tools .button.primary"
+      ],
+      "to": [
+        "app/database-phone.css"
+      ],
+      "note": "Keep the linked database’s split button and template menu at the phone touch size even with compact button rules."
     }
   ]
 }

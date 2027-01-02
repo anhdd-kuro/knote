@@ -288,9 +288,9 @@ test("records whose creation was refused are not part of a command on several", 
 // #2087: a pressed button's automations see what was typed before it.
 test("a pressed button waits for the record's edits, the next edit carries its version", async () => {
   const changes = createRowChanges();
-  const sent: Record<string, unknown>[] = [];
+  const sent: QueueBody[] = [];
   let server = 1;
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: QueueBody) => {
     await new Promise<void>((done) => setImmediate(done));
     sent.push(body);
     return { ok: true, rowVersion: ++server };

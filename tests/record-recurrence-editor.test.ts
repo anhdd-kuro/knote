@@ -47,8 +47,15 @@ test("the recurrence panel saves on Escape with the current row version and rest
     await render(true, 3);
     const interval = document.querySelector<HTMLInputElement>('.recurrence-choice input[type="number"]')!;
     assert.equal(document.activeElement === interval, true);
+    const write = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      write.call(interval, "101");
+      interval.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    assert.equal(interval.value, "101");
+    assert.equal(commands.length, 0);
     await render(true, 4);
-    interval.value = "101";
+    assert.equal(interval.value, "101");
     await act(async () => {
       interval.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       await new Promise((resolve) => win.requestAnimationFrame(resolve));

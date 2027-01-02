@@ -94,7 +94,7 @@ test("two edits of the same property at the same moment: the second is refused",
     () => command(colleague, edit("Gamma")),
   );
   assert.equal(outcome[0], "saved");
-  assert.match(outcome[1], /Datensatz wurde geändert/);
+  assert.match(outcome[1], /Eintrag wurde geändert/);
   assert.equal((await stored(rowId)).cells.title, "Beta");
 });
 
@@ -206,7 +206,7 @@ test("an edit without old values keeps what somebody else changed while it waite
     () => command(colleague, edit(rows[1], { title: "Beta 3" })),
   );
   assert.equal(same[0], "saved");
-  assert.match(same[1], /Datensatz wurde geändert/);
+  assert.match(same[1], /Eintrag wurde geändert/);
   assert.equal((await stored(rows[1])).cells.title, "Beta 2");
 });
 

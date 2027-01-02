@@ -5,11 +5,11 @@
 // the same writings the table and imports read ("23.11.2026", "1.234,5",
 // "12 kg"). The server stays strict (modules/databases/database-operations.ts); the
 // value is sent ready.
-import { isCellNumber, isCellText } from "./empty-value";
+import { isCellNumber } from "./empty-value";
 import { isMultiPerson, personIds } from "./person-values";
 import { parseCheckbox, parseNumber } from "./table-database";
 import { browserZone, draftDateValue, fieldValue, isTimed, validDateValue } from "@/modules/shared/date-values";
-import { currencyFor, displayText, fieldUnit, formatFieldDate, formatNumber, ratingMax, stripUnit } from "./field-format";
+import { currencyFor, displayText, fieldUnit, formatNumber, ratingMax, stripUnit } from "./field-format";
 import { cellLabel, type CellLabelContext } from "./cell-label";
 import { cellText, csvListValues } from "@/modules/shared/cell-text";
 import type { Field, FieldType, Row } from "@/modules/shared/types";
@@ -269,14 +269,13 @@ export function titleDisplayText(field: TitleField, value: Row["cells"][string],
   // Results as their cells say them: a yes/no in words, a rollup in the
   // currency of what it sums up.
   if (field.type === "formula" || field.type === "rollup") return cellLabel({ id: "", ...field }, value, context);
-  if (field.type === "date" && isCellText(value) && value) return formatFieldDate(value, field, context.zone);
   if (field.type === "person" || field.type === "created_by" || field.type === "updated_by") return peopleNames(value, context.members);
   // A linked record by its title, not its id.
   if (field.type === "relation") return cellLabel({ id: "", ...field }, value, context);
   if (field.type === "multiselect" && Array.isArray(value)) return value.map((v) => cellText(v)).join(", ");
   if (field.type === "number" && (value === null || value === "")) return "";
   if (field.type === "checkbox") return value ? "✓" : "";
-  return displayText(field, value, context.zone);
+  return displayText(field, value, context.zone, context.hours, context.tag);
 }
 // What an empty title field suggests.
 export function titlePlaceholder(field: TitleField, t: Translate): string {

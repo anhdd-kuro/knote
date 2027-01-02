@@ -64,7 +64,7 @@ import { CalendarSubscribe, SubscribeDialog, useCalendarSubscribeShown } from "@
 import { useViewTabFit } from "@/modules/databases/ui/view-tab-fit";
 import { DatabaseTools } from "./database-tools";
 import { RecordButton } from "@/modules/databases/ui/record-button";
-import { isButton, withoutButtons, type PressResult } from "@/modules/shared/record-button";
+import { isButton, withoutButtons } from "@/modules/shared/record-button";
 import { RecordSubtasks } from "@/modules/databases/ui/record-subtasks";
 import { BoardWipSettings, WipCount } from "@/modules/databases/ui/board-wip";
 import { RecordTime } from "@/modules/timetracking/ui/record-time";
@@ -1591,7 +1591,7 @@ function DatabaseViewBody({
     if (!editable || !allowFieldChanges || schemaBusy || !canDuplicateField(f)) return;
     const copy: Field = { ...structuredClone(f), id: crypto.randomUUID(), name: freeFieldName(t(`${f.name} (Kopie)`, `${f.name} (copy)`)) };
     const saved = await updateSchema([...fields, copy], orderBeside(copy.id, f.id, "right"));
-    if (saved) showToast({ text: t(`„${copy.name}“ angelegt – ohne die Werte von „${f.name}“.`, `“${copy.name}” added without the values of “${f.name}”.`) });
+    if (saved) showToast({ text: t(`„${copy.name}“ erstellt – ohne die Werte von „${f.name}“.`, `“${copy.name}” added without the values of “${f.name}”.`) });
   }
   async function deleteField(f: Field) {
     if (!editable || !allowFieldChanges || schemaBusy || f.id === fields[0]?.id) return;
@@ -2531,7 +2531,7 @@ function DatabaseViewBody({
   const rowAsking = useRef<{ id: string; request: ReturnType<DatabaseViewProps["onRefresh"]> } | null>(null);
   const refreshMissingRow = useEffectEvent(onRefresh);
   const reportRowError = useEffectEvent((message?: string) => {
-    onError(message ?? t("Dieser Datensatz ist nicht mehr verfügbar.", "This record is no longer available."));
+    onError(message ?? t("Dieser Eintrag ist nicht mehr verfügbar.", "This record is no longer available."));
   });
   useSubscription(() => {
     if (!missingRow) {
@@ -3238,7 +3238,7 @@ function DatabaseViewBody({
       field={f}
       allowed={!!editable && !page.locked && rowEditable(r) && !fieldLocked(r, f)}
       reason={lockedTitle(f, r)}
-      press={async () => (await act({ action: "row.button", rowId: r.id, fieldId: f.id })) as PressResult | null}
+      press={async () => z.object({ ran: z.number(), workflows: z.number(), used: z.boolean() }).nullable().parse(await act({ action: "row.button", rowId: r.id, fieldId: f.id }))}
       onSetUp={setUpButton && (() => setUpButton(f.id))}
     />
   );
@@ -7741,7 +7741,7 @@ function DatabaseViewBody({
               </PanelSection>
               <PanelSection title={t("Einstellungen der Datenquelle", "Data source settings")}>
                 {editable && allowFieldChanges && <PanelRow icon={<Plus size={16} aria-hidden="true" />} label={t("Eigenschaft hinzufügen", "Add property")} onClick={() => openProperties()} />}
-                {editable && <PanelRow icon={<CopySimple size={16} aria-hidden="true" />} label={t("Datensatzvorlagen", "Record templates")} onClick={() => setManageTemplates(true)} />}
+                {editable && <PanelRow icon={<CopySimple size={16} aria-hidden="true" />} label={t("Eintragsvorlagen", "Record templates")} onClick={() => setManageTemplates(true)} />}
                 {editable && <PanelRow icon={<Lightning size={16} aria-hidden="true" />} label={t("Automationen", "Automations")} onClick={() => setToolsPanel("automations")} />}
                 <PanelRow icon={<DotsThree size={16} aria-hidden="true" />} label={titles.more} onClick={() => setSettingsPage("more")} />
               </PanelSection>
@@ -11551,7 +11551,7 @@ function DatabaseViewBody({
                         await api("/api/command", { action: "database.flowlet", pageId: page.id, viewId: v.id, bindings });
                         await onRefresh();
                       } catch (error) {
-                        onError((error as Error).message);
+                        onError(error instanceof Error ? error.message : String(error));
                       }
                     }}
                   />

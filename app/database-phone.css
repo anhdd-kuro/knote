@@ -174,7 +174,9 @@
   padding-inline: var(--space-1);
   color: var(--secondary);
 }
-.phone-embed-tools .button.primary {
+.database-tab-tools.phone-embed-tools .button.primary {
+  min-width: var(--control-touch);
+  min-height: var(--control-touch);
   padding-inline: var(--space-2);
   color: var(--on-accent);
 }

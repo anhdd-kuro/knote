@@ -242,7 +242,7 @@ export function DatabaseSprints<Result>({
         <button
           type="button"
           className="sprint-row-handle"
-          aria-label={t(`${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")} verschieben`, `Move ${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}`)}
+          aria-label={t(`${nameOf(r)} verschieben`, `Move ${nameOf(r)}`)}
           title={t("Ziehen (auf Touchscreens kurz halten) · Leertaste hebt an, Pfeiltasten wählen den Abschnitt", "Drag (on touch screens hold briefly) · Space lifts, arrow keys choose the section")}
           aria-keyshortcuts="Space"
           aria-pressed={lifted?.id === r.id ? true : undefined}
@@ -268,7 +268,7 @@ export function DatabaseSprints<Result>({
       )}
       {idField && <span className="sprint-row-id">{ticketId(idField, r.number)}</span>}
       <button type="button" className="sprint-row-title" onClick={() => onOpen(r.id)}>
-        {cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}
+        {nameOf(r)}
       </button>
       {rule && <span className="sprint-row-status">{cellText(r.cells[rule.field.id])}</span>}
       {person && <span className="muted sprint-row-person">{personIds(r.cells[person.id]).map((id) => members.find((m) => m.id === id)?.name).filter(Boolean).join(", ")}</span>}

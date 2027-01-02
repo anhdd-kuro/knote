@@ -60,5 +60,5 @@ export function changedMeanwhile(now: Row["cells"], base: Row["cells"], patch: R
 // once, with the newest version known of the record (modules/databases/row-queue.ts). Were
 // the dates changed while the dialog was open? Then it says so before its
 // draft replaces them.
-export const datesChanged = (now: Record<string, unknown>, opened: Record<string, unknown>, dates: ({ id: string } | undefined)[]) =>
+export const datesChanged = (now: Row["cells"], opened: Row["cells"], dates: ({ id: string } | undefined)[]) =>
   dates.some((f) => f && !sameCell(now[f.id], opened[f.id]));

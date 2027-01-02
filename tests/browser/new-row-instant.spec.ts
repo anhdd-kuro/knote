@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
+import { newTableRow } from "./database-controls";
 import { createdResult } from "../helpers/created-result";
 import type { JsonValue } from "../../modules/shared/json-value";
 
@@ -32,7 +33,7 @@ async function setup(page: Page, name: string) {
   await page.goto(`/#page=${db.id}`);
   const skip = page.getByRole("dialog").getByRole("button", { name: "Überspringen" });
   if (await skip.waitFor({ timeout: 5000 }).then(() => true, () => false)) await skip.click();
-  await expect(page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(newTableRow(page)).toBeVisible({ timeout: 30_000 });
   return { titles };
 }
 
@@ -58,7 +59,7 @@ test("#608: the new record opens before the server answered, typing is kept (pho
   page.on("pageerror", (e) => errors.push(e.message));
   const { titles } = await setup(page, "Sofort 608");
   const create = await holdCreate(page);
-  await page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true }).click();
+  await newTableRow(page).click();
   const record = page.getByRole("dialog").filter({ has: page.getByLabel("Titel des Eintrags") });
   const title = record.getByLabel("Titel des Eintrags");
   // Open and ready for typing while the creation still waits.
@@ -83,7 +84,7 @@ test("#608: the new row shows before the server answered, typing is kept", async
   page.on("pageerror", (e) => errors.push(e.message));
   const { titles } = await setup(page, "Sofort 608");
   const create = await holdCreate(page);
-  await page.getByRole("button", { name: "Neue Zeile" }).click();
+  await newTableRow(page).click();
   // The row stands in the table with its title typed at once, no dialog.
   const row = page.locator(".data-table tbody tr[data-row-id]");
   await expect(row).toHaveCount(1, { timeout: 2000 });
@@ -108,7 +109,7 @@ test("#608: the new row shows before the server answered, typing is kept", async
 test("#608: a refused creation removes the row with the server's message", async ({ page }) => {
   const { titles } = await setup(page, "Abgelehnt 608");
   const create = await holdCreate(page, true);
-  await page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true }).click();
+  await newTableRow(page).click();
   await expect(page.locator(".data-table tbody tr[data-row-id]")).toHaveCount(1, { timeout: 2000 });
   create.release();
   // The message stays after the row went: a toast.

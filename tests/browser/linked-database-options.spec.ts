@@ -424,8 +424,8 @@ test("on a phone a linked database has one row: tabs, Suchen, Ansicht, Neu and �
   await expect(block.locator(".database-toolbar")).toHaveCount(0);
   const tools = embedTools(block);
   const buttons = tools.getByRole("button");
-  await expect(buttons).toHaveCount(4);
-  for (const [i, name] of ["Suchen", "Ansicht", "Neu", "Weitere Werkzeuge"].entries()) await expect(buttons.nth(i)).toHaveAccessibleName(name);
+  await expect(buttons).toHaveCount(5);
+  for (const [i, name] of ["Suchen", "Ansicht", "Neu", "Vorlagen für neue Einträge", "Weitere Werkzeuge"].entries()) await expect(buttons.nth(i)).toHaveAccessibleName(name);
   // Beside the tabs on one line, all of them on screen, 44 px for a finger.
   const tab = (await block.locator(".database-tabs").getByRole("button", { name: "Tabelle", exact: true }).boundingBox())!;
   for (const button of await buttons.all()) {

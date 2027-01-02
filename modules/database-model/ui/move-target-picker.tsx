@@ -76,7 +76,8 @@ export function MoveTargetPicker({
     ? rows.findIndex(({ option, section }) => section === highlight.section && option.value === highlight.option.value && !option.disabled)
     : -1;
   const active = kept < 0 && searching ? rows.findIndex((row) => !row.option.disabled) : kept;
-  const activeValue = rows[active]?.option.value;
+  const activeKey = active < 0 ? "" : JSON.stringify([query, rows[active].section, rows[active].option.value]);
+  const revealed = useRef("");
   const changeQuery = (text: string) => {
     setHighlight(undefined);
     setQuery(text);
@@ -94,8 +95,12 @@ export function MoveTargetPicker({
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
   };
   useLayoutSync(() => {
-    if (activeValue !== undefined && active >= 0) reveal(document.getElementById(`${id}-o${active}`), false);
-  }, [active, id, activeValue]);
+    // A page added above the active row changes its index only. Keep the
+    // position the person scrolled to until they choose another row.
+    if (revealed.current === activeKey) return;
+    revealed.current = activeKey;
+    if (active >= 0) reveal(document.getElementById(`${id}-o${active}`), false);
+  }, [active, id, activeKey]);
   const shown = useRef("");
   useLayoutSync(() => {
     if (!options.length || !value || value === shown.current) return;

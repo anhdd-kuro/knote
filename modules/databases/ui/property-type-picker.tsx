@@ -72,7 +72,7 @@ export default function PropertyTypePicker({
       <input
         className="property-picker-name"
         aria-label={t("Eigenschaftsname", "Property name")}
-        placeholder={t("Name der Eigenschaft …", "Type property name…")}
+        placeholder={t("Name der Eigenschaft …", "Type property name …")}
         maxLength={100}
         value={name}
         onChange={(e) => setName(e.target.value)}

@@ -186,15 +186,22 @@ test("placeholders say what to type", () => {
 
 test("a record's title as every view names it: people, dates, numbers and results as text", () => {
   const row = (cells: Row["cells"]): Row => ({ id: "r1", page_id: "db", number: 7, cells, position: 0, created_at: "", updated_at: "", created_by: "", updated_by: "", version: 1 });
-  const title = (f: Field, cells: Record<string, unknown>, extra: Field[] = []) => recordTitleText(row(cells), [f, ...extra], { members: [{ id: "u1", name: "Anna Weber" }], t: de });
+  const title = (f: Field, cells: Row["cells"], extra: Field[] = []) => recordTitleText(row(cells), [f, ...extra], { members: [{ id: "u1", name: "Anna Weber" }], t: de });
   assert.equal(title(field("text"), { title: "Aufgabe" }), "Aufgabe");
   assert.equal(title(field("person"), { title: "u1" }), "Anna Weber");
   const day = title(field("date"), { title: "2026-12-24" });
   assert.equal(day, titleDisplayText(field("date"), "2026-12-24"));
-  assert.notEqual(day, "2026-12-24");
+  assert.equal(day, "2026-12-24");
+  const instant = "2026-12-24T22:30:00Z";
+  const local = recordTitleText(row({ title: instant }), [field("date")], { zone: "Asia/Tokyo", tag: "ja-JP" });
+  assert.notEqual(local, instant);
+  assert.equal(local, "2026-12-25 07:30");
+  const kg = field("number", { unit: "kg" });
+  assert.equal(recordTitleText(row({ title: 1234.5 }), [kg], { tag: "en-US" }), "1,234.5 kg");
+  assert.equal(recordTitleText(row({ title: 1234.5 }), [kg], { tag: "de-DE" }), "1.234,5 kg");
   // Worked out from the record, not read from its cells; the title's
   // property may have any id.
-  const formula = { ...field("formula", { formula: "{Menge} * 2" }), id: "sum" } as Field;
+  const formula = field("formula", { formula: "{Menge} * 2", id: "sum" });
   assert.equal(title(formula, { n: 21 }, [{ id: "n", name: "Menge", type: "number" }]), "42");
   assert.equal(title(field("person"), { title: "" }), "");
 });

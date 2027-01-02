@@ -3748,8 +3748,8 @@
       "fork": "a854477b6c269ffd339a4405404d14660bb30824"
     },
     "tests/browser/database-controls.ts": {
-      "upstream": "1bfa405162889bf207b150186933c2ad25e5bd74",
-      "fork": "8e75b5f3b4a2c5ee4bd7e3290eb38b25a4da510b"
+      "upstream": "0daf83274a6f9d391462e5b55a5ca10dbd11d2b6",
+      "fork": "e6922205d40aa5736fae843fb1cd1cda9efd10a8"
     },
     "tests/browser/database-copy-rows.spec.ts": {
       "upstream": "c272cc38c4645ae81d9d8196f44e84684246df63",
@@ -4560,8 +4560,8 @@
       "fork": "b5ae7a1313093627e9ce00557680dac4c7f79b65"
     },
     "tests/browser/linked-database-options.spec.ts": {
-      "upstream": "480a49833eb6e2fad4702b973434a1a4f05c738f",
-      "fork": "ef1638f5fc3098f23caa2045478f9e4bdb80fb36"
+      "upstream": "521786be24fffb8f4093f8e02b407639d8fffee2",
+      "fork": "6b8315a1452ea993a9a777b8c16389f35d057840"
     },
     "tests/browser/linked-databases.spec.ts": {
       "upstream": "032be5dc8525ad8e155bbcc8764214db7386ba9f",
@@ -4908,8 +4908,8 @@
       "fork": "59ef0bfd14f19929f2cacec289076dd59c96ccaa"
     },
     "tests/browser/new-row-instant.spec.ts": {
-      "upstream": "77b5087a5848e6769b2b9a5de130ec56bfb107dd",
-      "fork": "35e7ce60d8b6d57b6e29f5ed02c2ccb9fc62c5f8"
+      "upstream": "e3ada455f7d9998030ca6e5735c02f87f51cdcef",
+      "fork": "bb00bd67e0d1eb828b32a32dfc8187721a65fb73"
     },
     "tests/browser/nextcloud-embeds.spec.ts": {
       "upstream": "1d89292012196f4fb8ade4a4105ae38ab45120e0",
@@ -10448,8 +10448,8 @@
       "fork": "c185a0ff89aceb9f60dedf8d76a73b036903123f"
     },
     "tests/row-queue.test.ts": {
-      "upstream": "76f02edb75b60731b6c8ca30653a5239888d48ac",
-      "fork": "8679b6ab46bb58db19eb0ee5daff926186959c52"
+      "upstream": "9c259d9209aa7046b09a707648341cccf5dc0cfd",
+      "fork": "5edb8fd3eb151a6fb6c1740355b43b187a45b4a9"
     },
     "tests/row-transfer-file-scope.test.ts": {
       "upstream": "8485d00fe339101ad25436a2da2074c8057cd935",
@@ -11236,8 +11236,8 @@
       "fork": "8799e58b09da605de4014135fd735b43ffbd1d54"
     },
     "tests/title-input.test.ts": {
-      "upstream": "4d97424fc7896c8d292d87fe7f82039f248638e4",
-      "fork": "dbc3899c434918fafe57841ce58f00ea06ba6414"
+      "upstream": "84ec7651b4b7c0bee8436eb526b2a6ff54fdb0ba",
+      "fork": "01eec90a4d9d4914f40e9738ce9f9e9675b8eb9f"
     },
     "tests/title-save.test.ts": {
       "upstream": "58ab1666404ac0c67f5bc0b117a727c40a33db9b",
@@ -11942,6 +11942,10 @@
     "tests/record-button.test.ts": {
       "upstream": "882716964e32f7b4fa3ced66b46a03aca43743b7",
       "fork": "ac85364a126e7a8b222c9d681adcd204a8b89462"
+    },
+    "tests/table-cell-keys.test.ts": {
+      "upstream": "63c8f04b41d98eaed1d7279e5d8dc440d2d3082f",
+      "fork": "dcb7210c1e8fd5e950fb1373ee45c45ac8082003"
     }
   }
 }

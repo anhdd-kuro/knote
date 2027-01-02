@@ -720,7 +720,7 @@ export function FilterChipRow<Result>({
                   {conditions.length > 1 && (
                     <Select
                       className="chip-join"
-                      aria-label={t("Verknüpfung", "Link")}
+                      aria-label={t("Verknüpfung der Bedingungen", "How conditions combine")}
                       value={draft.join}
                       onChange={(e) => {
                         const join = e.target.value;
@@ -1033,16 +1033,17 @@ export function GroupChipBody<Result>({
   const t = useT();
   const groupField = fields.find((f) => f.id === view.groupBy);
   const subField = fields.find((f) => f.id === view.subGroupBy);
-  const pick = (value: string) =>
+  const pick = (value: string) => {
     // The same again keeps the folded groups and their order.
-    value !== (view.groupBy || "") &&
+    if (value === (view.groupBy || "")) return;
     updateView({
       groupBy: value,
       ...((view.subGroupBy === value || !value) && { subGroupBy: undefined, groupLevels: undefined }),
       // A grouped table is no tree any more.
       ...(!!value && view.tree && { tree: undefined }),
       groupSettings: { ...groupSettings, collapsed: [], order: [], hidden: [] },
-    });
+    }).catch(reportDatabaseError);
+  };
   return (
     <fieldset className="chip-panel chip-options group-chip-panel" disabled={!editable} onKeyDown={focusKeys}>
       {/* The properties to group by as a list of choices (design review):

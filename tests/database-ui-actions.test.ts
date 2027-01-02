@@ -312,7 +312,7 @@ test("transfer errors stay distinct from an empty list and never reveal a prior 
   await act(async () => old.resolve(Response.json([{ id: "old", title: "Private", icon: "" }])));
   assert.match(document.body.textContent, /Reload permissions/);
   assert.doesNotMatch(document.body.textContent, /Private/);
-  assert.equal(button(".transfer-dialog .primary").disabled, true);
+  assert.equal(button(".transfer-dialog .modal-actions .primary").disabled, true);
 });
 
 function transferDialog(t: TestContext, initialMode: "copy" | "move") {
@@ -335,7 +335,7 @@ test("changing move permission during a copy keeps one request and one completio
   await show(true);
   await act(async () => submit());
   await show(false);
-  const disabled = button(".transfer-dialog .primary").disabled;
+  const disabled = button(".transfer-dialog .modal-actions .primary").disabled;
   await act(async () => submit());
   await finish();
   assert.deepEqual(modes, ["copy"]);
@@ -348,7 +348,7 @@ test("losing move permission leaves a usable copy action", async (t) => {
   await show(true);
   await show(false);
   assert.equal(document.querySelector('[name="transfer-mode"]'), null);
-  assert.equal(button(".transfer-dialog .primary").disabled, false);
+  assert.equal(button(".transfer-dialog .modal-actions .primary").disabled, false);
   await act(async () => submit());
   await show(true);
   await finish();

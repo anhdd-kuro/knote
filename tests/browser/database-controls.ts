@@ -20,7 +20,10 @@ export async function chooseNewPropertyType(page: Page, type: string) {
   await page.getByRole("dialog", { name: "Eigenschaft hinzufügen", exact: true }).getByRole("button", { name: type, exact: true }).click();
 }
 
-// "Neue Zeile" in a table: the new row's title is typed in place. Escape
+// The table footer adds a row in place on desktop, or opens its dialog on phones.
+export const newTableRow = (page: Page) => page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true });
+
+// "Neuer Eintrag" in a table: the new row's title is typed in place. Escape
 // ends the edit and keeps the title, so the row shows as a plain row.
 export async function endInlineTitle(page: Page) {
   const title = page.locator(".data-table tbody tr[data-row-id] td input:not([type=\"checkbox\"])").first();
@@ -43,7 +46,7 @@ export async function showsPhoneTools(page: Page) {
 // both create a record and open it.
 export async function newRecordButton(page: Page) {
   return (await showsPhoneTools(page))
-    ? page.locator(".data-table tfoot").getByRole("button", { name: "Neuer Eintrag", exact: true })
+    ? newTableRow(page)
     : page.getByRole("button", { name: "Neu", exact: true }).first();
 }
 
@@ -99,13 +102,14 @@ export async function openEmbedTool(page: Page, block: Locator, name: RegExp) {
 
 // The advanced filter of a database inside a page.
 export async function openEmbedAdvancedFilter(page: Page, block: Locator) {
-  await expect(block.locator(".database-tab-tools")).toBeVisible();
+  const filter = block.getByRole("button", { name: /^Filtern/ });
+  await expect(embedTools(block).or(filter)).toBeVisible();
   if (await embedTools(block).count()) {
     await openEmbedTool(page, block, /^Filtern/);
     const sheet = await arrived(page.getByRole("dialog", { name: "Filter", exact: true }));
     await press(sheet.getByRole("button", { name: /^Erweitert(er Filter mit Gruppen)? …$/ }));
   } else {
-    await block.getByRole("button", { name: /^Filtern/ }).click();
+    await filter.click();
     await press(await arrived(block.getByRole("button", { name: "Erweitert …", exact: true })));
   }
 }
