@@ -315,6 +315,11 @@ const IMPORT_POS = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|
 
 // ---------------------------------------------------------------- passes
 function specifierPass(file, newFile, text, world, oldToNew, stats) {
+  // Source audits walk every TSX file. Keep the directory URL and the
+  // interpolated URL used to open each result rooted in the same tree.
+  if (ALL && file.startsWith("tests/") && text.includes("readdirSync")) {
+    text = text.replace(/(new\s+URL\s*\(\s*["'`](?:\.\.\/)+)components(?=\/?(?:["'`]|\$\{))/g, "$1modules");
+  }
   const fileMoved = newFile !== file;
   const dirs = dirsIn(file, text);
   let ranges = null;
