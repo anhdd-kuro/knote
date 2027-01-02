@@ -83,11 +83,13 @@ const board = await page("Board", "whiteboard");
 }
 const synced = createdResult(await act({ action: "synced.create", pageId: board, html: "<p>Shared words</p>" })).id;
 const guide = await page("Guide");
+await run("UPDATE spaces SET library=1 WHERE id=?", space);
 await setHtml(
   guide,
   `<p><a href="/#page=${tickets}&amp;row=${ticket}">Ticket</a> <span data-mention="${owner.id}" class="mention">@Exporter</span></p>` +
     `<ul data-type="taskList"><li data-type="taskItem" data-checked="false" data-due="2026-11-01"><label><input type="checkbox"></label><div><p>Do it <span data-mention="${owner.id}" class="mention">@Exporter</span></p></div></li></ul>` +
     `<div data-whiteboard="${board}" data-whiteboard-height="300"></div><div data-synced-block="${synced}"></div>` +
+    `<div data-library-nav='{"shelf":"${space}","view":"list"}'></div>` +
     `<div data-metric="${JSON.stringify({ source: tickets, view: "", aggregate: "count", field: "" }).replace(/"/g, "&quot;")}"></div>`,
 );
 
@@ -163,6 +165,10 @@ test("an import maps everything to the new ids and the importing person", async 
   // Synced block, references in blocks, links to records, mentions and tasks.
   assert.equal((await one<{ synced: number }>("SELECT synced FROM pages WHERE id=?", map(synced)))!.synced, 1);
   const html = (await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", map(guide)))!.html;
+  const shelf = (await one<{ space_id: string }>("SELECT space_id FROM pages WHERE id=?", map(guide)))!.space_id;
+  assert.notEqual(shelf, space);
+  assert.ok(html.includes(`&quot;shelf&quot;:&quot;${shelf}&quot;`));
+  assert.ok(!html.includes(space));
   assert.ok(html.includes(`data-whiteboard="${map(board)}"`));
   assert.ok(html.includes(`data-synced-block="${map(synced)}"`));
   assert.ok(html.includes(map(tickets)) && !html.includes(tickets));

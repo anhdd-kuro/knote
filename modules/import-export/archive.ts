@@ -1062,7 +1062,7 @@ async function exportEntries(user: Identity, wid: string, job: PoolJobOptions = 
     return await read();
   });
   await requireMember(user, wid);
-  if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
+  if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist gesperrt.");
   return entries;
 }
 // Streams a workspace archive without holding its files in memory.
@@ -1589,7 +1589,7 @@ async function importEntries(
         );
         for (const key of ["href", "src", "data-pdf", "data-model"])
           if (attrs[key]) attrs[key] = rewriteUrl(attrs[key]);
-        remapBlockAttributes(attrs, pageMap);
+        remapBlockAttributes(attrs, pageMap, spaceMap);
         remapRecordValue(attrs, pageMap, rowMap);
         if (attrs["data-mention"] && !members.has(attrs["data-mention"]))
           delete attrs["data-mention"];

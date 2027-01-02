@@ -20775,7 +20775,7 @@
       "to": [
         "tests/archive-extras.test.ts"
       ],
-      "note": "Local main keeps its test imports after module splits (modules/document-model/document-server, modules/databases/database-settings-store, modules/databases/database-settings). Only import paths and grouping differ. Use a guarded spread to include the parent page ID only when supplied. Require a string action in archive-extras act input while preserving fields for home.save, page.create, database.update and other commands. Validate the string ID with createdResult before reading .id from successful page.create, row.create, synced.create responses instead of casting the field. Validate the string id returned by successful row.template.save commands with createdResult before reading it. Narrow the restored automation and widget kinds and read the imported whiteboard with its actual page."
+      "note": "Round-trip a library block and check that the shelf references the imported space."
     },
     {
       "from": "tests/ask-suggestions.test.ts",
@@ -124732,6 +124732,16 @@
         "modules/notebooks/ui/ink/use-surface-sync.ts"
       ],
       "note": "Keep removed sheets until the unsent writer persists their latest strokes and a visible note. Close the detached writer without dropping the copy and ignore late replies for a superseded base."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "exportEntries"
+      ],
+      "to": [
+        "modules/import-export/archive.ts"
+      ],
+      "note": "Use the translated blocked-account error when the fork rechecks access before streaming an archive."
     }
   ]
 }
