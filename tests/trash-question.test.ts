@@ -2,6 +2,8 @@
 // ("page.trashCheck", modules/documents/page-trash.ts, and modules/shared/trash-question.ts): asked
 // exactly where the trash ends a link for good, never for another page, and
 // nothing about pages the person may not change.
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -29,10 +31,11 @@ await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
 await run("INSERT INTO members VALUES(?,?,?)", wid, viewer.id, "viewer");
 const team = (await bootstrap(owner, wid)).spaces[0].id;
 const page = async (title: string, parentId?: string, kind = "document") =>
-  ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: team, title, kind, parentId: parentId || undefined })) as { id: string }).id;
-const link = async (pageId: string, extra: Record<string, unknown> = {}) =>
-  (await command(owner, { action: "share.create", pageId, name: "Link", role: "viewer", ...extra })) as { token: string };
-const linked = async (pageIds: string[], who = owner) => ((await command(who, { action: "page.trashCheck", pageIds })) as { linked: string[] }).linked;
+  createdResult(await command(owner, { action: "page.create", workspaceId: wid, spaceId: team, title, kind, parentId: parentId || undefined })).id;
+const link = async (pageId: string, extra: { includeChildren?: boolean } = {}) =>
+  z.object({ token: z.string() }).parse(await command(owner, { action: "share.create", pageId, name: "Link", role: "viewer", ...extra }));
+const trashCheck = z.object({ linked: z.array(z.string()), forms: z.array(z.string()) });
+const linked = async (pageIds: string[], who = owner) => trashCheck.parse(await command(who, { action: "page.trashCheck", pageIds })).linked;
 const HOUR = 3_600_000;
 
 test("every public way into a page counts, and only while it opens", async () => {
@@ -43,8 +46,8 @@ test("every public way into a page counts, and only while it opens", async () =>
     database = await page("Datenbank", undefined, "database");
   await link(shared);
   await command(owner, { action: "page.publish", pageId: published, enabled: true });
-  const collect = (await command(owner, { action: "collect.create", pageId: folder, title: "Fotos" })) as { id: string };
-  const row = (await command(owner, { action: "row.create", pageId: database, cells: { title: "Eintrag" } })) as { id: string };
+  const collect = createdResult(await command(owner, { action: "collect.create", pageId: folder, title: "Fotos" }));
+  const row = createdResult(await command(owner, { action: "row.create", pageId: database, cells: { title: "Eintrag" } }));
   await command(owner, { action: "record.share.create", pageId: database, rowId: row.id, role: "viewer", name: "Link" });
   assert.deepEqual((await linked([plain, shared, published, folder, database])).sort(), [shared, published, folder, database].sort());
 
@@ -89,7 +92,7 @@ test("a public form stays off after restoring, at the same address; one for memb
   await command(owner, { action: "form.update", pageId: open, enabled: true, internal: false });
   await command(owner, { action: "form.update", pageId: members, enabled: true, internal: true });
   await command(owner, { action: "form.update", pageId: off, enabled: false, internal: false });
-  const check = (await command(owner, { action: "page.trashCheck", pageIds: [open, members, off] })) as { linked: string[]; forms: string[] };
+  const check = trashCheck.parse(await command(owner, { action: "page.trashCheck", pageIds: [open, members, off] }));
   assert.deepEqual(check, { linked: [], forms: [open] });
   const { token } = (await form(open))!;
   for (const pageId of [open, members]) {
@@ -120,7 +123,7 @@ test("nothing about links on pages the person may not see or change", async () =
   await link(below);
   assert.deepEqual(await linked([root], editor), [below]);
   await assert.rejects(linked([root], viewer), { status: 403 });
-  const secret = ((await command(owner, { action: "space.create", workspaceId: wid, name: "Privat", private: true })) as { id: string }).id;
+  const secret = createdResult(await command(owner, { action: "space.create", workspaceId: wid, name: "Privat", private: true })).id;
   await run("UPDATE pages SET space_id=? WHERE id=?", secret, below);
   assert.deepEqual(await linked([root], editor), []);
   assert.deepEqual(await linked([root]), [below]);

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Identity } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-week-numbers-"));
@@ -19,10 +19,10 @@ const pref = { ...(await import("../modules/shared/week-numbers-pref")), ...(awa
 const { WeekNumberCell, WeekNumberHead } = await import("../modules/ui/ui/week-number");
 const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 
-async function account(name: string) {
+async function account(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 
 test("only an explicit on turns them on", () => {
@@ -53,13 +53,14 @@ test("each person saves their choice; it comes with the bootstrap and is validat
 });
 
 test("the numbers are row headers, by the week's first day", () => {
+  const render = (props: ComponentProps<typeof LocaleProvider>) => renderToStaticMarkup(createElement(LocaleProvider, props));
   const cell = (locale: "de" | "en", first: "monday" | "sunday", day = "2027-01-03") =>
-    renderToStaticMarkup(createElement(LocaleProvider, { locale, children: createElement(WeekNumberCell, { day, first, className: "w" }) }));
+    render({ locale, children: createElement(WeekNumberCell, { day, first, className: "w" }) });
   // 3 January 2027 is a Sunday: the last day of ISO week 53, the first of
   // the second week where weeks start on Sunday.
   assert.equal(cell("de", "monday"), '<th scope="row" class="w" aria-label="KW 53">53</th>');
   assert.equal(cell("en", "sunday"), '<th scope="row" class="w" aria-label="Week 2">2</th>');
-  const head = renderToStaticMarkup(createElement(LocaleProvider, { locale: "de", children: createElement(WeekNumberHead, { className: "w" }) }));
+  const head = render({ locale: "de", children: createElement(WeekNumberHead, { className: "w" }) });
   assert.match(head, /^<th scope="col"[^>]*abbr="Kalenderwoche"[^>]*>KW<\/th>$/);
 });
 

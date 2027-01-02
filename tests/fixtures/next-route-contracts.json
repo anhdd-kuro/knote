@@ -174,7 +174,7 @@
     "status": 200,
     "type": "text/html",
     "location": null,
-    "title": "Meeting",
+    "title": "Invitation",
     "canonical": null,
     "lang": "en",
     "robots": "noindex,nofollow"
@@ -192,7 +192,7 @@
     "status": 200,
     "type": "text/html",
     "location": null,
-    "title": "K-Note",
+    "title": "Your request",
     "canonical": null,
     "lang": "en",
     "robots": "noindex,nofollow"
@@ -291,7 +291,7 @@
     "status": 404,
     "type": "text/html",
     "location": null,
-    "title": "K-Note",
+    "title": "You can&#x27;t send anything here right now · K-Note",
     "canonical": null,
     "lang": "en",
     "robots": "noindex,nofollow"

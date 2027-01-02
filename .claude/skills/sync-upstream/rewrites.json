@@ -20775,7 +20775,7 @@
       "to": [
         "tests/archive-extras.test.ts"
       ],
-      "note": "Round-trip a library block and check that the shelf references the imported space."
+      "note": "Round-trip a library block and check that the shelf references the imported space. Validate the ID of the summary property with createdResult."
     },
     {
       "from": "tests/ask-suggestions.test.ts",
@@ -41216,7 +41216,7 @@
       "to": [
         "tests/search-drain.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Count event loop turns and schedule each following turn in separate statements. Read created page and row IDs through the shared result parser. Use a typed callback and retain the search drain assertions."
+      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Count event loop turns and schedule each following turn in separate statements. Read created page and row IDs through the shared result parser. Use a typed callback and retain the search drain assertions. Observe concurrent index initialization failures via the console diagnostics channel without replacing the console."
     },
     {
       "from": "tests/search-parity.test.ts",
@@ -97313,7 +97313,7 @@
       "to": [
         "tests/flowlet-surfaces.test.ts"
       ],
-      "note": "Typed helpers (created-result, rejection, tcp-address, token-result) and zod schemas instead of casts, any and open dictionaries. The clock moves with t.mock.timers instead of replacing Date.now. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Typed helpers (created-result, rejection, tcp-address, token-result) and zod schemas instead of casts, any and open dictionaries. The clock moves with t.mock.timers instead of replacing Date.now. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Validate the record IDs returned by a record-bound query and type its optional search filter."
     },
     {
       "from": "tests/browser/flowlet-actions.spec.ts",
@@ -108741,7 +108741,7 @@
       "to": [
         "tests/clock-everywhere-1276.test.ts"
       ],
-      "note": "The fork keeps a fixed 24-hour clock and its own date format (sync 80bc1288): every 12-hour expectation reads the fork's 24-hour output, the timeFormats picker, its column widths and the formatDateValueHere checks are dropped, meetingWhen comes from modules/shared/when-text.ts, the report-once check reads modules/app-shell/ui/preferences/use-shell-preferences.ts; the device clock storage, endpoints, OpenAPI and migration checks stay. Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. The exact version is checked in db-driver.test.ts. Keep the feature checks without the redundant lower bound. Sync fd6f308e: the source checks read modules/publishing/public-value.ts as upstream's; every expected time stays 24-hour and every date K-Note's."
+      "note": "Check the edited timestamp in the split shell top bar and preserve K-Note clock formatting."
     },
     {
       "from": "tests/dashboard.test.ts",
@@ -109725,7 +109725,7 @@
       "to": [
         "tests/fixtures/i18n-synonyms.json"
       ],
-      "note": "The German wordings of K-Note's own texts; each pair was checked against the Japanese translation. Remove the two obsolete Archive and No results pairs after regenerating the English catalogue."
+      "note": "Keep the German alternatives for backup failure, loading, link checks and database search after confirming each pair has the same meaning in Japanese. Remove obsolete pairs for text formats and database records."
     },
     {
       "from": "modules/publishing/public-value.ts",
@@ -115055,7 +115055,7 @@
       "to": [
         "tests/lazy-parts.test.ts"
       ],
-      "note": "Provide happy-dom's EventTarget via installDom, which restores the previous globals after each test."
+      "note": "Check the shared related-record preload and lazy callback through its memoized promise to loadView and the databaseView host."
     },
     {
       "from": "tests/link-label-store.test.ts",
@@ -115127,7 +115127,7 @@
       "to": [
         "tests/phone-css.test.ts"
       ],
-      "note": "Reads the style sheets of app/ and modules/; the chat's and the AI's bars carry the rule as Tailwind utilities (DOCKED_BAR, DOCKED_TOOLS), and the touch-hover variant and modules/displays/web are left out. Same rules."
+      "note": "Assert that the fork’s chat toolbar reserves space for the hide-keyboard button even without local focus, except for a call topic. Keep the AI focus rule."
     },
     {
       "from": "tests/private-spaces.test.ts",
@@ -125642,6 +125642,54 @@
         "tests/browser/load-failed-talk.spec.ts"
       ],
       "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/fold-summary.test.ts",
+      "names": [],
+      "to": [
+        "tests/fold-summary.test.ts"
+      ],
+      "note": "Scan the module layout and include the independent arrow in notification settings."
+    },
+    {
+      "from": "tests/load-states-content.test.ts",
+      "names": [],
+      "to": [
+        "tests/load-states-content.test.ts"
+      ],
+      "note": "Provide a TanStack Query account, German DOM, virtual row memory and deterministic request and confirmation timing. Check the fork's dialog markup. Use the shared React test page, complete typed page and row fixtures, schema defaults and checked DOM elements. Keep controlled request failures for retries and refreshes."
+    },
+    {
+      "from": "tests/trash-question.test.ts",
+      "names": [],
+      "to": [
+        "tests/trash-question.test.ts"
+      ],
+      "note": "Omit parentId when creating top-level pages. Check created identifiers, share tokens and linked pages and forms in trash previews before checking access and recovery."
+    },
+    {
+      "from": "tests/wording.test.ts",
+      "names": [],
+      "to": [
+        "tests/wording.test.ts"
+      ],
+      "note": "Check regional date formatting in the fork’s module UI, app and route sources. Keep all upstream wording checks and name K-Note in the notifications check. Read translation calls, arguments and template fragments through the Babel parser’s call expression types."
+    },
+    {
+      "from": "tests/legal-links.test.ts",
+      "names": [],
+      "to": [
+        "tests/legal-links.test.ts"
+      ],
+      "note": "Check each returned screen for LegalFooter in all eight public TanStack route families and the booking and collection not-found components."
+    },
+    {
+      "from": "tests/week-numbers-pref.test.ts",
+      "names": [],
+      "to": [
+        "tests/week-numbers-pref.test.ts"
+      ],
+      "note": "Use the account identity type and pass the locale provider’s full props to the render helper."
     }
   ]
 }

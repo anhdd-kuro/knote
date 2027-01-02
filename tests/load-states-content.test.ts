@@ -3,37 +3,25 @@
 // "Erneut versuchen" – and only then when there really is nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { Window } from "happy-dom";
+import { z } from "zod";
+import { win } from "./helpers/react-page";
+import type { Database, Field, Page, Row } from "../modules/shared/types";
+import { recordLayoutSchema } from "../modules/shared/record-layout-schema";
+import { sprintSchema } from "../modules/shared/database-settings-schema";
+import { workflowGraphSchema } from "../modules/workflows/graph";
 
-registerHooks({ load: (url, context, next) => (url.endsWith(".css") ? { format: "module", source: "", shortCircuit: true } : next(url, context)) });
-
-const win = new Window({ url: "https://flowplan.test/" });
-win.document.documentElement.lang = "de";
-for (const key of ["document", "location", "history", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "HTMLSelectElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver"] as const)
+for (const key of ["history", "HTMLSelectElement"] as const)
   Object.assign(globalThis, { [key]: win[key] });
-Object.assign(globalThis, {
-  matchMedia: win.matchMedia.bind(win),
-  window: win,
-  EventTarget: win.EventTarget,
-  getComputedStyle: win.getComputedStyle.bind(win),
-  requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
-  cancelAnimationFrame: (handle: number) => clearTimeout(handle),
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-  IS_REACT_ACT_ENVIRONMENT: true,
-});
 
 type Answer = object | null;
 // What the server says; an Error is an answer with status 500.
-let server: (url: string, body: Record<string, string>) => Answer | Promise<Answer> = () => ({});
+const requestBody = z.object({ action: z.string().optional() });
+let server: (url: string, body: z.infer<typeof requestBody>) => Answer | Promise<Answer> = () => ({});
 globalThis.fetch = async (url, init) => {
-  const answer = await server(String(url), init?.body ? JSON.parse(String(init.body)) : {});
+  const answer = await server(String(url), requestBody.parse(init?.body ? JSON.parse(String(init.body)) : {}));
   const failed = answer instanceof Error;
-  return new Response(JSON.stringify(failed ? { error: answer.message } : answer), { status: failed ? ((answer as { status?: number }).status ?? 500) : 200, headers: { "Content-Type": "application/json" } });
+  const status = failed && "status" in answer ? z.number().parse(answer.status) : 500;
+  return new Response(JSON.stringify(failed ? { error: answer.message } : answer), { status: failed ? status : 200, headers: { "Content-Type": "application/json" } });
 };
 const boom = new Error("boom");
 
@@ -78,6 +66,10 @@ const type = async (input: Element, value: string) => {
 };
 const AGAIN = "Erneut versuchen";
 const PAGE = "1b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d";
+const row = (id: string, cells: Row["cells"], position = 0): Row => ({
+  id, page_id: PAGE, cells, position, version: 1, created_by: "u", updated_by: "u",
+  created_at: "2026-03-02 10:00:00", updated_at: "2026-03-02 10:00:00",
+});
 
 test("the mention search says that it searches, that it failed and that nothing was found", async () => {
   const { MentionPicker } = await import("../modules/editor-kit/ui/mention-picker");
@@ -180,7 +172,7 @@ test("time and commits of a record stay with another try instead of vanishing", 
   const { RecordGit } = await import("../modules/databases/ui/record-git");
   let failing = true;
   server = (url) => (failing ? boom : url.includes("/api/time-entries") ? { total: 3600, running: null, others: [], people: [], entries: [{ id: "e", name: "Mia", mine: true, deletable: true, addedBy: null, start: 0, end: 3_600_000, seconds: 3600, note: "" }] } : [{ id: "c", kind: "commit", ref: "abcdef1234", title: "Fix", url: "https://git.test/c", author: "Mia", state: "", at: 0 }]);
-  const time = h(RecordTime, { key: "time", pageId: PAGE, row: { id: "r", cells: {} } as never, field: { id: "f", name: "Zeit", type: "time" } as never, estimate: null, editable: true, onChanged: () => {}, onError: () => {} });
+  const time = h(RecordTime, { key: "time", pageId: PAGE, row: row("r", {}), field: { id: "f", name: "Zeit", type: "time" }, estimate: null, editable: true, onChanged: () => {}, onError: () => {} });
   const view = await show(h("div", null, time, h(RecordGit, { key: "git", pageId: PAGE, rowId: "r" })));
   const section = (name: string) => document.querySelector(`section[aria-label="${name}"]`);
   for (const name of ["Zeit", "Entwicklung"]) assert.ok(section(name)?.querySelector(".load-failed"), name);
@@ -193,7 +185,7 @@ test("time and commits of a record stay with another try instead of vanishing", 
   const shown = document.querySelector(".record-time-head strong")!.textContent;
   failing = true;
   const { TIMER_CHANGED } = await import("../modules/ui/ui/row-timer");
-  await act(async () => { win.dispatchEvent(new win.CustomEvent(TIMER_CHANGED) as never); });
+  await act(async () => { window.dispatchEvent(new CustomEvent(TIMER_CHANGED)); });
   await settle();
   assert.equal(document.querySelector(".record-time-head strong")?.textContent, shown);
   await view.close();
@@ -208,8 +200,8 @@ test("the activity of a record that did not load offers another try", async () =
   for (const name of ["Aktivität", "Verlauf"]) {
     failing = true;
     const tab = [...document.querySelectorAll("button, [role=tab], [role=radio]")].find((b) => b.textContent!.trim() === name);
-    assert.ok(tab, `${name} in: ${text()}`);
-    await act(async () => (tab as HTMLElement).click());
+    assert.ok(tab instanceof HTMLElement, `${name} in: ${text()}`);
+    await act(async () => tab.click());
     await settle();
     if (name === "Aktivität") assert.ok(document.querySelector(".load-failed"));
     assert.ok(document.querySelectorAll(".load-failed").length <= 1, name);
@@ -222,7 +214,7 @@ test("the activity of a record that did not load offers another try", async () =
 
 test("a filter over a part of the records says that it counts the loaded ones", async () => {
   const { default: DatabaseFilterEditor } = await import("../modules/databases/ui/database-filter-editor");
-  const props = { view: { id: "v", name: "Tabelle", type: "table", filters: [], sorts: [] } as never, version: 1, fields: [{ id: "title", name: "Name", type: "text" }] as never, rows: [{ id: "a", cells: { title: "A" } }, { id: "b", cells: { title: "B" } }] as never, related: {}, members: [], editable: true, onSave: async () => null, onClose: () => {} };
+  const props: React.ComponentProps<typeof DatabaseFilterEditor> = { view: { id: "v", name: "Tabelle", type: "table", filters: [], sorts: [] }, version: 1, fields: [{ id: "title", name: "Name", type: "text" }], rows: [row("a", { title: "A" }), row("b", { title: "B" }, 1)], related: {}, members: [], editable: true, onSave: async () => null, onClose: () => {} };
   const view = await show(h(DatabaseFilterEditor, { ...props, partial: true }));
   assert.match(document.querySelector(".filter-preview")!.textContent!, /^2 von 2 geladenen Einträgen passen/);
   await view.render(h(DatabaseFilterEditor, props));
@@ -283,9 +275,9 @@ test("a meeting's calendar events that did not load are not a day without events
 
 test("a record layout that was not saved shows the stored one again", async () => {
   const { RecordLayoutEditor } = await import("../modules/databases/ui/record-layout-editor");
-  const layout = { open: "side", properties: "top", hidden: [], hideEmpty: false } as never;
+  const layout = recordLayoutSchema.parse({ open: "side" });
   let saved = false;
-  const view = await show(h(RecordLayoutEditor, { layout, fields: [{ id: "title", name: "Name", type: "text" }] as never, save: async () => saved ? {} : null }));
+  const view = await show(h(RecordLayoutEditor, { layout, fields: [{ id: "title", name: "Name", type: "text" }], save: async () => saved ? {} : null }));
   const box = () => [...document.querySelectorAll("label")].find((l) => /Leere Eigenschaften einklappen/.test(l.textContent!))!.querySelector("input")!;
   await act(async () => box().click());
   await settle();
@@ -299,8 +291,8 @@ test("a record layout that was not saved shows the stored one again", async () =
 
 test("a workflow that is only looked at has rows, no buttons", async () => {
   const { ListView } = await import("../modules/workflows/ui/list-view");
-  const graph = { nodes: [{ id: "n_trigger1", type: "trigger.manual", typeVersion: 1, label: "Start", note: "", position: { x: 0, y: 0 }, disabled: false, config: {} }], edges: [] } as never;
-  const props = { graph, ws: { pages: [], members: [], fields: new Map(), spaces: [] } as never, issues: [], statuses: new Map(), selected: null, editable: false };
+  const graph = workflowGraphSchema.parse({ nodes: [{ id: "n_trigger1", type: "trigger.manual", typeVersion: 1, label: "Start", note: "", position: { x: 0, y: 0 }, disabled: false, config: {} }], edges: [] });
+  const props = { graph, ws: { pages: [], members: [], fields: new Map(), spaces: [] }, issues: [], statuses: new Map(), selected: null, editable: false };
   const view = await show(h(ListView, props));
   assert.equal(document.querySelectorAll(".wf-list-node").length, 1);
   assert.equal(document.querySelectorAll(".wf-list-view button").length, 0);
@@ -311,12 +303,12 @@ test("a workflow that is only looked at has rows, no buttons", async () => {
 
 test("pasting many lines into a checklist says how many were left out", async () => {
   const { default: DatabaseChecklist } = await import("../modules/screens/ui/database-checklist");
-  const fields = [{ id: "title", name: "Name", type: "text" }, { id: "done", name: "Erledigt", type: "checkbox" }] as never;
+  const fields: Field[] = [{ id: "title", name: "Name", type: "text" }, { id: "done", name: "Erledigt", type: "checkbox" }];
   const { checklistRule } = await import("../modules/database-model/checklist-view");
   const rule = checklistRule(fields)!;
   const added: string[] = [];
   const { rowMemory } = await import("../modules/ui/ui/virtual-rows");
-  const list = h(DatabaseChecklist, { listKey: "list", memory: rowMemory(), keep: [], databaseId: PAGE, view: { id: "v", name: "Liste", type: "checklist", filters: [], sorts: [] } as never, fields, rows: [], rule, members: [], related: {}, editable: true, titleText: () => "", display: () => null, onOpen: () => {}, onTick: () => {}, onAdd: (title: string) => { added.push(title); }, onBulk: async () => {}, orderHandle: () => null, rowEvents: () => ({}) });
+  const list = h(DatabaseChecklist, { listKey: "list", memory: rowMemory(), keep: [], databaseId: PAGE, view: { id: "v", name: "Liste", type: "checklist", filters: [], sorts: [] }, fields, rows: [], rule, members: [], related: {}, editable: true, titleText: () => "", display: () => null, onOpen: () => {}, onTick: () => {}, onAdd: (title: string) => { added.push(title); }, onBulk: async () => {}, orderHandle: () => null, rowEvents: () => ({}) });
   const view = await show(h(Modal, { open: true, onClose: () => {}, title: "Liste", children: list }));
   const paste = async (count: number) => {
     const event = new Event("paste", { bubbles: true, cancelable: true });
@@ -335,12 +327,12 @@ test("pasting many lines into a checklist says how many were left out", async ()
 
 test("a planned sprint says which sprint keeps it from starting", async () => {
   const { DatabaseSprints } = await import("../modules/databases/ui/database-sprints");
-  const sprints = [
+  const sprints = sprintSchema.array().parse([
     { id: "a", name: "Sprint 1", start: "2026-03-02", end: "2026-03-13", state: "active" },
     { id: "b", name: "Sprint 2", start: "2026-03-16", end: "2026-03-27", state: "planned" },
-  ];
+  ]);
   server = () => ({ sprint: sprints[0], unit: null, days: [], remaining: [], ideal: [], total: 0, velocity: [] });
-  const props = (list: unknown[]) => ({ pageId: PAGE, database: { version: 1, fields: [{ id: "title", name: "Name", type: "text" }, { id: "s", name: "Sprint", type: "sprint" }], views: [], settings: { sprints: list } } as never, rows: [], allRows: [], members: [], editable: true, titleText: () => "", act: async () => null, onOpen: () => {} });
+  const props = (list: typeof sprints): React.ComponentProps<typeof DatabaseSprints> => ({ pageId: PAGE, database: { page_id: PAGE, version: 1, fields: [{ id: "title", name: "Name", type: "text" }, { id: "s", name: "Sprint", type: "sprint" }], views: [], settings: { sprints: list } }, rows: [], allRows: [], members: [], editable: true, titleText: () => "", act: async () => null, onOpen: () => {} });
   const view = await show(h(DatabaseSprints, props(sprints)));
   const start = () => document.querySelector<HTMLButtonElement>('section[aria-label="Sprint 2"] .sprint-actions button')!;
   assert.equal(start().disabled, true);
@@ -353,7 +345,7 @@ test("a planned sprint says which sprint keeps it from starting", async () => {
 
 test("a redirect address that does not work is explained at its field", async () => {
   const { FormFollowUpSettings } = await import("../modules/forms/ui/form-logic-editor");
-  const value = { redirectUrl: "example", redirectDelay: 0, confirmation: { enabled: false, subject: "", text: "" }, notifyMembers: [] } as never;
+  const value = { redirectUrl: "example", redirectDelay: 0, confirmation: { enabled: false, subject: "", message: "" }, notifyMembers: [] };
   const view = await show(h(FormFollowUpSettings, { value, members: [], onChange: () => {} }));
   const field = document.querySelector("input[type=url]")!;
   assert.equal(field.getAttribute("aria-invalid"), "true");
@@ -365,8 +357,12 @@ test("issue sync: saving the mapping is confirmed, a failed one is not", async (
   const { DONE_MS } = await import("../modules/ui/confirmation");
   const { IssueSyncDialog } = await import("../modules/issues/ui/issue-sync-database");
   const { pageLocationHash } = await import("../modules/ui/page-location");
-  const page = { id: PAGE, title: "Aufgaben" } as never;
-  const database = { version: 1, fields: [{ id: "title", name: "Name", type: "text" }], views: [], settings: {} } as never;
+  const page: Page = {
+    id: PAGE, workspace_id: "w", space_id: "s", parent_id: null, title: "Aufgaben", kind: "database",
+    icon: "", cover: "", position: 0, deleted_at: null, created_by: "u", updated_at: "2026-03-02 10:00:00",
+    locked: 0, public_token: null, full_width: 0, font: "",
+  };
+  const database: Database = { page_id: PAGE, version: 1, fields: [{ id: "title", name: "Name", type: "text" }], views: [], settings: {} };
   let loading = false,
     saving = true;
   server = (url, body) => {

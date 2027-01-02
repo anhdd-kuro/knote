@@ -240,6 +240,10 @@
     "Backup",
     "Sicherung"
   ],
+  "Backup failed": [
+    "Backup fehlgeschlagen",
+    "Sicherung fehlgeschlagen"
+  ],
   "before": [
     "vor",
     "vor dem"
@@ -824,6 +828,14 @@
     "Link-Adresse",
     "Linkadresse"
   ],
+  "Link checked on": [
+    "Geprüft",
+    "Link geprüft am"
+  ],
+  "Link status": [
+    "Link-Status",
+    "Linkstatus"
+  ],
   "Linked from": [
     "Verknüpft von",
     "Verlinkt von"
@@ -842,6 +854,7 @@
   ],
   "Loading …": [
     "Laden …",
+    "Lädt …",
     "Wird geladen …"
   ],
   "Loading mail …": [
@@ -939,10 +952,6 @@
   "More options": [
     "Mehr Optionen",
     "Weitere Optionen"
-  ],
-  "More text formats": [
-    "Mehr Textformate",
-    "Weitere Textformate"
   ],
   "Move {0} down": [
     "{0} nach hinten",
@@ -1303,10 +1312,6 @@
     "Eintragsrechte",
     "Rechte des Eintrags"
   ],
-  "Record||database noun": [
-    "Datensatz",
-    "Eintrag"
-  ],
   "Recording": [
     "Aufnahme",
     "Aufzeichnung"
@@ -1394,6 +1399,10 @@
     "Geltungsbereich",
     "Recht",
     "Umfang"
+  ],
+  "Search databases …": [
+    "Datenbank suchen …",
+    "Datenbanken suchen …"
   ],
   "Search icons": [
     "Symbole durchsuchen",

@@ -29,12 +29,13 @@ test("rows right above the keyboard end before the button that hides it", () => 
   const css = sheets.find((s) => s.file === "app/globals.css")!.css;
   const rule = /html\.keyboard-docked:has\(\.hide-keyboard-fab\) :is\(([^{]*)\) \{\s*padding-right: calc\(var\(--control-touch\)/.exec(css)?.[1] ?? "";
   for (const row of [".mail-compose-foot", ".call-chat-form"]) assert.ok(rule.includes(row), row);
-  // The chat's and the AI's rows carry it as a utility.
-  for (const [file, name] of [["modules/chat/ui/chat-composer.tsx", "DOCKED_BAR"], ["modules/ai/ui/ai-ask.tsx", "DOCKED_TOOLS"]]) {
-    const code = read(file);
-    assert.match(code, new RegExp(`const ${name} = "\\[html\\.keyboard-docked:has\\(\\.hide-keyboard-fab\\)_[^"]*:focus-within_&\\]:pr-\\[calc\\(var\\(--control-touch\\)`), file);
-    assert.match(code, new RegExp(`className=\\{cn\\([^\\n]*\\b${name}\\b`), file);
-  }
+  // The conversation still needs its gap while the call topic has focus.
+  const chat = read("modules/chat/ui/chat-composer.tsx");
+  assert.ok(chat.includes('const DOCKED_BAR = "[html.keyboard-docked:has(.hide-keyboard-fab)_&]:pr-[calc(var(--control-touch)'));
+  assert.match(chat, /place === "call" \? "[^"]+" : DOCKED_BAR/);
+  const ai = read("modules/ai/ui/ai-ask.tsx");
+  assert.ok(ai.includes('const DOCKED_TOOLS = "[html.keyboard-docked:has(.hide-keyboard-fab)_form:focus-within_&]:pr-[calc(var(--control-touch)'));
+  assert.match(ai, /className=\{cn\([^\n]*\bDOCKED_TOOLS\b/);
 });
 
 test("nothing is as tall as the screen without its toolbars", () => {

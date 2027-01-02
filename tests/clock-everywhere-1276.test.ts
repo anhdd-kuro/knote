@@ -122,7 +122,7 @@ test("the consumers pass the reader's clock", () => {
   assert.doesNotMatch(read("modules/shared/date-values.ts"), /from "\.\/clock/);
   for (const file of ["modules/databases/ui/row-document.tsx", "modules/auth/ui/setup-restore.tsx", "modules/calls/ui/call-history-views.tsx", "modules/screens/ui/record-activity.tsx"])
     assert.doesNotMatch(read(file), /toLocaleString\(\s*LOCALE_TAG\s*,?\s*\)/, file);
-  for (const file of ["modules/comments/ui/page-comment.tsx", "modules/app-shell/ui/topbar-edited.tsx"]) assert.doesNotMatch(read(file), /toLocaleString\(/, file);
+  for (const file of ["modules/comments/ui/page-comment.tsx", "modules/app-shell/ui/top-bar/shell-top-bar.tsx"]) assert.doesNotMatch(read(file), /toLocaleString\(/, file);
 });
 
 test("dates of the inbox and fixed times of day stay in 24 hours", () => {

@@ -18,16 +18,19 @@ test("legal links appear only when set, and only as web addresses", () => {
 });
 
 test("every page for people without an account has them", () => {
-  const pages = ["forms", "ticket", "report", "templates", "meet", "book", "collect", "share-screen"].flatMap((dir) => globSync(`app/${dir}/**/{page,not-found}.tsx`));
-  assert.ok(pages.length >= 12, pages.join(", "));
-  assert.deepEqual(
-    pages.filter((file) => !readFileSync(file, "utf8").includes("<PublicLegalFooter")),
-    [],
-  );
-  // Every page a file returns, not only the last one: a head of its own means a footer of its own.
+  const routes = globSync("src/routes/*.tsx");
+  const pages = ["forms", "ticket", "report", "templates", "meet", "book", "collect", "share-screen"].flatMap((name) => {
+    const family = routes.filter((file) => file.startsWith("src/routes/" + name + "."));
+    assert.ok(family.length > 0, name);
+    return family;
+  });
+  assert.ok(pages.length >= 14, pages.join(", "));
+  pages.push("modules/appointments/ui/booking-not-found.tsx", "modules/collect/ui/collect-not-found.tsx");
   for (const file of pages) {
     const source = readFileSync(file, "utf8");
-    const heads = source.split('<main className="public-page').length - 1;
-    assert.ok(source.split("<PublicLegalFooter").length - 1 >= heads, file);
+    // Check each returned page, including early exits and both template previews.
+    const screens = source.split(/\breturn\s+(?=\(|<)/).slice(1);
+    assert.ok(screens.length, file);
+    for (const screen of screens) assert.match(screen, /<LegalFooter\b/, file);
   }
 });

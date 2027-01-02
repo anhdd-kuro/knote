@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import type { ChecklistItem } from "../modules/shared/checklist-items";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
@@ -34,7 +35,7 @@ test("undo after reopening a checklist carries the earlier list as its conflict 
   const first = { text: "A", done: false };
   const second = { text: "B", done: false };
   const writes: { next: unknown; base: unknown }[] = [];
-  const render = (key: string, value: unknown) => act(async () => root.render(createElement(CellInput, {
+  const render = (key: string, value: ChecklistItem[]) => act(async () => root.render(createElement(CellInput, {
     key, field: { id: "items", type: "checklist", name: "Items" }, value, members: [], related: {},
     onChange: (next, from) => { writes.push({ next, base: from?.value }); },
   })));

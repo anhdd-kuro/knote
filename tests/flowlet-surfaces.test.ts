@@ -201,10 +201,11 @@ test("database view: state without a new version, a schema save keeps it, not in
 test("in a record (#2092): that record alone, whatever the view filters; never one the reader cannot see", async () => {
   const bound = JSON.parse(surfaces.viewBindings(JSON.stringify({ tasks: binding() }), "tasks", db));
   assert.equal(bound.tasks.view, undefined);
-  const ask = async (who: Identity, recordId: string, more: Record<string, unknown> = {}) =>
-    ((await flowlets.flowletRecords(who, { pluginId, pageId: db, source: "tasks", binding: bound.tasks, op: "query", recordId, query: {}, ...more } as never)) as { records: { id: string }[] }).records.map((r) => r.id);
-  const everyone = (await act({ action: "row.create", pageId: db, cells: { title: "Seen by all" } })) as { id: string };
-  const hidden = (await act({ action: "row.create", pageId: db, cells: { title: "Only mine" } })) as { id: string };
+  const result = z.object({ records: z.array(z.object({ id: z.string() })) });
+  const ask = async (who: Identity, recordId: string, more: { view?: { search: string } } = {}) =>
+    result.parse(await flowlets.flowletRecords(who, { pluginId, pageId: db, source: "tasks", binding: bound.tasks, op: "query", recordId, query: {}, ...more })).records.map((r) => r.id);
+  const everyone = createdResult(await act({ action: "row.create", pageId: db, cells: { title: "Seen by all" } }));
+  const hidden = createdResult(await act({ action: "row.create", pageId: db, cells: { title: "Only mine" } }));
   await act({ action: "row.access", pageId: db, rowId: hidden.id, access: "private", grants: [] });
   assert.deepEqual(await ask(owner, everyone.id), [everyone.id]);
   assert.deepEqual(await ask(viewer, everyone.id), [everyone.id]);

@@ -1,3 +1,4 @@
+import { channel, type ChannelListener } from "node:diagnostics_channel";
 import { test } from "node:test";
 import { sqliteOnly } from "./helpers/backend";
 import assert from "node:assert/strict";
@@ -217,14 +218,15 @@ test("several who set up the index at once leave it to one, and each finds every
   const before = await one("SELECT count(*) n FROM search_index");
   await run("DELETE FROM search_meta");
   await run("DELETE FROM search_state");
-  const errors: unknown[][] = [];
-  const error = console.error;
-  console.error = (...args) => { errors.push(args); };
+  const errors: unknown[] = [];
+  const error = channel("console.error");
+  const observe: ChannelListener = (message) => { errors.push(message); };
+  error.subscribe(observe);
   try {
     await Promise.all(Array.from({ length: 4 }, () => processSearchIndex()));
     await drainSearchIndex();
   } finally {
-    console.error = error;
+    error.unsubscribe(observe);
   }
   assert.deepEqual(errors, []);
   assert.equal(await backlog(), 0);

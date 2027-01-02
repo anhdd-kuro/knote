@@ -34,6 +34,13 @@ test("every part loaded on demand goes through loadView", () => {
     for (const m of source.matchAll(/^(?!\s*(?:\/\/|\*)).*(?<![\w.])(?:dynamic|lazy)\(/gm)) {
       seen++;
       const call = source.slice(m.index, m.index + m[0].length + 120);
+      // Related records preload the same retryable promise that React.lazy renders.
+      if (file === "modules/databases/ui/related-record.tsx" && source.startsWith("prepareDatabaseView)", m.index + m[0].length)) {
+        assert.match(source, /^let databaseView: ReturnType<typeof loadDatabaseView> \| undefined;$/m);
+        assert.match(source, /^const prepareDatabaseView = \(\) => \(databaseView \?\?= loadDatabaseView\(\)\);$/m);
+        assert.match(source, /^const loadDatabaseView = \(\) => loadView\(\(\) => loadHost\("databaseView"\)\);$/m);
+        continue;
+      }
       assert.match(call.slice(m[0].length), /^\s*\(\) => loadView\(/, `${file}: ${call}`);
     }
   }

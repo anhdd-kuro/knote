@@ -4,43 +4,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { parse } from "@babel/parser";
-import { z } from "zod";
+import { join, sep } from "node:path";
+import { parse, type parseExpression } from "@babel/parser";
 
-type Node = { type: string; loc: { start: { line: number } }; [key: string]: unknown };
+type Call = Extract<ReturnType<typeof parseExpression>, { type: "CallExpression" }>;
+type SyntaxNode = { type: string } | Call;
+
 type Pair = { file: string; at: string; de: string; en: string };
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !e.name.endsWith(".d.ts") ? [join(dir, e.name)] : [],
   );
 // A string or template literal, its values as {}.
-const text = (node: Node | undefined) =>
+const text = (node: Call["arguments"][number] | undefined) =>
   node?.type === "StringLiteral"
     ? String(node.value)
     : node?.type === "TemplateLiteral"
-      ? (node.quasis as { value: { cooked: string } }[]).map((q) => q.value.cooked).join("{}")
+      ? node.quasis.map((q) => q.value.cooked).join("{}")
       : null;
 const pairs: Pair[] = [];
-const typedNode = z.object({ type: z.string() });
-const astNode = z.custom<Node>((node) => typedNode.safeParse(node).success);
-function collect<T>(node: T, file: string) {
+function collect(node: SyntaxNode | SyntaxNode[] | null, file: string): void {
+  if (Array.isArray(node)) return node.forEach((child) => collect(child, file));
   if (!(node instanceof Object) || !("type" in node)) return;
-  const n = astNode.safeParse(node).data;
-  if (!n) return;
-  if (n.type === "CallExpression") {
-    const callee = n.callee as Node & { name?: string; callee?: { name?: string } };
-    const [de, en] = (n.arguments as Node[]).map(text);
-    if (de != null && en != null && (/^(t|tr|ct|pick|say)$/.test(callee.name || "") || /^(translate|tr|serverT)$/.test(callee.callee?.name || "")))
-      pairs.push({ file, at: `${file}:${n.loc.start.line}`, de, en });
+  if (node.type === "CallExpression" && "callee" in node) {
+    const { callee } = node;
+    const direct = callee.type === "Identifier" && /^(t|tr|ct|pick|say)$/.test(callee.name);
+    const nested = "callee" in callee && callee.callee.type === "Identifier" && /^(translate|tr|serverT)$/.test(callee.callee.name);
+    const [de, en] = node.arguments.map(text);
+    if (de != null && en != null && (direct || nested)) pairs.push({ file, at: `${file}:${node.loc!.start.line}`, de, en });
   }
-  for (const key of Object.keys(n)) {
-    if (key === "loc" || key.endsWith("Comments")) continue;
-    const value = n[key];
-    for (const child of Array.isArray(value) ? value : [value]) collect(child, file);
-  }
+  for (const [key, child] of Object.entries(node))
+    if (key !== "loc" && !key.endsWith("Comments")) collect(child, file);
 }
-for (const file of ["modules", "app", "src"].flatMap(files))
+const sources = ["modules", "app", "src"].flatMap(files);
+for (const file of sources)
   collect(parse(readFileSync(file, "utf8"), { sourceType: "module", plugins: ["typescript", ...(file.endsWith("x") ? (["jsx"] as const) : [])] }).program, file);
 const found = (wrong: (pair: Pair) => boolean) => pairs.filter(wrong).map((p) => `${p.at}: ${p.de.slice(0, 80)} | ${p.en.slice(0, 80)}`);
 
@@ -85,7 +82,7 @@ test("something new is created („erstellen“), never „angelegt“", () => {
   assert.deepEqual(found((p) => /\banleg|\bangelegt|\banzulegen|\blege? [^.!?–]* an\b/i.test(p.de) && !p.en.startsWith(p.de)), []);
 });
 
-test("Flowplan's notifications are „Benachrichtigungen“; „Mitteilungen“ is a page of macOS", () => {
+test("K-Note's notifications are „Benachrichtigungen“; „Mitteilungen“ is a page of macOS", () => {
   assert.deepEqual(found((p) => /mitteilung/i.test(p.de.replace("Systemeinstellungen → Mitteilungen", ""))), []);
 });
 
@@ -102,7 +99,8 @@ test("a way through the settings starts at Einstellungen / Settings", () => {
 
 test("a date in English is written the way of the person's region, not of the plain language code", () => {
   // en alone is American: 12/31/2026 (modules/i18n/locale-tag.ts).
-  const plain = files("components").flatMap((file) =>
+  const ui = sources.filter((file) => !file.startsWith(`modules${sep}`) || file.split(sep)[2] === "ui");
+  const plain = ui.flatMap((file) =>
     readFileSync(file, "utf8")
       .split("\n")
       .flatMap((line, i) => (/\.toLocale(Date|Time)String\(locale\b|\.toLocaleString\(locale, \{ ?(date|time)Style/.test(line) ? [`${file}:${i + 1}`] : [])),
