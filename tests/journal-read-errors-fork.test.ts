@@ -36,4 +36,6 @@ test("journal reads keep the localized fallback for an opaque rejection", async 
     onError: (message) => errors.push(message),
   })));
   assert.deepEqual(errors, ["That did not work."]);
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /That did not work\./);
+  assert.doesNotMatch(document.body.textContent, /private details/);
 });

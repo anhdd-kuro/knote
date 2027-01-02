@@ -8,7 +8,8 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { LOCALE_TAG, PAGE_LOCALE, tr } from "@/modules/i18n/locale-tag";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { LoadState } from "@/modules/ui/ui/load-state";
@@ -31,7 +32,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { ConfirmButton, CopyButton, useConfirm } from "@/modules/ui/ui/confirm-button";
-import { api, Modal, showNotice } from "@/modules/ui/ui/ui";
+import { api, ApiError, friendlyError, Modal, showNotice } from "@/modules/ui/ui/ui";
 import { ChoiceCards, SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsRow, SettingsSection, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
 import { DEFAULT_SIDEBAR_MODE, SIDEBAR_MODES, shiftDate as shiftDay, type SidebarMode } from "@/modules/shared/journal-nav";
 import { DAY_TITLE_FORMATS, MAX_DAY_TITLE_PATTERN, dayTitle, validDayTitlePattern, type DayTitleFormat } from "@/modules/journal/journal-title";
@@ -171,7 +172,13 @@ async function readJournal<T>(url: string, signal: AbortSignal) {
   try {
     return await api<T>(url, undefined, {}, signal);
   } catch (cause) {
-    throw cause instanceof Error ? cause : new Error(journalError(cause));
+    // Preserve refusal status and retry behavior without displaying a URL or proxy response.
+    if (cause instanceof ApiError) {
+      const message = cause.transient ? friendlyError({ status: cause.status }) : journalError(cause);
+      throw new ApiError(message, cause.status, cause.transient);
+    }
+    if (cause instanceof TypeError) throw new TypeError(friendlyError(cause));
+    throw new Error(journalError(cause));
   }
 }
 
@@ -1094,8 +1101,17 @@ export function JournalReview({
   const t = useT();
   const [mode, setMode] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState(today);
-  const [creating, setCreating] = useState(false);
   const range = period(mode, anchor);
+  const reviewUrl = `/api/journals/${pageId}/review?from=${range.from}&to=${range.to}`;
+  // Leaving and returning to the same month is a new visit. A save from
+  // the old one may still refresh the sidebar, but must not open a page.
+  const current = useRef<{ url: string; signal: AbortSignal } | null>(null);
+  useLayoutSync(() => {
+    const controller = new AbortController();
+    current.current = { url: reviewUrl, signal: controller.signal };
+    return () => controller.abort();
+  }, [reviewUrl]);
+  const [creatingFor, setCreatingFor] = useState<AbortSignal | null>(null);
   // The review of the period it was loaded for: after a switch of the
   // period the previous one's numbers never show under the new label, not
   // even for the render before the effect below starts the new load.
@@ -1104,17 +1120,22 @@ export function JournalReview({
     error: failed,
     reload,
     set: setReview,
-  } = useLoad(() => api<Review>(`/api/journals/${pageId}/review?from=${range.from}&to=${range.to}`), { key: `${pageId}:${range.from}:${range.to}` });
+  } = useLoad(async () => {
+    const { url, signal } = current.current!;
+    const data = await readJournal<Review>(url, signal);
+    return { ...data, signal };
+  }, { key: reviewUrl, report: (cause) => onError(journalError(cause)) });
+  const creating = creatingFor === review?.signal;
   // "Mit KI zusammenfassen" (#170): the period as an AI review, shown here
   // as a preview until it is saved or discarded.
   const ai = useAiAvailability("summarize", pageId);
   const aiBlockedHint = useAiBlockedHint();
   const [aiOpen, setAiOpen] = useState<string | null>(null);
-  const aiPeriod = `${pageId}:${range.from}:${range.to}`;
   // "Monatszusammenfassung erstellen" (#49): once per month; asked again it
   // offers the page that is there (or, on purpose, a fresh one).
   const summarize = async (again = false) => {
-    setCreating(true);
+    if (!review || review.signal.aborted) return;
+    setCreatingFor(review.signal);
     try {
       const result = await api<{ id: string; existing: boolean }>("/api/command", {
         action: "journal.summary",
@@ -1122,16 +1143,14 @@ export function JournalReview({
         month: range.from.slice(0, 7),
         again: again || undefined,
       });
-      if (result.existing) {
-        setReview((r) => ({ ...r, summaryId: result.id }));
-        return;
-      }
+      if (!review.signal.aborted) setReview((r) => ({ ...r, summaryId: result.id }));
+      if (result.existing) return;
       await onChanged?.();
-      onOpen(result.id);
+      if (!review.signal.aborted) onOpen(result.id);
     } catch (e) {
-      onError(journalError(e));
+      if (!review.signal.aborted) onError(journalError(e));
     } finally {
-      setCreating(false);
+      if (!review.signal.aborted) setCreatingFor(null);
     }
   };
   const label =
@@ -1268,9 +1287,9 @@ export function JournalReview({
               </button>
             </p>
           )}
-          {aiOpen === aiPeriod && (
+          {aiOpen === reviewUrl && (
             <JournalAiSummary
-              key={aiPeriod}
+              key={reviewUrl}
               pageId={pageId}
               from={range.from}
               to={range.to}
@@ -1278,7 +1297,7 @@ export function JournalReview({
               editable={editable}
               existingId={review.aiSummaryId || null}
               onSaved={async (id) => {
-                setReview((r) => ({ ...r, aiSummaryId: id }));
+                if (!review.signal.aborted) setReview((r) => ({ ...r, aiSummaryId: id }));
                 await onChanged?.();
               }}
               onOpen={onOpen}
@@ -1286,20 +1305,20 @@ export function JournalReview({
             />
           )}
           <div className="modal-actions">
-            {ai !== "hidden" && aiOpen !== aiPeriod && (
+            {ai !== "hidden" && aiOpen !== reviewUrl && (
               <button
                 type="button"
                 className="button"
                 disabled={ai === "blocked"}
                 title={ai === "blocked" ? aiBlockedHint : undefined}
-                onClick={() => setAiOpen(aiPeriod)}
+                onClick={() => setAiOpen(reviewUrl)}
               >
                 <Sparkle size={16} weight="fill" /> {t("Mit KI zusammenfassen", "Summarise with AI")}
               </button>
             )}
             {mode === "month" &&
               (review.summaryId ? (
-                <button type="button" className="button primary" onClick={() => onOpen(review.summaryId!)}>
+                <button type="button" className="button primary" disabled={creating} onClick={() => onOpen(review.summaryId!)}>
                   <ArrowSquareOut size={16} /> {t("Monatszusammenfassung öffnen", "Open monthly summary")}
                 </button>
               ) : (

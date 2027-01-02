@@ -71,7 +71,7 @@ export function JournalHeatmap({
   const reachable = cells.filter((c) => active(c.date, c.state));
   const stop = reachable.some((c) => c.date === focus) ? focus : reachable.at(-1)?.date;
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    const from = (e.target as HTMLElement).dataset.date;
+    const from = e.target instanceof HTMLElement ? e.target.dataset.date : undefined;
     if (!from || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const next = nextEntryDay(e.key, from, reachable.map((c) => c.date));
     if (!next) return;

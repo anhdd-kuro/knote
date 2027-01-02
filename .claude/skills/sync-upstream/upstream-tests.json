@@ -4456,8 +4456,8 @@
       "fork": "c6e19c895320ee9019c3b9fd8e4be447a729d8de"
     },
     "tests/browser/journal-extras.spec.ts": {
-      "upstream": "dfdba01d03a3be33f94126b5f7731f48660fcb39",
-      "fork": "1b0960c7af4b8d0a7db5e3e1f7ce36dd21ad2de4"
+      "upstream": "e7964cb69deb1575519e4c8d2124bb39918a85b9",
+      "fork": "f0f84f83e26f438fd49b8465a8b907873e2f181e"
     },
     "tests/browser/journal-nav.spec.ts": {
       "upstream": "c32faa91d1366111c834faa33120ea215126d7cb",

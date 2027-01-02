@@ -43701,7 +43701,7 @@
       "to": [
         "tests/browser/journal-extras.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Sync 2778fd2c: the lock screen is K-Note's: one PIN field and the unlock button instead of boxes that submit by themselves."
+      "note": "Require an action in the browser command helper."
     },
     {
       "from": "tests/browser/link-cards.spec.ts",

@@ -124,10 +124,10 @@ test("PIN and calendar errors hide secrets and preserve a safe server refusal", 
   await act(async () => document.querySelector<HTMLButtonElement>(".journal-settings .button.primary")?.click());
   await act(async () => document.querySelector<HTMLButtonElement>(".journal-settings .button.primary")?.click());
   await click("Day bar");
-  await edit("iCal-Adresse", url);
+  await edit("iCal address", url);
   await click("Save");
   assert.deepEqual(errors, ["That did not work.", "Access refused.", "That did not work."]);
-  assert.equal(input("iCal-Adresse").value, url);
+  assert.equal(input("iCal address").value, url);
   assert.equal(calls.length, 4);
   assert.doesNotMatch(calls.map((call) => call.url).join(" "), /secret|673924/);
 });
@@ -326,7 +326,7 @@ test("an AI read with an opaque rejection can retry and keeps the existing page 
     onSaved() {}, onOpen: (id) => opened.push(id), onDiscard() {},
   }));
   assert.equal(document.querySelector('[role="alert"]')?.textContent, "That did not work.");
-  await click("Retry");
+  await click("Try again");
   await click("Save as page");
   assert.deepEqual(opened, []);
   assert.equal("replace" in JSON.parse(calls[2].body), false);
@@ -355,6 +355,55 @@ test("changing periods ignores a late read failure and reloading the original pe
   assert.match(document.body.textContent, /Compiling/);
   await act(async () => latest.resolve());
   assert.match(document.body.textContent, /There are no entries/);
+});
+
+test("a failed review can retry a gateway error and stops on a refusal", async (t) => {
+  const { render, props, errors } = mount(t);
+  replies.push(async () => win.Response.json({ error: "private proxy diagnostic" }, { status: 503 }), refused);
+  await render(h(JournalReview, { ...props, today: "2026-03-15" }));
+  assert.equal(errors.length, 1);
+  assert.doesNotMatch(errors[0] + document.body.textContent, /private proxy diagnostic/);
+  await click("Try again");
+  assert.equal(errors[1], "Access refused.");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Access refused\./);
+  assert.doesNotMatch(document.body.textContent, /Try again/);
+  assert.equal(calls.length, 2);
+});
+
+test("a summary stays available if refreshing the sidebar fails after creation", async (t) => {
+  const { render, props, errors } = mount(t);
+  const opened: string[] = [];
+  replies.push(review, review, async () => win.Response.json({ existing: false, id: "march" }));
+  await render(h(JournalReview, {
+    ...props, today: "2026-03-15", onChanged: async () => { throw new Error("Refresh failed."); }, onOpen: (id) => opened.push(id),
+  }));
+  await click("Month");
+  await click("Create monthly summary");
+  assert.deepEqual(errors, ["Refresh failed."]);
+  assert.deepEqual(opened, []);
+  await click("Open monthly summary");
+  assert.deepEqual(opened, ["march"]);
+  assert.equal(calls.length, 3);
+});
+
+test("returning to a month does not resume an earlier visit's pending navigation", async (t) => {
+  const { render, props } = mount(t);
+  const first = Promise.withResolvers<void>();
+  t.after(() => first.resolve());
+  const opened: string[] = [];
+  replies.push(review, review, async () => {
+    await first.promise;
+    return win.Response.json({ existing: false, id: "march" });
+  }, review, review);
+  await render(h(JournalReview, { ...props, today: "2026-03-15", onOpen: (id) => opened.push(id) }));
+  await click("Month");
+  await click("Create monthly summary");
+  await click("Earlier");
+  assert.equal(button("Create monthly summary").disabled, false);
+  await click("Later");
+  await act(async () => first.resolve());
+  assert.deepEqual(opened, []);
+  assert.doesNotMatch(document.body.textContent, /Open monthly summary/);
 });
 
 test("leaving a period during the refresh after creation does not open its summary over the new period", async (t) => {
