@@ -78035,7 +78035,7 @@
       "to": [
         "tests/browser/calls-view.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. no-fixed-sleep: Waits for the page's next frames (tests/browser/frame-signals.ts) instead of fixed pauses. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Check the actual transform around the shared video for zoom, pan, reset and drawing, independent of the removed upstream wrapper class."
     },
     {
       "from": "tests/browser/capture-improve.spec.ts",
@@ -125091,6 +125091,14 @@
         "tests/browser/public-view-tabs.spec.ts"
       ],
       "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/call-ring-keys.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/call-ring-keys.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
     }
   ]
 }

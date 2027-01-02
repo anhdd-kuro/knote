@@ -3440,8 +3440,8 @@
       "fork": "531f18efb1a756145feec3ff6ece01f2d3b0887d"
     },
     "tests/browser/calls-view.spec.ts": {
-      "upstream": "f60a9c407fc15371c8fe9303a36f7e816dfb1136",
-      "fork": "b6bd850f17520d03e4aee55e3b8d1393de506faa"
+      "upstream": "8b0abc59e6278a578a00fe1660a6884087f0e904",
+      "fork": "fb4606671d4efad809a002071bcf19ca2543c4e8"
     },
     "tests/browser/calls.spec.ts": {
       "upstream": "cd80d474d884e26e00298845e288d2cbf3ef1408",
@@ -11966,6 +11966,10 @@
     "tests/browser/public-controls.spec.ts": {
       "upstream": "efe9b2183601ad7318c3ed257028ee3eabf3f74b",
       "fork": "97adcdb90511d5c1cf4fc67ff74927e7e0be07e0"
+    },
+    "tests/browser/call-ring-keys.spec.ts": {
+      "upstream": "2c72bdf91a46600396bbbdd915970940c715bf96",
+      "fork": "3a6318f909ce0cb6357e2f657466ff9a65d7b7bf"
     }
   }
 }

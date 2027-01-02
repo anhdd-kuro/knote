@@ -622,7 +622,7 @@ export function ScreenView({
       aria-label={zoom.scale > 1 ? label : undefined}
       tabIndex={zoom.scale > 1 ? 0 : undefined}
       onPointerDown={(e) => {
-        if ((e.target as Element).closest("button")) return;
+        if (e.target instanceof Element && e.target.closest("button")) return;
         const drags = e.pointerType !== "touch" && !canMark && zoom.scale > 1 && e.button === 0;
         if (drags) e.currentTarget.setPointerCapture?.(e.pointerId);
         if (e.pointerType === "touch" || drags) {

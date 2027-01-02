@@ -203,7 +203,10 @@ test("views, pin, spotlight, full view, audio only, push to talk and pointers in
     // Enlarged with the tile's buttons (#2033), moved with the arrow keys and
     // by dragging, reset with the keyboard.
     const shared = otherPanel.locator(".call-view-stage .call-screen");
-    const zoomed = () => shared.locator(".call-screen-inner").evaluate((el) => ["--call-zoom", "--call-pan-x"].map((name) => parseFloat((el as HTMLElement).style.getPropertyValue(name))));
+    const zoomed = () => shared.locator("video").evaluate((video) => {
+      const transform = new DOMMatrixReadOnly(getComputedStyle(video.parentElement!).transform);
+      return [transform.a, transform.e];
+    });
     const zoomIn = otherPanel.getByRole("button", { name: "Vergrößern" });
     await expect(shared.getByLabel(/^Bildschirm von /)).toBeVisible();
     await expect(otherPanel.getByRole("button", { name: "Verkleinern" })).toHaveAttribute("aria-disabled", "true");

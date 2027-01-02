@@ -149,13 +149,18 @@ export function CallHost({ self, onAccept }: { self: { id: string; name: string;
   const keyHints = useKeyboardHints();
   const declineKeys = keyHints.action("callDecline"),
     acceptKeys = keyHints.action("callAccept");
+  const withKeys = !!(declineKeys || acceptKeys);
+  const ringButton = "button compact pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%-var(--control-touch))/2))_0] pointer-coarse:after:content-['']";
   return (
     <>
       {active && <CallScreen key={active.key} self={self} />}
       {ringing && (
         <div
           ref={card}
-          className={cn("call-ring position-fixed right-[calc(1rem+var(--safe-right,0rem))] bottom-[calc(1rem+var(--safe-bottom,0rem))] z-(--z-toast) flex max-w-[min(26.25rem,calc(100vw-2rem-var(--safe-left,0rem)-var(--safe-right,0rem)))] items-center gap-2.5 rounded-md border border-border bg-popover px-3.5 py-3 text-foreground shadow-raised max-[47.99875rem]:right-[calc(0.75rem+var(--safe-right,0rem))] max-[47.99875rem]:bottom-[calc(max(var(--tab-bar-space,0rem),var(--safe-bottom,0rem))+0.75rem)] max-[47.99875rem]:left-[calc(0.75rem+var(--safe-left,0rem))] max-[47.99875rem]:max-w-none", (declineKeys || acceptKeys) && "flex-wrap")}
+          className={cn("call-ring position-fixed right-[calc(1rem+var(--safe-right,0rem))] bottom-[calc(1rem+var(--safe-bottom,0rem))] z-(--z-toast) flex max-w-[min(26.25rem,calc(100vw-2rem-var(--safe-left,0rem)-var(--safe-right,0rem)))] items-center gap-2.5 rounded-md border border-border bg-popover px-3.5 py-3 text-foreground shadow-raised max-[47.99875rem]:right-[calc(0.75rem+var(--safe-right,0rem))] max-[47.99875rem]:bottom-[calc(max(var(--tab-bar-space,0rem),var(--safe-bottom,0rem))+0.75rem)] max-[47.99875rem]:left-[calc(0.75rem+var(--safe-left,0rem))] max-[47.99875rem]:max-w-none",
+            withKeys && "min-[37.5625rem]:flex-wrap min-[37.5625rem]:justify-end",
+            withKeys && "md:max-w-[min(35rem,calc(100vw-2rem-var(--safe-left,0rem)-var(--safe-right,0rem)))]",
+          )}
           role="alert"
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
@@ -165,22 +170,22 @@ export function CallHost({ self, onAccept }: { self: { id: string; name: string;
           }}
         >
           <PhoneCall size={20} aria-hidden />
-          <span className="min-w-0 flex-1">
+          <span className={cn("min-w-0 flex-1", withKeys && "min-[37.5625rem]:flex-[1_1_calc(100%-2rem)]")}>
             {t(`${ring.by} ruft dich an.`, `${ring.by} is calling you.`)}
             {ring.quiet && <small className="text-secondary-text"> {t("(lautlos – bitte nicht stören)", "(silent – do not disturb)")}</small>}
           </span>
-          <button type="button" className="button compact pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%-var(--control-touch))/2))_0] pointer-coarse:after:content-['']" aria-keyshortcuts={keyHints.ariaAction("callDecline")} onClick={endRing}>
+          <button type="button" className={ringButton} aria-keyshortcuts={keyHints.ariaAction("callDecline")} onClick={endRing}>
             {t("Ablehnen", "Decline")}
             {declineKeys && (
-              <kbd className="ml-1 text-sm opacity-80" aria-hidden>
+              <kbd className="text-sm opacity-80" aria-hidden>
                 {declineKeys}
               </kbd>
             )}
           </button>
-          <button type="button" className="button compact primary" aria-keyshortcuts={keyHints.ariaAction("callAccept")} onClick={accept}>
+          <button type="button" className={cn(ringButton, "primary")} aria-keyshortcuts={keyHints.ariaAction("callAccept")} onClick={accept}>
             {t("Annehmen", "Accept")}
             {acceptKeys && (
-              <kbd className="ml-1 text-sm opacity-80" aria-hidden>
+              <kbd className="text-sm opacity-80" aria-hidden>
                 {acceptKeys}
               </kbd>
             )}

@@ -19,7 +19,7 @@ class CallEvents {
 const browser = {
   window: win, document: win.document, location: win.location, navigator: win.navigator,
   sessionStorage: win.sessionStorage, localStorage: win.localStorage, EventSource: CallEvents,
-  Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, HTMLInputElement: win.HTMLInputElement,
+  MutationObserver: win.MutationObserver, Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, HTMLInputElement: win.HTMLInputElement,
   HTMLTextAreaElement: win.HTMLTextAreaElement, ResizeObserver: win.ResizeObserver, MediaStream: win.MediaStream,
   requestAnimationFrame: win.requestAnimationFrame.bind(win), cancelAnimationFrame: win.cancelAnimationFrame.bind(win),
   IS_REACT_ACT_ENVIRONMENT: true,

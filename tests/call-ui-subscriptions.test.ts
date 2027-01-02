@@ -8,7 +8,7 @@ win.document.documentElement.lang = "en";
 const browser = {
   window: win, document: win.document, navigator: win.navigator, location: win.location,
   localStorage: win.localStorage, sessionStorage: win.sessionStorage, MediaStream: win.MediaStream,
-  Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
+  MutationObserver: win.MutationObserver, Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
 };
 for (const [name, value] of Object.entries(browser)) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, name);
