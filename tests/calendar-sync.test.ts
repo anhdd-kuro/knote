@@ -5,6 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity, Page, Row } from "../modules/shared/types";
+import { onPostgres } from "./helpers/backend";
 import { createdResult } from "./helpers/created-result";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-calendar-sync-"));
@@ -668,6 +669,34 @@ test("Google: reconnect preserves a newer event when the editor can no longer wr
   assert.deepEqual([again.created, again.updated, again.pushed, google.events.size], [0, 0, 0, 1]);
   assert.equal(google.events.get(event.id)?.summary, "New in calendar");
   assert.equal(google.events.get(event.id)?.start.date, moved);
+  await act({ action: "calendarSync.unmap", id: next }, editor);
+});
+
+test("Google: a reconnect interrupted before the conflict is logged preserves the newest edit", async () => {
+  const { editor, pageId, rowId, google, event, map } = await disconnectedCalendar("calendar-interrupted");
+  google.touch({ ...event, summary: "Older in calendar" });
+  await act({ action: "row.update", pageId, rowId, version: await version(rowId), cells: { title: "Newest in database" } });
+  await run("UPDATE rows SET updated_at=? WHERE id=?", nowText(Date.now() + 60_000), rowId);
+  const next = await map();
+  if (onPostgres) {
+    await run("CREATE FUNCTION stop_conflict() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'interrupted'; END $f$");
+    await run("CREATE TRIGGER stop_conflict BEFORE INSERT ON audit FOR EACH ROW WHEN (NEW.action='calendar.sync.conflict') EXECUTE FUNCTION stop_conflict()");
+  } else {
+    await run("CREATE TRIGGER stop_conflict BEFORE INSERT ON audit WHEN NEW.action='calendar.sync.conflict' BEGIN SELECT RAISE(ABORT,'interrupted'); END"); // sqlite-only
+  }
+  try {
+    assert.ok((await sync.syncCalendarMapping(next)).skipped > 0);
+  } finally {
+    if (onPostgres) {
+      await run("DROP TRIGGER stop_conflict ON audit");
+      await run("DROP FUNCTION stop_conflict()");
+    } else await run("DROP TRIGGER stop_conflict"); // sqlite-only
+  }
+  // Force a full listing, as after a restart before the sync token was stored.
+  await run("UPDATE calendar_sync_mappings SET sync_token=NULL WHERE id=?", next);
+  await sync.syncCalendarMapping(next);
+  assert.equal((await cells(rowId)).title, "Newest in database");
+  assert.equal(google.events.get(event.id)?.summary, "Newest in database");
   await act({ action: "calendarSync.unmap", id: next }, editor);
 });
 

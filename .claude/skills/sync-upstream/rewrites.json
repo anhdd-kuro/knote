@@ -1099,7 +1099,7 @@
       "to": [
         "tests/calendar-sync.test.ts"
       ],
-      "note": "Exercise Google reconnection when an editor can no longer write the date. Verify the remote title and date survive both this run and the next, with one linked event. Verify retry when the local edit wins and the provider initially refuses it."
+      "note": "Check both reconnect directions and an interrupted audit write on SQLite and PostgreSQL."
     },
     {
       "from": "tests/calls-breakout-board.test.ts",

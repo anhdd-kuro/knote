@@ -1800,7 +1800,10 @@ async function madeFrom(ctx: Context, event: RemoteEvent, named: Named) {
     const it = same.find((e) => contentHash(withSyncedFields(e, syncedFieldsIn(ctx))) === hash) ?? same.find((e) => e.start === local.start && e.end === local.end);
     if (it !== event) return null;
   }
-  return { row_id: row.id, hash };
+  // A restart after saveItem must leave the newer side marked as changed,
+  // even if the first conflict check never finishes.
+  const localNewer = stamp(row.updated_at) > (Date.parse(event.updated) || 0);
+  return { row_id: row.id, hash: localNewer ? contentHash(withSyncedFields(event, syncedFieldsIn(ctx))) : hash };
 }
 // A calendar change applied to the database.
 async function applyRemote(ctx: Context, event: RemoteEvent, items: Map<string, Item>, result: SyncResult, named: Named) {
