@@ -550,8 +550,11 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
     if (!identity || pending.current !== expected) return false;
     if (expected) {
       const actual = identity.recoveryWrapped;
-      setMessage(actual.ct === expected.ct && actual.iv === expected.iv && actual.salt === expected.salt ? replaced : notSaved);
-      pending.current = null;
+      // A read can still race the outstanding request. Only a match confirms its outcome.
+      if (actual.ct === expected.ct && actual.iv === expected.iv && actual.salt === expected.salt) {
+        setMessage(replaced);
+        pending.current = null;
+      } else setMessage(uncertain);
     }
     return true;
   };
@@ -563,7 +566,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
       setMessage(uncertain);
       setBusy(true);
       reconcile().catch(() => setMessage(uncertain)).finally(() => setBusy(false));
-    } else if (prepared) setMessage(notSaved);
+    } else if (prepared) setMessage(pending.current ? uncertain : notSaved);
     close();
   };
   const act = async (task: () => Promise<void>) => {
@@ -690,6 +693,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             onStored={() =>
               { act(async () => {
                 await prepared.commit(change);
+                pending.current = null;
                 setMessage(replaced);
                 close();
               }).catch(reportError); }

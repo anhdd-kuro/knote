@@ -291,6 +291,8 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
 
   // A lost acknowledgement is different from cancelling before submission.
   const replaced = keys().recovery;
+  const beforeUpdate = await page.request.get("/api/e2ee/identity");
+  expect(beforeUpdate.ok()).toBe(true);
   await show();
   await page.route("**/api/auth/e2ee-identity-update", async (route) => {
     const response = await route.fetch();
@@ -302,12 +304,17 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   const confirmation = page.getByRole("dialog", { name: "Schlüssel ändern" });
   await confirmation.getByRole("button", { name: "Bestätigen" }).click();
   await expect(confirmation.getByRole("alert")).toBeVisible();
-  await page.route("**/api/e2ee/identity", (route) => route.fulfill({ status: 503, json: { error: "offline" } }));
+  // The first read can still see the previous key while a write is in flight.
+  await page.route("**/api/e2ee/identity", (route) => route.fulfill({ response: beforeUpdate }));
   await page.keyboard.press("Escape");
   await expect(confirmation).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(renew).toHaveCount(0);
   await expect(page.getByText(/Bewahre beide Wiederherstellungsschlüssel auf/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Neuen erzeugen" })).toBeEnabled();
+  await expect(page.getByText(/Bewahre beide Wiederherstellungsschlüssel auf/)).toBeVisible();
+  await page.unroute("**/api/e2ee/identity");
+  await page.route("**/api/e2ee/identity", (route) => route.fulfill({ status: 503, json: { error: "offline" } }));
   const stored = keys().recovery;
   expect(stored).not.toBe(replaced);
   await page.unroute("**/api/auth/e2ee-identity-update");

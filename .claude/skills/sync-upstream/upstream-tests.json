@@ -4013,7 +4013,7 @@
     },
     "tests/browser/e2ee.spec.ts": {
       "upstream": "4d4e15953888826b0e00975bdbfca79b2e7a1eb3",
-      "fork": "af9b640c2669eb5dff769706fa27c0194929260c"
+      "fork": "d23f271eacb3de9659b67279fd07a3117a9b7d8f"
     },
     "tests/browser/edge-swipe-overlay.spec.ts": {
       "upstream": "b79a1a6d477acdf3362cf28d6eb98156fdcf2b3e",

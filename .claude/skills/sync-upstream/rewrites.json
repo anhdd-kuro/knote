@@ -86884,7 +86884,7 @@
       "to": [
         "tests/browser/e2ee.spec.ts"
       ],
-      "note": "Check lost recovery replies, retry after a failed identity reload and cancellation. Wait for the encrypted folder move to commit before checking the destination."
+      "note": "Check the saved value after a lost acknowledgement and keep the uncertainty warning if the identity read was stale or unavailable."
     },
     {
       "from": "tests/browser/email-change.spec.ts",
