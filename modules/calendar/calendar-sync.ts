@@ -1787,7 +1787,7 @@ async function keepShow(mappingId: string, event: RemoteEvent, items: Map<string
 // reads like the record is it, else the one on its dates; the others are
 // events of their own.
 type Named = Map<string, RemoteEvent[]>;
-async function madeFrom(ctx: Context, event: RemoteEvent, named: Named): Promise<Row | null> {
+async function madeFrom(ctx: Context, event: RemoteEvent, named: Named) {
   if (!event.row || !ctx.canWrite) return null;
   const links = await orm.select({ mapping_id: calendarSyncItemsTable.mapping_id }).from(calendarSyncItemsTable).where(eq(calendarSyncItemsTable.row_id, event.row));
   if (links.some((l) => l.mapping_id === ctx.mapping.id)) return null;
@@ -1795,20 +1795,22 @@ async function madeFrom(ctx: Context, event: RemoteEvent, named: Named): Promise
   const local = row && editable(ctx, row) ? contentOf(ctx, row) : null;
   if (!local || (links.length && !viewed(ctx, [row]).length)) return null;
   const same = named.get(event.row) ?? [];
-  if (same.length < 2) return row;
   const hash = contentHash(local);
-  const it = same.find((e) => contentHash(withSyncedFields(e, syncedFieldsIn(ctx))) === hash) ?? same.find((e) => e.start === local.start && e.end === local.end);
-  return it === event ? row : null;
+  if (same.length > 1) {
+    const it = same.find((e) => contentHash(withSyncedFields(e, syncedFieldsIn(ctx))) === hash) ?? same.find((e) => e.start === local.start && e.end === local.end);
+    if (it !== event) return null;
+  }
+  return { row_id: row.id, hash };
 }
 // A calendar change applied to the database.
 async function applyRemote(ctx: Context, event: RemoteEvent, items: Map<string, Item>, result: SyncResult, named: Named) {
   let item = items.get(event.id);
+  const sharedHash = item?.hash;
   if (!item && !event.deleted) {
-    const row = await madeFrom(ctx, event, named);
-    if (row) {
-      // Without a common state: what differs below counts as changed on both sides.
-      item = { row_id: row.id, event_id: event.id, hash: "", etag: event.etag || null, attendees: "[]" };
-      await saveItem(ctx, row.id, event.id, "", [], event.etag);
+    const link = await madeFrom(ctx, event, named);
+    if (link) {
+      item = { ...link, event_id: event.id, etag: event.etag || null, attendees: "[]" };
+      await saveItem(ctx, link.row_id, event.id, link.hash, [], event.etag);
       items.set(event.id, item);
     }
   }
@@ -1878,7 +1880,7 @@ async function applyRemote(ctx: Context, event: RemoteEvent, items: Map<string, 
     item.etag = event.etag;
   } else await orm.update(calendarSyncItemsTable).set({ attendees: item.attendees }).where(itemOf(ctx, item.row_id));
   // Unchanged in the calendar (also our own change coming back).
-  if (remoteHash === item.hash) return;
+  if (remoteHash === sharedHash) return;
   const [row] = await rowsOf(ctx, [item.row_id]);
   if (!row) return; // deleted here: the push removes the event
   const local = contentOf(ctx, row);
@@ -1908,7 +1910,7 @@ async function applyRemote(ctx: Context, event: RemoteEvent, items: Map<string, 
     item.hash = remoteHash;
     return;
   }
-  if (localHash !== item.hash) {
+  if (localHash !== sharedHash) {
     // Changed on both sides since the last sync: the later change wins.
     const localAt = stamp(row.updated_at),
       remoteAt = Date.parse(event.updated) || 0;
@@ -1917,7 +1919,10 @@ async function applyRemote(ctx: Context, event: RemoteEvent, items: Map<string, 
     result.conflicts++;
     if (winner === "local") {
       // The push sends the record (or removes the event).
-      item.seen = remoteHash;
+      if (sharedHash === undefined) {
+        await saveItem(ctx, row.id, event.id, remoteHash, seenAttendees, event.etag);
+        item.hash = remoteHash;
+      } else item.seen = remoteHash;
       return;
     }
   }

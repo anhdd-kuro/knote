@@ -629,6 +629,64 @@ test("Google: an event created although the answer was an error is not created t
   await run("DELETE FROM calendar_sync_mappings WHERE id=?", second);
 });
 
+async function disconnectedCalendar(name: string) {
+  const editor = await user(name);
+  await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
+  const pageId = await calendarDatabase(name);
+  const rowId = createdResult(await act({ action: "row.create", pageId, cells: { title: "Old", start: soon(5) } })).id;
+  const connectionId = await connect("google", editor);
+  const google = fakeGoogle();
+  handlers = [tokenEndpoint(() => ""), google.handler];
+  const map = async () => createdResult(await act({ action: "calendarSync.map", connectionId, pageId, viewId: "cal", calendarId: "primary" }, editor)).id;
+  const first = await map();
+  assert.equal((await sync.syncCalendarMapping(first)).pushed, 1);
+  const [event] = google.events.values();
+  await act({ action: "calendarSync.unmap", id: first }, editor);
+  return { editor, pageId, rowId, google, event, map };
+}
+
+test("Google: reconnect preserves a newer event when the editor can no longer write its date", async () => {
+  const { editor, pageId, rowId, google, event, map } = await disconnectedCalendar("calendar-editor");
+  const moved = soon(6);
+  google.touch({ ...event, summary: "New in calendar", start: { date: moved }, end: { date: soon(7) } });
+  const db = await database(pageId);
+  await act({
+    action: "database.update",
+    pageId,
+    version: db.version,
+    fields: db.fields.map((field) => field.id === "start" ? { ...field, access: { write: "owners" } } : field),
+    views: db.views,
+  });
+  const next = await map();
+  const result = await sync.syncCalendarMapping(next);
+  assert.deepEqual([result.skipped, result.conflicts, result.pushed], [1, 1, 0]);
+  assert.equal((await cells(rowId)).title, "Old");
+  const link = await one<{ event_id: string; hash: string }>("SELECT event_id,hash FROM calendar_sync_items WHERE mapping_id=? AND row_id=?", next, rowId);
+  assert.equal(link?.event_id, event.id);
+  assert.ok(link?.hash);
+  const again = await sync.syncCalendarMapping(next);
+  assert.deepEqual([again.created, again.updated, again.pushed, google.events.size], [0, 0, 0, 1]);
+  assert.equal(google.events.get(event.id)?.summary, "New in calendar");
+  assert.equal(google.events.get(event.id)?.start.date, moved);
+  await act({ action: "calendarSync.unmap", id: next }, editor);
+});
+
+test("Google: reconnect retries a newer local change after the calendar refuses the first push", async () => {
+  const { editor, pageId, rowId, google, event, map } = await disconnectedCalendar("calendar-retry");
+  await act({ action: "row.update", pageId, rowId, version: await version(rowId), cells: { title: "New in database" } });
+  await run("UPDATE rows SET updated_at=? WHERE id=?", nowText(Date.now() + 60_000), rowId);
+  const next = await map();
+  handlers = [tokenEndpoint(() => ""), (r) => r.method === "PATCH" ? { status: 403, body: { error: { errors: [{ reason: "forbidden" }] } } } : undefined, google.handler];
+  const refused = await sync.syncCalendarMapping(next);
+  assert.deepEqual([refused.conflicts, refused.skipped, refused.pushed], [1, 1, 0]);
+  assert.equal(google.events.get(event.id)?.summary, "Old");
+  handlers = [tokenEndpoint(() => ""), google.handler];
+  assert.equal((await sync.syncCalendarMapping(next)).pushed, 1);
+  assert.equal(google.events.size, 1);
+  assert.equal(google.events.get(event.id)?.summary, "New in database");
+  await act({ action: "calendarSync.unmap", id: next }, editor);
+});
+
 test("Google: a series made of an event while not connected: its occurrences keep their days", async () => {
   const pageId = await calendarDatabase("Termine Serie");
   const cid = (await one<{ id: string }>("SELECT id FROM calendar_connections WHERE user_id=? AND provider='google'", owner.id))!.id;

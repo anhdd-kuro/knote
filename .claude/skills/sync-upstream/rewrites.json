@@ -1099,7 +1099,7 @@
       "to": [
         "tests/calendar-sync.test.ts"
       ],
-      "note": "Layout: syncedAttendees moved to modules/database-model/synced-attendees.ts (redirects.json); redirect-imports.mjs re-points named imports only, not a namespace import's member (sync.syncedAttendees). Fork-added tests or assertions (upstream's stay): f7d9d357d refactor(calendar): calendar feeds, CalDAV, calendar sync and occurrence detach use the Drizzle query builder. New notes include the ISO day, localized weekday and time in the appointment zone. Require a string action in calendar-sync act input while preserving fields for calendarSync.map, row.create, row.update and other commands. Validate the string ID with createdResult before reading .id from successful page.create responses instead of casting the field. Wait until five accounts are refreshing concurrently before allowing the mock provider to answer."
+      "note": "Exercise Google reconnection when an editor can no longer write the date. Verify the remote title and date survive both this run and the next, with one linked event. Verify retry when the local edit wins and the provider initially refuses it."
     },
     {
       "from": "tests/calls-breakout-board.test.ts",
