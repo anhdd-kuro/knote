@@ -41706,7 +41706,7 @@
       "to": [
         "tests/workspace-live.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Remove the redundant cast through unknown for the flowplanBus handlers while retaining the target type. Validate the string id returned by successful page.create commands with createdResult before reading it. Await completed live rounds and expected signals within 10 seconds, propagate notification errors and use registered bus handlers and authorized move state. The PostgreSQL round-while-writing test yields with setImmediate between rounds instead of a 10 ms sleep. Yield between explicit delivery ticks and use a map to select test values for changed page columns."
+      "note": "Use createdResult to verify a string id on row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Remove the redundant cast through unknown for the flowplanBus handlers while retaining the target type. Validate the string id returned by successful page.create commands with createdResult before reading it. Await completed live rounds and expected signals within 10 seconds, propagate notification errors and use registered bus handlers and authorized move state. The PostgreSQL round-while-writing test yields with setImmediate between rounds instead of a 10 ms sleep. Yield between explicit delivery ticks and use a map to select test values for changed page columns. When a second workspace joins a running signal timer, assert that edits reach the first tab immediately and another tab cannot postpone its scheduled tree refresh."
     },
     {
       "from": "tests/workspace-order.test.ts",
@@ -124809,6 +124809,18 @@
         "MovedMail"
       ],
       "note": "Keep the original count so Undo can detect missing messages."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "watchWorkspace",
+        "ensureTimer"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts",
+        "modules/app-shell/watch-workspace.ts"
+      ],
+      "note": "Seed the tree refresh interval on a workspace’s first subscription even when another workspace already started the timer. Keep the current deadline while other tabs of that workspace remain connected."
     }
   ]
 }

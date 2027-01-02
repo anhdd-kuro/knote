@@ -17,6 +17,9 @@ registerChatModules({
 // A tab of `user` follows `workspaceId`; returns the function that stops it.
 export function watchWorkspace(user: Identity, workspaceId: string, send: (event: string) => void) {
   const listener: Listener = { user, workspaceId, send };
+  // This workspace just loaded its tree, even if another workspace already
+  // started the timer. A second tab must not delay an existing tab's refresh.
+  if (!state.listeners.values().some((open) => open.workspaceId === workspaceId)) state.treeTold.set(workspaceId, Date.now());
   state.listeners.add(listener);
   ensureTimer();
   // The person is there (the chat's presence, modules/chat/chat-presence.ts).

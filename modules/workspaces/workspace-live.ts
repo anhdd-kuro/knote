@@ -157,9 +157,6 @@ export function ensureTimer() {
   }
   if (state.timer || !needed()) return;
   state.started = writeGeneration();
-  // A newly opened workspace just loaded its tree. Edits still reach
-  // content subscribers immediately while its next tree refresh waits.
-  for (const { workspaceId } of state.listeners) state.treeTold.set(workspaceId, Date.now());
   state.timer = setInterval(() => {
     if (!state.running) tick().catch((error) => console.error("Workspace live tick failed", error));
   }, TICK_MS);

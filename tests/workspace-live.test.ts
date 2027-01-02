@@ -150,6 +150,24 @@ test("the tree: a new page, a rename, a permission", async () => {
   for (const t of [ownerTab, memberTab, otherTab]) t.take();
 });
 
+test("the first tab in another workspace gets edits without immediately reloading its tree", async (t) => {
+  const workspace = await createWorkspace(owner.id, "Fresh");
+  await drain();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + EDITS_GAP_MS });
+  await settle();
+  const first = tab(owner, workspace);
+  t.after(first.stop);
+  for (const handler of workspaceHandlers()) handler({ trees: [], edits: [workspace], people: [], pages: [] }, "other-instance");
+  await settle();
+  assert.deepEqual(parts(first.take()), ["contents", "pages"]);
+  t.mock.timers.setTime(Date.now() + EDITS_GAP_MS - 1);
+  const second = tab(owner, workspace);
+  t.after(second.stop);
+  t.mock.timers.setTime(Date.now() + 1);
+  await settle();
+  assert.deepEqual(parts(first.take()), ["tree"], "a later tab does not postpone the first tab's refresh");
+});
+
 test("the tree: text being written says so at once, then every half a minute; a rename in between at once", async (t) => {
   await drain();
   const page = await create({ title: "Wird geschrieben" });
