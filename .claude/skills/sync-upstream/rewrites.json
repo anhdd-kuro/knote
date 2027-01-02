@@ -124710,6 +124710,17 @@
         "modules/ui/following.ts"
       ],
       "note": "Keep the axis and track with the shared scrolling registry and re-export them to the scroll helpers."
+    },
+    {
+      "from": "modules/ui/ui/use-load.ts",
+      "names": [
+        "Options"
+      ],
+      "to": [
+        "modules/ui/ui/use-load.ts",
+        "tests/admin-transfer-actions.test.ts"
+      ],
+      "note": "Allow a settings panel to report its own safe refusal details while the shared loader rejects stale responses."
     }
   ]
 }

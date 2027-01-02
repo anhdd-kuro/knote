@@ -7,6 +7,8 @@
 //   - only the newest request counts, a late older answer is dropped;
 //   - a refresh that fails keeps what is shown and goes to `onError`;
 //   - `key` names what is loaded (a workspace): another one starts anew.
+import { classifyError, describeError } from "@/modules/shared/error-kinds";
+import { useT } from "@/modules/i18n/ui/i18n";
 import { useLiveRef } from "./use-live-ref";
 import { useAbortableTask } from "./use-abortable-task";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
@@ -19,16 +21,18 @@ type Held<T> = { key: string; data: T | null; error: unknown };
 type Options = {
   key?: string;
   onError?: (message: string) => void;
+  report?: (cause: Parameters<typeof classifyError>[0]) => void;
   // Another key shows what was there until its answer (a filter, a period).
   keep?: boolean;
   // "Aktualisieren" leaves this alone for now (unsaved changes).
   hold?: () => boolean;
 };
 
-export function useLoad<T>(load: () => Promise<T>, { key = "", onError, keep = false, hold }: Options = {}) {
+export function useLoad<T>(load: () => Promise<T>, { key = "", onError, report, keep = false, hold }: Options = {}) {
+  const t = useT();
   const [held, setHeld] = useState<Held<T>>({ key, data: null, error: null });
   const signal = useContext(RefreshSignal);
-  const latest = useLiveRef({ load, key, onError, keep, hold, held });
+  const latest = useLiveRef({ load, key, onError, report, t, keep, hold, held });
   const asked = useRef(0);
   const reload = useCallback(async () => {
     const source = latest.current;
@@ -41,8 +45,12 @@ export function useLoad<T>(load: () => Promise<T>, { key = "", onError, keep = f
       if (request === asked.current && latest.current?.key === source.key) setHeld({ key: source.key, data, error: null });
     } catch (error) {
       if (request !== asked.current || latest.current?.key !== source.key) return;
-      if (shown) latest.current.onError?.(error instanceof Error ? error.message : String(error));
-      else setHeld({ key: source.key, data: null, error: error ?? new Error() });
+      if (latest.current.report) latest.current.report(error);
+      else if (shown) {
+        const message = error instanceof Error && !("status" in error) ? error.message : describeError({ kind: classifyError(error).kind }, latest.current.t).title;
+        latest.current.onError?.(message);
+      }
+      if (!shown) setHeld({ key: source.key, data: null, error: error ?? new Error() });
     }
   }, [latest]);
   const set = useCallback((next: T | ((now: T) => T)) => {

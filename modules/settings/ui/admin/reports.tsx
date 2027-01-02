@@ -8,9 +8,10 @@
 // list the switch "Meldungen auf öffentlichen Seiten" and a contact line.
 // Anchors: #settings/instance/reports/<list|settings>; a report's page:
 // #settings/instance/reports/report/<id>.
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { ArrowLeft, Flag, MagnifyingGlass } from "@phosphor-icons/react";
 import type { ReportDetail, reportList } from "@/modules/publishing/content-reports";
@@ -100,7 +101,7 @@ function ReportList() {
   const [filter, setFilter] = useState<Filter>({ status: "open", reason: "all", q: "" });
   const [query, setQuery] = useState("");
   const load = (offset = 0) => api<List>(`${URL}?${new URLSearchParams({ status: filter.status, reason: filter.reason, q: filter.q, offset: String(offset), limit: String(PAGE) })}`);
-  const { data, error, reload } = useLoad(() => load(), { key: JSON.stringify(filter), keep: true, onError });
+  const { data, error, reload } = useLoad(() => load(), { key: JSON.stringify(filter), onError });
   // The further pages, and the list they continue.
   const [more, setMore] = useState<{ of: List | null; items: Item[] }>({ of: null, items: [] });
   // The search follows typing after a moment.
@@ -109,6 +110,25 @@ function ReportList() {
     return () => clearTimeout(timer);
   }, [query]);
   const items = data ? [...data.items, ...(more.of === data ? more.items : [])] : [];
+  const current = useLiveRef(data);
+  const requested = useRef<List | null>(null);
+  const [loading, setLoading] = useState<List | null>(null);
+  const loadMore = async () => {
+    if (!data || requested.current === data) return;
+    requested.current = data;
+    setLoading(data);
+    try {
+      const page = await load(items.length);
+      if (current.current === data) setMore({ of: data, items: [...(more.of === data ? more.items : []), ...page.items] });
+    } catch (e) {
+      if (current.current === data) onError(adminRequestError(e, t));
+    } finally {
+      if (requested.current === data) {
+        requested.current = null;
+        setLoading(null);
+      }
+    }
+  };
   return (
     <SettingGroup
       id="list"
@@ -181,7 +201,7 @@ function ReportList() {
             {t(`${items.length} von ${data.total}`, `${items.length} of ${data.total}`)}
           </p>
           {items.length < data.total && (
-            <button type="button" className="button" onClick={() => load(items.length).then((d) => setMore((m) => ({ of: data, items: [...(m.of === data ? m.items : []), ...d.items] })), (e) => onError((e as Error).message))}>
+            <button type="button" className="button" disabled={loading === data} onClick={loadMore}>
               {t("Weitere laden", "Load more")}
             </button>
           )}
@@ -292,7 +312,7 @@ function ReportPage({ id }: { id: string }) {
       requesting = true;
       const result = await api<ReportDetail & { notified: number; notifierMailed: boolean }>(URL, { id: d.id, decision, note });
       requesting = false;
-      await setD(result);
+      setD(result);
       setSent({ notified: result.notified, notifierMailed: result.notifierMailed });
       setNote("");
     } catch (error) {

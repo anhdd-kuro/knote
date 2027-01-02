@@ -39,7 +39,7 @@ const POLL_MS = 2000;
 export function SftpBackup({ onError, onChange }: { onError: (message: string) => void; onChange?: () => void | Promise<void> }) {
   const t = useT();
   const docs = useDocs();
-  const [form, setForm] = useState<SftpSettings | null>(null);
+  const [draft, setDraft] = useState<SftpSettings | null>(null);
   // Secrets: empty means "keep the stored one".
   const [password, setPassword] = useState("");
   const [privateKey, setPrivateKey] = useState("");
@@ -55,14 +55,11 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
     error,
     reload: load,
     set: setState,
-  } = useLoad(
-    async () => {
-      const next = await api<SftpState>("/api/admin/sftp-backup");
-      setForm(next.settings);
-      return next;
-    },
-    { onError },
-  );
+  } = useLoad(() => api<SftpState>("/api/admin/sftp-backup"), {
+    onError,
+    hold: () => !!(draft || password || privateKey || passphrase || busy),
+  });
+  const form = draft ?? state?.settings;
   const running = !!state?.status.run?.running;
   // While a run is going on: its progress every 2 s, only while the tab is
   // visible; at its end the outcome (and the status line of the page).
@@ -95,6 +92,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
           if (next.status.run?.running) schedule();
           else {
             stopped = true;
+            return notifyChange();
           }
         })
         .catch(schedule);
@@ -114,7 +112,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [runId, setState]);
+  }, [runId, setState, notifyChange]);
   const act = async (key: string, body: Record<string, unknown>) => {
     setBusy(key);
     setNote("");
@@ -139,7 +137,10 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
         <GroupLoading error={error} onRetry={load} />
       </SettingGroup>
     );
-  const set = (patch: Partial<SftpSettings>) => setForm({ ...form, ...patch });
+  const set = (patch: Partial<SftpSettings>) => {
+    const next = { ...form, ...patch };
+    setDraft(JSON.stringify(next) === JSON.stringify(state.settings) ? null : next);
+  };
   const saved = !!state.settings.host;
   const last = state.status.last;
   const save = async () => {
@@ -160,7 +161,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
       },
     });
     if (!next) return false;
-    setForm(next.settings);
+    setDraft(null);
     setPassword("");
     setPrivateKey("");
     setPassphrase("");
@@ -181,7 +182,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
     const next = await act("trust", { action: "trust", fingerprint });
     if (next) {
       setTest(null);
-      setForm(next.settings);
+      setDraft(null);
       await check();
     }
   };
@@ -225,7 +226,6 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
           onClose={() => {
             setWizard(false);
             return load().then(notifyChange);
-            return notifyChange();
           }}
         />
       )}
@@ -442,7 +442,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
                   if (!(await confirmDanger(t("SFTP-Ziel entfernen? Die Sicherungen auf dem Server bleiben.", "Remove the SFTP target? The backups on the server stay."), t("Entfernen", "Remove")))) return;
                   const next = await act("remove", { action: "remove" });
                   if (next) {
-                    setForm(next.settings);
+                    setDraft(null);
                     setTest(null);
                   }
                 } catch (e) {

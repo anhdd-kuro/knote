@@ -42,11 +42,17 @@ const when = (ms: number) => displayDateTime(ms);
 export function InstanceMove({ onChange, onError }: { onChange: () => Promise<void>; onError: (message: string) => void }) {
   const t = useT();
   const guide = useDocs()("move-instance");
-  const { data: status, error, reload: load, set: setStatus } = useLoad(() => api<Status>("/api/admin/instance-move"), { onError });
+  const { data: status, error, reload: load, set: setStatus } = useLoad(() => api<Status>("/api/admin/instance-move"), { report: (cause) => onError(adminRequestError(cause, t)) });
   // While a transfer runs: its progress every second.
   const running = !!status?.target.job;
   useSubscription(() => {
-    const timer = running ? setInterval(() => { load().catch(console.error); }, 1000) : undefined;
+    let pending = false;
+    const poll = () => {
+      if (pending) return;
+      pending = true;
+      load().finally(() => { pending = false; }).catch(console.error);
+    };
+    const timer = running ? setInterval(poll, 1000) : undefined;
     return () => {
       clearInterval(timer);
     };

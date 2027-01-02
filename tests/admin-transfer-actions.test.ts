@@ -383,3 +383,62 @@ test("transfer progress reads recover on the next scheduled tick and stop when t
   assert.deepEqual(calls, Array(3).fill("/api/admin/instance-move"));
 });
 
+
+test("a slow status read completes before the next instance move poll", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  answer({ ...move, target: { ...move.target, job: { kind: "copy", progress: null } } });
+  await mount(t, h(InstanceMove, { onError, onChange: async () => assert.fail() }));
+  const finished = Promise.withResolvers<BrowserResponse>();
+  replies.push(() => finished.promise);
+  await act(async () => t.mock.timers.tick(3000));
+  assert.equal(calls.length, 2);
+  await act(async () => finished.resolve(win.Response.json(move)));
+  await act(async () => t.mock.timers.tick(2000));
+  assert.equal(document.querySelector('[role="progressbar"]'), null);
+  assert.deepEqual(errors, []);
+  assert.equal(calls.length, 2);
+});
+
+test("refresh leaves a draft SFTP destination intact, including edits made during a read", async (t) => {
+  const { useAdmin } = await import("../modules/settings/ui/admin-context");
+  function Panel() {
+    const { refresh } = useAdmin();
+    return h("div", null, h("button", { onClick: refresh }, "Refresh"), h(SftpBackup, { onError }));
+  }
+  answer(sftp);
+  await mount(t, h(Panel));
+  const refreshing = Promise.withResolvers<BrowserResponse>();
+  replies.push(() => refreshing.promise);
+  await click("Refresh");
+  const field = await typeInto('input[placeholder="backup.example.org"]', "draft.test");
+  await act(async () => refreshing.resolve(win.Response.json(sftp)));
+  assert.equal(field.value, "draft.test");
+  await click("Refresh");
+  assert.equal(field.value, "draft.test");
+  assert.deepEqual(calls, ["/api/admin/sftp-backup", "/api/admin/sftp-backup"]);
+});
+
+test("two clicks while the next report page loads never skip the last page", async (t) => {
+  const { default: Reports } = await import("../modules/settings/ui/admin/reports");
+  const page = (from: number, count: number) => ({
+    total: 80,
+    items: Array.from({ length: count }, (_, i) => ({
+      id: String(from + i), reference: String(from + i), status: "open", reason: "other", target: "publication", createdAt: 1, active: true,
+    })),
+  });
+  answer(page(0, 30));
+  answer({ settings: { contentReports: true, contentReportsContact: "" } });
+  await mount(t, h(Reports));
+  const second = Promise.withResolvers<BrowserResponse>();
+  replies.push(() => second.promise);
+  const more = button("Load more");
+  await act(async () => { more.click(); more.click(); });
+  assert.equal(more.disabled, true);
+  assert.equal(calls.filter((url) => url.includes("offset=30")).length, 1);
+  await act(async () => second.resolve(win.Response.json(page(30, 30))));
+  assert.match(document.body.textContent, /60 of 80/);
+  answer(page(60, 20));
+  await click("Load more");
+  assert.match(document.body.textContent, /80 of 80/);
+  assert.equal(document.querySelectorAll(".content-report-list li").length, 80);
+});
