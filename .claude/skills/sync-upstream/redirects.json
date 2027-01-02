@@ -3118,7 +3118,6 @@
         "columnBlocks",
         "documentBlocks",
         "emptyBlockNear",
-        "fitBlocks",
         "hasLinkedBlocks",
         "selectedDocumentBlock"
       ]
@@ -3416,7 +3415,6 @@
       "from": "modules/documents/ui/version-changes.tsx",
       "to": "modules/document-model/ui/version-changes.tsx",
       "names": [
-        "TextChanges",
         "VersionChanges"
       ],
       "importers": [
@@ -6974,6 +6972,13 @@
         "runWorkspaceAction"
       ],
       "implementation": "modules/app-shell/ui/workspace-action.ts"
+    },
+    {
+      "from": "modules/ui/ui/context-menu.tsx",
+      "to": "modules/ui/ui/menu-shortcut.tsx",
+      "names": [
+        "MenuShortcut"
+      ]
     }
   ],
   "packages": [

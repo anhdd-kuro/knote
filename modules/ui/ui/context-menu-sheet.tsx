@@ -10,7 +10,7 @@ import { Modal } from "./ui";
 import type { ContextMenuItem, ContextMenuLevel } from "./context-menu-item";
 import { useBackLayer } from "./use-back-layer";
 import { markFocus, returnFocus } from "./dialog-focus";
-import { MenuShortcut } from "./context-menu";
+import { MenuShortcut } from "./menu-shortcut";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 
 // Up and Down move between the rows, as in the floating menu.

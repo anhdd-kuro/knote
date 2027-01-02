@@ -1,4 +1,7 @@
-import type { ScrollTrack } from "./scroll-follow";
+export type ScrollAxis = "x" | "y";
+// One container and axis: its scroll offset when the anchor was measured
+// and, for a sticky anchor, the offset where it stops moving.
+export type ScrollTrack = { source: Element; axis: ScrollAxis; at: number; end: number };
 
 // What follows scrolling now (modules/ui/scroll-follow.ts). A file of its own:
 // modules/ui/ui/layer-host.ts is on every page, also before the sign-in, and

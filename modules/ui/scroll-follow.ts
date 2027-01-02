@@ -30,12 +30,9 @@
 
 import { useRef, type RefObject } from "react";
 import { useLayoutSync } from "./ui/effects";
-import { following as live } from "./following";
+import { following as live, type ScrollAxis, type ScrollTrack } from "./following";
+export type { ScrollAxis, ScrollTrack } from "./following";
 
-export type ScrollAxis = "x" | "y";
-// One container and axis: its scroll offset when the anchor was measured
-// and, for a sticky anchor, the offset where it stops moving.
-export type ScrollTrack = { source: Element; axis: ScrollAxis; at: number; end: number };
 // Taken when the anchor is measured; applied when the popover is placed.
 export type ScrollSnapshot = readonly ScrollTrack[];
 

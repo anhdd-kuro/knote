@@ -8,7 +8,7 @@ import { createContext, Fragment, useContext, useMemo, useRef, useState, type Re
 import { useT } from "@/modules/i18n/ui/i18n";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { MenuShortcut } from "@/modules/ui/ui/context-menu";
+import { MenuShortcut } from "@/modules/ui/ui/menu-shortcut";
 import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { Select } from "@/modules/ui/ui/select";

@@ -124073,16 +124073,6 @@
       "note": "Preserve the accessible chart table and the existing chart primitives."
     },
     {
-      "from": "modules/ui/ui/context-menu.tsx",
-      "names": [
-        "MenuShortcut"
-      ],
-      "to": [
-        "modules/ui/ui/context-menu.tsx"
-      ],
-      "note": "Render keyboard hints for the configured keymap and explicit row shortcuts."
-    },
-    {
       "from": "modules/ui/ui/focus-after.tsx",
       "names": [
         "useNextRow",
@@ -124709,6 +124699,17 @@
         "modules/platform/cluster/pg-session.ts"
       ],
       "note": "Log a generic failure on PostgreSQL session reconnect without the private error string."
+    },
+    {
+      "from": "modules/ui/scroll-follow.ts",
+      "names": [
+        "ScrollAxis",
+        "ScrollTrack"
+      ],
+      "to": [
+        "modules/ui/following.ts"
+      ],
+      "note": "Keep the axis and track with the shared scrolling registry and re-export them to the scroll helpers."
     }
   ]
 }

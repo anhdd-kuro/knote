@@ -14,6 +14,7 @@ import { menuItems } from "./menu-keys";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 import { useBackLayer } from "./use-back-layer";
 import { onWindowResize } from "./window-resize";
+import { isCombo, MenuShortcut } from "./menu-shortcut";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
 // The phone's sheet loads when a menu first opens there: the Modal
@@ -29,14 +30,6 @@ export type { ContextMenuItem, ContextMenuAction, ContextMenuLevel } from "./con
 // for itself.
 export const moreItems = (t: (de: string, en: string) => string, items: ContextMenuItem[]): ContextMenuItem[] =>
   items.length > 1 ? [{ icon: <DotsThreeOutline />, label: t("Mehr", "More"), items }] : items;
-
-type Shortcut = string | { label: string; keys: string };
-const isCombo = (combo: Shortcut | undefined): combo is string => typeof combo === "string";
-export function MenuShortcut({ combo }: { combo: Shortcut }) {
-  const hints = useKeyboardHints();
-  const keys = isCombo(combo) ? hints.keys(combo) : hints.visible ? combo.label : "";
-  return keys ? <kbd className="block-menu-shortcut" aria-hidden>{keys}</kbd> : null;
-}
 
 // `onlyOpener`: the focus goes back only to what opened the menu. When the
 // chosen entry took that away, the caller finds the place itself; an older
@@ -193,7 +186,7 @@ function FloatingContextMenu({ x, y, above, button, label, items, onClose, onlyO
         >
           {item.icon}
           <span>{item.label}</span>
-          {item.hint && <span className="dropdown-item-hint">{item.hint}</span>}
+          {item.hint && <span className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground text-xs tabular-nums whitespace-nowrap">{item.hint}</span>}
           {item.shortcut && <MenuShortcut combo={item.shortcut} />}
         </button>
       ),
