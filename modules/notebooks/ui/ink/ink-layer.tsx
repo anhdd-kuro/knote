@@ -14,7 +14,7 @@
 // while the pen draws. Holding the pen still at the end of a stroke snaps it
 // to an editable shape (modules/shared/ink/shapes.ts); the shape tool draws them; the
 // ruler, set square and compass (ink-ruler.tsx) guide strokes along them.
-import { useEffectEvent, memo, useId, useRef, useState, useMemo } from "react";
+import { useCallback, useEffectEvent, memo, useId, useRef, useState, useMemo } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { ArrowsOutCardinal, ArrowsOutSimple } from "@phosphor-icons/react";
@@ -456,7 +456,7 @@ export function InkLayer({
     };
     if (!penNearTimer.current) penNearTimer.current = setTimeout(check, 200);
   }
-  const attachLayer = (element: HTMLDivElement | null) => {
+  const attachLayer = useCallback((element: HTMLDivElement | null) => {
     root.current = element;
     return () => {
       root.current = null;
@@ -465,7 +465,7 @@ export function InkLayer({
       if (holdTimer.current) clearTimeout(holdTimer.current);
       cancelAnimationFrame(frame.current);
     };
-  };
+  }, []);
 
   // The laser trail fades.
   useSubscription(() => {
@@ -622,7 +622,7 @@ export function InkLayer({
     notePenNear(e);
     const ed = editor;
     // Nor a press in a sheet or dialog of the selection's bar, or beside it.
-    if (!ed || !active || !e.currentTarget.contains(e.target as Node) || (e.target instanceof Element && e.target.closest(".ink-ui"))) return;
+    if (!ed || !active || !(e.target instanceof Node && e.currentTarget.contains(e.target)) || (e.target instanceof Element && e.target.closest(".ink-ui"))) return;
     // Scribble into a focused field near the pen – unless the field holds
     // this surface (a drawing block in the document being edited).
     if (!document.activeElement?.contains(root.current) && writingInField(e)) return;
@@ -1125,7 +1125,7 @@ export function InkLayer({
       onPointerUp={(e) => onPointerUp(e)}
       onPointerCancel={(e) => onPointerUp(e, true)}
       // Not in a dialog opened from a bar: its fields keep the browser's menu.
-      onContextMenu={active ? (e) => e.currentTarget.contains(e.target as Node) && e.preventDefault() : undefined}
+      onContextMenu={active ? (e) => e.target instanceof Node && e.currentTarget.contains(e.target) && e.preventDefault() : undefined}
     >
       <svg className="ink-highlights" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
         <defs>

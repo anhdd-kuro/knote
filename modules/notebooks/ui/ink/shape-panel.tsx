@@ -183,7 +183,7 @@ export function ShapeFillSection({ editor }: { editor: InkEditor }) {
         onChange={(fill) => setShapeSettings({ fill })}
       />
       {settings.fill && (
-        <div className="ink-panel-swatches flex flex-wrap items-center gap-fixed-8 ink-panel-fills p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-16)_theme(--spacing-fixed-10)]" role="radiogroup" aria-label={t("Füllfarbe", "Fill colour")} onKeyDown={choiceKeys}>
+        <div className="ink-panel-swatches flex flex-wrap items-center gap-fixed-8 ink-panel-fills p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-16)_theme(--spacing-fixed-10)] [.ink-sheet_&]:px-0" role="radiogroup" aria-label={t("Füllfarbe", "Fill colour")} onKeyDown={choiceKeys}>
           {swatch(null, editor.style.color, t("Wie die Linie", "Same as the line"))}
           <span className="ink-panel-swatch-sep w-fixed-1 h-fixed-22 m-[0_theme(--spacing-fixed-2)] [background:var(--border)]" aria-hidden="true" />
           {PEN_COLORS.map((c) => swatch(c, c, t(`Füllung ${colorName(c, t)}`, `Fill ${colorName(c, t)}`)))}

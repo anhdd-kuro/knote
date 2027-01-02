@@ -401,7 +401,7 @@ function InputSection({ editor, folded }: { editor: InkEditor; folded: boolean }
         checked={editor.scratch}
         onChange={editor.setScratch}
       />
-      <div className="ink-panel-setting display-grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[theme(--spacing-fixed-2)_theme(--spacing-fixed-14)] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-16)]">
+      <div className="ink-panel-setting display-grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[theme(--spacing-fixed-2)_theme(--spacing-fixed-14)] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-16)] [.ink-sheet_&]:px-0">
         <span className="ink-panel-setting-title [font-weight:500] [line-height:1.35]" id={`${id}-pencil`}>
           {t("Apple Pencil doppelt tippen", "Apple Pencil double-tap")}
         </span>
@@ -556,7 +556,7 @@ function usePanel({ tool }: InkEditor, fromGear: boolean) {
 function PanelFavorites({ editor, onEdit }: { editor: InkEditor; onEdit: () => void }) {
   const t = useT();
   return (
-    <div className="ink-panel-head-favs flex flex-wrap justify-end items-center gap-fixed-6" role="group" aria-label={t("Lieblingsstifte", "Favourite pens")}>
+    <div className="ink-panel-head-favs flex flex-wrap justify-end items-center gap-fixed-6 [.ink-sheet_&]:justify-start [.ink-sheet_&]:gap-fixed-8" role="group" aria-label={t("Lieblingsstifte", "Favourite pens")}>
       <FavoriteChips editor={editor} className="ink-preset" />
       <button
         type="button"

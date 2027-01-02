@@ -35,3 +35,26 @@ test("zooming moves the selection bar along with the selection", async (t) => {
   assert.ok(Math.abs(parseFloat(bar().left) - left * 2) < 1);
   assert.ok(parseFloat(bar().top) > top * 1.9);
 });
+
+test("pen-only ink releases the palm guard after a toolbar change redraws the page", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { host, draw, end } = mount();
+  t.after(end);
+  const doc = emptyInk();
+  let editor!: ReturnType<typeof useInkEditor>;
+  function Sheet() {
+    editor = useInkEditor(doc);
+    return h(InkLayer, { page: "s", size: { width: 600, height: 800 }, editor, editing: true, fingersScroll: true });
+  }
+  await draw(h(Sheet));
+  const layer = host.querySelector(".ink-layer");
+  assert.ok(layer);
+  await act(async () => {
+    layer.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { pointerType: "pen", buttons: 0 }));
+  });
+  assert.ok(layer.classList.contains("is-pen-near"));
+  await act(async () => editor.setTool("lasso"));
+  assert.ok(layer.classList.contains("is-pen-near"));
+  await act(async () => t.mock.timers.tick(1000));
+  assert.ok(!layer.classList.contains("is-pen-near"));
+});

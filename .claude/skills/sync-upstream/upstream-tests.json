@@ -4932,8 +4932,8 @@
       "fork": "0a3bdc15e82eac5722345880ce5551b8398a41ee"
     },
     "tests/browser/notebook-text-boxes.spec.ts": {
-      "upstream": "d07ddf537a0a86abab61a12f0ec2bfb65bd1973f",
-      "fork": "a12bb3ca2bb48822818ca7079aa264cc73b5fb96"
+      "upstream": "fd86620e9ebe86bd3a990047d45b63f735b0cecf",
+      "fork": "8b23ae983a885b4403b374fcd3684d4db79311aa"
     },
     "tests/browser/notebook.spec.ts": {
       "upstream": "c53286bea6cb4d3d8407df49c5372540c37593a8",
@@ -5204,8 +5204,8 @@
       "fork": "55ed2dcbd537ce68ef672c8d14cdbdf82744af5c"
     },
     "tests/browser/pdf-annotate.spec.ts": {
-      "upstream": "82d21cf8a8fb12ab545faa4dba2df55cd9745d45",
-      "fork": "7ebf9a4c992b20dca66b015d79224eaee6f3397e"
+      "upstream": "27267d79645146ed41bfc9551aa8f03bc598f8a6",
+      "fork": "f51c20bb6466ede69c6f180a801a80200385d044"
     },
     "tests/browser/pdf-file.spec.ts": {
       "upstream": "38a3da43ea30b3f85a3911aeca43319e219ace46",
@@ -8333,11 +8333,11 @@
     },
     "tests/ink-selection-accent.test.ts": {
       "upstream": "0a11d316c17ed2a412da12f7a2489f594fc8391d",
-      "fork": "7b53aacf72c0f6fadc99fb04aee87eef30243502"
+      "fork": "614849b4e12d0c8c137313b07fd0c02d614394ae"
     },
     "tests/ink-selection-bar.test.ts": {
       "upstream": "dcdf046b5da55f2d7d0c71c9a6ddcbcb9f7611db",
-      "fork": "cb51352bdf5a202acbd18a38d596502f323c6c70"
+      "fork": "f13eb864d8188781dcfe2ccfa4e6ec2ed87aa9d4"
     },
     "tests/ink-selection.test.ts": {
       "upstream": "e785bacd8bc3fc572672351e72dfef89aa5177eb",
@@ -9253,7 +9253,7 @@
     },
     "tests/notebook-fresh-data.test.ts": {
       "upstream": "49eb64f067939bcf6fd6a3496aeeaec39c2964f5",
-      "fork": "e91f75c7d9df048d3f1d0e61e763e70ea170aa68"
+      "fork": "eaca89e0c1e3bbef7b63fb87900717d2caff948b"
     },
     "tests/notebook-images.test.ts": {
       "upstream": "508c5bb4af0bb9e36390cad7dd8c3ff25fa217ea",
@@ -11986,6 +11986,18 @@
     "tests/whiteboard-reader.test.ts": {
       "upstream": "76f85f3968fa38183800ea0a24a2d8991bad792a",
       "fork": "26f6c099449e6a545ad78978c592e172ca4b6cd0"
+    },
+    "tests/ink-sheet.test.ts": {
+      "upstream": "bf73208f631d4969fb2539100f8113d6128316fd",
+      "fork": "ba79860dddce01c1f02dda1fd3cee2b3702da5ec"
+    },
+    "tests/browser/notebook-mouse.spec.ts": {
+      "upstream": "b7109b677de3a4eeba4c598b0f27329a9e8d90e8",
+      "fork": "1810ab80e72dead0d18e115a77e1ba69b2abb0c0"
+    },
+    "tests/ink-size.test.ts": {
+      "upstream": "e5190cff917609eae9d6550f0674ce1562277b8a",
+      "fork": "1e5a0d1c477290e85e4b8a2ab5ad1bf402ba892f"
     }
   }
 }

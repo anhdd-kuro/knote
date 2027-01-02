@@ -54,8 +54,9 @@ test("a tool's panel is a sheet on phones and floats under its button elsewhere"
   await draw(h(Bar));
   const press = async (button: Element | null | undefined) => {
     await act(async () => {
-      (button as HTMLElement).focus();
-      (button as HTMLElement).click();
+      assert.ok(button instanceof HTMLElement);
+      button.focus();
+      button.click();
     });
     await pass(60);
   };

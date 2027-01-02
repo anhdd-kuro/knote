@@ -232,7 +232,7 @@ function ColorControls({
   const own = recent.filter((c) => !PEN_COLORS.includes(c));
   return (
     <>
-      <div className="ink-selection-colors flex flex-wrap gap-fixed-6" role="group" aria-label={t("Farbe", "Colour")}>
+      <div className="ink-selection-colors flex flex-wrap gap-fixed-6 [.ink-sheet_&]:gap-fixed-8" role="group" aria-label={t("Farbe", "Colour")}>
         {[...PEN_COLORS, ...own].map((c) => (
           <button
             key={c}

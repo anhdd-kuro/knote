@@ -189,11 +189,11 @@ export function ImageFrame({
     width: percent(frame.W, item.w),
     height: percent(frame.H, item.h),
   };
-  const bar = {
+  const bar: React.CSSProperties & { "--bar-left": string } = {
     "--bar-left": percent(bounds.x, size.width),
     // Below the picture (the turning handle is above it), above when the sheet ends.
     top: (size.height - bounds.y - bounds.h) * scale > 70 ? `calc(${percent(bounds.y + bounds.h, size.height)} + 14px)` : `calc(${percent(bounds.y, size.height)} - 96px)`,
-  } as React.CSSProperties;
+  };
   const label = item.sticker ? t("Sticker", "Sticker") : t("Bild", "Picture");
   // The opacity slider shows while it moves and is stored when let go.
   const commitAlpha = () => {
@@ -249,7 +249,7 @@ export function ImageFrame({
             role="toolbar"
             aria-label={label}
             // Not what comes from a sheet or dialog opened here (ink-selection-bar.tsx).
-            onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
+            onPointerDown={(e) => e.target instanceof Node && e.currentTarget.contains(e.target) && e.stopPropagation()}
           >
             {cropping ? (
               <>

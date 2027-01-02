@@ -20,7 +20,7 @@ export function InkSheet({ label, className = "", menu = false, orientation, clo
   };
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = menuItems(event.currentTarget);
-    const next = nextMenuIndex(event.key, items.indexOf(document.activeElement as HTMLElement), items.length, orientation);
+    const next = nextMenuIndex(event.key, items.findIndex((item) => item === document.activeElement), items.length, orientation);
     if (next === null) return;
     event.preventDefault();
     items[next].focus();

@@ -49,7 +49,7 @@ export function inkSize(items: InkItem[]) {
     values = { w: box?.w ?? 0, h: box?.h ?? 0, rotation: 0 };
     keepRatio = false;
   }
-  return { values: { ...values, rotation: ((Math.round(values.rotation!) % 360) + 360) % 360 }, keepRatio, min: item?.type === "image" ? MIN_IMAGE_SIDE : 1, line: item?.type === "pen" && item.shape?.kind === "line" };
+  return { values: { ...values, rotation: ((Math.round(values.rotation!) % 360) + 360) % 360 }, keepRatio, min: item?.type === "image" ? MIN_IMAGE_SIDE : 1, ...(item?.type === "pen" && item.shape?.kind === "line" && { line: true }) };
 }
 
 // One factor for both sides, from the longer one: the shorter one is

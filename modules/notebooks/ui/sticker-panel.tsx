@@ -136,13 +136,18 @@ function StickerPanelBody({
       </div>
       {tab === "builtin" ? (
         <>
-          <div className="notebook-library-grid is-stickers" role="group" aria-label={t("Sticker", "Stickers")}>
-            {STICKERS.map((sticker) => (
-              <button key={sticker.id} type="button" className="notebook-library-tile display-grid justify-items-center content-center gap-fixed-6 min-h-fixed-72 p-fixed-8 [line-height:1.2]" title={name(sticker.id)} aria-label={name(sticker.id)} onClick={() => builtin(sticker.id)}>
-                <img src={`/stickers/${sticker.id}.svg`} alt="" width={56} height={56} />
-              </button>
-            ))}
-          </div>
+          <ul className="notebook-library-grid is-stickers mt-fixed-10 mb-0 display-grid gap-fixed-10 p-0" aria-label={t("Sticker", "Stickers")}>
+            {STICKERS.map((sticker) => {
+              const label = name(sticker.id);
+              return (
+                <li key={sticker.id} className="display-grid grid-cols-1" aria-label={label}>
+                  <button type="button" className="notebook-library-tile display-grid justify-items-center content-center gap-fixed-6 min-h-fixed-72 p-fixed-8 [line-height:1.2]" title={label} aria-label={label} onClick={() => builtin(sticker.id)}>
+                    <img src={`/stickers/${sticker.id}.svg`} alt="" width={56} height={56} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
           <div className="notebook-sticker-stamps flex flex-wrap gap-fixed-8 mt-fixed-14">
             <button type="button" className="button" onClick={() => stamp("date")}>
               <Calendar size={16} /> {t("Datumsstempel", "Date stamp")}

@@ -215,7 +215,7 @@ test("notebook text on the phone: its size from the ⋯ menu of the selection", 
   test.skip(info.project.name !== "mobile", "The phone's bar.");
   const { create } = await setup(page);
   const notebook = await create(`Heft ${Date.now()}`, "notebook");
-  const sheetId = (await (await page.request.get(`/api/pages/${notebook}`)).json()).notebook.sheets[0].id as string;
+  const sheetId = z.string().parse((await (await page.request.get(`/api/pages/${notebook}`)).json()).notebook.sheets[0].id);
   const plain = { id: "t1", type: "text", color: "#000000", size: 20, x: 200, y: 300, text: "Zellen" };
   const saved = await page.request.post(`/api/pages/${notebook}/ink?surface=${sheetId}`, {
     headers: { origin },

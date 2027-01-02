@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
 import { pageErrors } from "./engines";
 
@@ -13,20 +15,20 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function notebook(page: Page, title: string, more = 0) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${Date.now()}`, kind: "notebook" });
+  const { id } = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${Date.now()}`, kind: "notebook" }));
   if (more) await command({ action: "notebook.sheet.add", pageId: id, count: more });
-  return { id: id as string };
+  return { id };
 }
 // A heart, a stroke and a rectangle on the first sheet.
 async function drawn(page: Page, title: string) {
   const { id } = await notebook(page, title);
-  const surface = (await (await page.request.get(`/api/pages/${id}`)).json()).notebook.sheets[0].id as string;
+  const surface = z.string().parse((await (await page.request.get(`/api/pages/${id}`)).json()).notebook.sheets[0].id);
   const doc = {
     format: "flowplan-ink", version: 1, unit: "pt",
     pages: {
@@ -44,7 +46,10 @@ async function drawn(page: Page, title: string) {
   // Where a point of the sheet is in the window.
   const at = async (x: number, y: number) => {
     const box = (await sheet.locator(".ink-layer").boundingBox())!;
-    const width = await sheet.locator(".ink-layer svg").first().evaluate((svg) => (svg as SVGSVGElement).viewBox.baseVal.width);
+    const width = await sheet.locator(".ink-layer svg").first().evaluate((svg) => {
+    if (!(svg instanceof SVGSVGElement)) throw new Error("Expected the ink surface SVG");
+    return svg.viewBox.baseVal.width;
+  });
     return { x: box.x + (x / width) * box.width, y: box.y + (y / width) * box.width };
   };
   const ink = async (item: string) => (await (await page.request.get(`/api/pages/${id}`)).json()).notebook.sheets[0].ink.pages[surface].find((i: { id: string }) => i.id === item);

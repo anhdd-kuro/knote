@@ -13,10 +13,14 @@ const close = (a: number, b: number, eps = 0.1) => assert.ok(Math.abs(a - b) <= 
 const figure = (s: NonNullable<InkStroke["shape"]>): InkStroke => ({ id: "s", type: "pen", color: "#1f1f1f", width: 2, "shape": s, points: geometry.shapePoints(s, 2) });
 const stroke = (id: string, points: number[]): InkStroke => ({ id, type: "pen", color: "#1f1f1f", width: 2, points });
 const other = stroke("other", [500, 500, 0.5, 520, 520, 0.5]);
-function sized<T extends InkItem>(item: T, to: InkSize) {
+function sized(item: InkImage, to: InkSize): InkImage;
+function sized(item: InkText, to: InkSize): InkText;
+function sized(item: InkStroke, to: InkSize): InkStroke;
+function sized(item: InkItem, to: InkSize) {
   const next = resizeInk([other, item], new Set([item.id]), to);
   assert.equal(next[0], other);
-  return next[1] as T;
+  assert.equal(next[1].type, item.type);
+  return next[1];
 }
 
 test("a picture keeps its proportions and its corner, turned its middle", () => {

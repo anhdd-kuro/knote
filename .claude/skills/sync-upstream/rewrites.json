@@ -33164,7 +33164,7 @@
       "to": [
         "tests/ink-selection-accent.test.ts"
       ],
-      "note": "Check the ink selection accent in compiled Tailwind utilities and the remaining global rules. Sync ee1381b1: upstream's design token sweep (#1354) and its sizes are not taken, the fork's version stays."
+      "note": "The selection bar and its scroll fade use the same dark background token."
     },
     {
       "from": "app/ai-quota.css",
@@ -75220,7 +75220,7 @@
       "to": [
         "tests/browser/notebook-text-boxes.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Do not await a synchronous value (typescript/await-thenable)."
+      "note": "Validate the notebook sheet ID before using it for the text fixture. Require an action in the browser command helper."
     },
     {
       "from": "tests/browser/profile-switcher.spec.ts",
@@ -77955,7 +77955,7 @@
       "to": [
         "tests/browser/pdf-annotate.spec.ts"
       ],
-      "note": "HTML and SVG elements both expose style. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Wait for the ink surface to permit panning or clear the pen guard before dispatching fingers. Preserve the real touch, pen, save, zoom, reload and download checks."
     },
     {
       "from": "tests/browser/record-property-order.spec.ts",
@@ -121920,7 +121920,7 @@
       "to": [
         "tests/notebook-fresh-data.test.ts"
       ],
-      "note": "Use typed notebook or error responses, validate command bodies, and send keyboard events through the mounted page. Cover unsent ink, delayed and failed writes, guests, removal during a save, and restoration."
+      "note": "Use typed notebook or error responses, validate command bodies, and send keyboard events through the mounted page. Cover unsent ink, delayed and failed writes, guests, removal during a save, and restoration. Delay the first device transaction through the existing ink store callback and count both writes."
     },
     {
       "from": "tests/page-graph-view.test.ts",
@@ -122024,7 +122024,7 @@
       "to": [
         "tests/ink-selection-bar.test.ts"
       ],
-      "note": "Infer the controlled network response signature for ink selection."
+      "note": "Regression for the shared ink layer. A toolbar change must preserve the active palm guard and the timer that releases it."
     },
     {
       "from": "tests/public-files.test.ts",
@@ -125193,6 +125193,60 @@
         "tests/browser/whiteboard-phone-sheets.spec.ts"
       ],
       "note": "Use the board model to type the sticky note and comment fixtures. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/notebook-mouse.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/notebook-mouse.spec.ts"
+      ],
+      "note": "Check the created notebook ID, sheet ID and SVG element before reading the drawing width. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/ink-sheet.test.ts",
+      "names": [],
+      "to": [
+        "tests/ink-sheet.test.ts"
+      ],
+      "note": "Use typed keyboard events and assert the top sheet exists before interaction. Check that the actual toolbar control is an HTMLElement before focusing and clicking it."
+    },
+    {
+      "from": "tests/ink-size.test.ts",
+      "names": [],
+      "to": [
+        "tests/ink-size.test.ts"
+      ],
+      "note": "Use the fork's ink geometry module and preserve the serialized shape field. Check that resizing preserves the ink item type before testing its geometry."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-panel.tsx",
+      "names": [
+        "PanelFavorites"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-panel.tsx"
+      ],
+      "note": "Show favourite pens in the wrapping panel header."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-sheet.tsx",
+      "names": [
+        "InkSheet"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-sheet.tsx"
+      ],
+      "note": "Use shared keyboard navigation and validate the active menu item."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/panel-parts.tsx",
+      "names": [
+        "SettingSwitch"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/panel-parts.tsx"
+      ],
+      "note": "Apply the phone sheet’s inline spacing to panel controls without the desktop toolbar inset."
     }
   ]
 }

@@ -121,7 +121,7 @@ export function SectionHead({ id, label, value }: { id?: string; label: string; 
 
 export function SettingSwitch({ title, description, checked, onChange }: { title: string; description: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="ink-panel-setting display-grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[theme(--spacing-fixed-2)_theme(--spacing-fixed-14)] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-16)]">
+    <div className="ink-panel-setting display-grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[theme(--spacing-fixed-2)_theme(--spacing-fixed-14)] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-16)] [.ink-sheet_&]:px-0">
       <span className="ink-panel-setting-title [font-weight:500] [line-height:1.35]">{title}</span>
       <span className="ink-panel-setting-desc col-1 [font-size:var(--text-md)] [line-height:1.4]">{description}</span>
       <Switch checked={checked} onChange={onChange} label={title} />

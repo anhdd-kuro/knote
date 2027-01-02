@@ -68,6 +68,14 @@ async function click(selector: string) {
   await act(async () => button.click());
 }
 
+async function chooseSheetAction(sheet: number, action: string) {
+  await click(`.notebook-thumb:nth-child(${sheet}) .notebook-thumb-more > button`);
+  const buttons = document.querySelectorAll<HTMLButtonElement>(`[role="menu"][aria-label="Sheet ${sheet}"] [role="menuitem"]`);
+  const command = [...buttons].find((button) => button.textContent.trim() === action);
+  assert.ok(command, action);
+  await act(async () => command.click());
+}
+
 test("a rejected bookmark rolls back without removing another pending bookmark", async (t) => {
   const first = Promise.withResolvers<Response>();
   const second = Promise.withResolvers<Response>();
@@ -77,10 +85,7 @@ test("a rejected bookmark rolls back without removing another pending bookmark",
     assert.equal(command.action, "notebook.sheet.meta");
     return command.sheetIds[0] === "one" ? first.promise : second.promise;
   });
-  for (const index of [1, 2]) {
-    await click(".notebook-thumb:nth-child(" + index + ") .notebook-thumb-more > button");
-    await click(".notebook-thumb-more [role=menuitem]");
-  }
+  for (const index of [1, 2]) await chooseSheetAction(index, "Bookmark");
   assert.equal(document.querySelectorAll(".notebook-thumb .notebook-ribbon").length, 2);
   await act(async () => first.reject(new Error("Save failed")));
   assert.deepEqual(errors, ["Save failed"]);
@@ -103,8 +108,7 @@ test("a refused restore keeps Undo available until the sheet is restored", async
     if (commands.length === 2) throw new Error("Restore failed");
     return Response.json({ ...notebook, updatedAt: 3, created: ["one"] });
   });
-  await click(".notebook-thumb-more > button");
-  await click(".notebook-thumb-more .danger");
+  await chooseSheetAction(1, "Delete");
   assert.equal(document.querySelectorAll(".notebook-sheet").length, 1);
   await click(".notebook-notice .text-button");
   assert.deepEqual(errors, ["Restore failed"]);

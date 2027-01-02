@@ -241,7 +241,8 @@ export function NotebookOverview({
       setSelected(new Set(shown.map((s) => s.id)));
     } else if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) && canEdit && !selecting) {
       event.preventDefault();
-      const cell = event.currentTarget as HTMLElement;
+      const cell = event.currentTarget;
+      if (!(cell instanceof HTMLElement)) return;
       const button = cell.closest(".notebook-cell")?.querySelector<HTMLElement>(".notebook-menu-anchor button");
       if (button) setMenu(sheetMenuAt(sheet.id, button, cell));
     }

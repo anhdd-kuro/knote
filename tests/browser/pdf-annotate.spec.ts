@@ -111,7 +111,7 @@ test("write on a PDF with the pen, fingers scroll, save, reload, download with a
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Nur mit dem Stift zeichnen")).toHaveCount(0);
   await expect(tools).toBeVisible();
-  await page.waitForTimeout(700); // longer than palm rejection after the pen
+  await expect(viewer.locator('.pdf-page-wrap[data-page="1"] .ink-layer')).toHaveCSS("touch-action", /pan-y|manipulation/);
   const area = viewer.locator(".pdf-viewer-pages-area");
   const scrolled = await area.evaluate((el) => el.scrollTop);
   await finger(cdp, { x: first.x + 200, y: first.y + 400 }, { x: first.x + 220, y: first.y + 250 });
@@ -151,7 +151,7 @@ test("write on a PDF with the pen, fingers scroll, save, reload, download with a
   await tools.getByRole("button", { name: "Stifteinstellungen" }).click();
   await page.getByLabel("Nur mit dem Stift zeichnen").uncheck();
   await tools.getByRole("button", { name: "Stifteinstellungen" }).click();
-  await page.waitForTimeout(700);
+  await expect(viewer.locator('.pdf-page-wrap[data-page="2"] .ink-layer')).not.toHaveClass(/is-pen-near/);
   await finger(cdp, { x: second.x + 80, y: second.y + 300 }, { x: second.x + 300, y: second.y + 340 });
   await expect(strokes(page, 2)).toHaveCount(1);
   await expect(tools.getByRole("status")).toHaveText("Nicht gespeichert");
@@ -333,7 +333,7 @@ test("two fingers zoom the pages smoothly around the pinch, the ink stays on the
   await pen(cdp, path(s, { x: s.x + box.width * 0.4, y: s.y + 20 }));
   await expect(strokes(page, 1)).toHaveCount(1);
   // Pen-only drawing is on now: fingers do not draw, they zoom.
-  await page.waitForTimeout(700);
+  await expect(wrap.locator(".ink-layer")).not.toHaveClass(/is-pen-near/);
   await zoomIs(100);
   // Where the ink lies on the page, as fractions of it.
   const inkOnPage = async () => {
@@ -397,7 +397,7 @@ test("two fingers zoom the pages smoothly around the pinch, the ink stays on the
   else await tools.getByRole("button", { name: "Stifteinstellungen" }).click();
   await expect(page.locator(".ink-panel")).toHaveCount(0);
   await expect(viewer).toBeVisible();
-  await page.waitForTimeout(700);
+  await expect(wrap.locator(".ink-layer")).not.toHaveClass(/is-pen-near/);
   box = (await wrap.boundingBox())!;
   await pinch(cdp, { x: box.x + Math.min(box.width * 0.5, 180), y: Math.min(box.y + box.height * 0.5, page.viewportSize()!.height - 160) }, 160, 120);
   await zoomIs(113);

@@ -183,7 +183,7 @@ export function ColorPicker({
       </div>
       {recent.length > 0 && <span className="color-picker-recent-label [font-weight:600]">{t("Zuletzt verwendet", "Recently used")}</span>}
       {recent.length > 0 && (
-        <div className="color-picker-recent flex flex-wrap gap-fixed-4" role="group" aria-label={t("Zuletzt verwendet", "Recently used")}>
+        <div className="color-picker-recent flex flex-wrap gap-fixed-4 [.ink-sheet_&]:gap-fixed-8" role="group" aria-label={t("Zuletzt verwendet", "Recently used")}>
           {recent.map((c) => (
             <button
               key={c}

@@ -261,7 +261,7 @@ export function ShapeEditor({
           top: below ? `calc(${percent(bounds.y + bounds.h, size.height)} + 26px)` : `calc(${percent(bounds.y, size.height)} - ${reach * scale + 56}px)`,
         }}
         // Not what comes from a sheet or dialog opened here (ink-selection-bar.tsx).
-        onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
+        onPointerDown={(e) => e.target instanceof Node && e.currentTarget.contains(e.target) && e.stopPropagation()}
       >
         <MenuAvoid.Provider value={avoid}>
           <div className="ink-bar-scroll" ref={fadeAtEnd}>
@@ -281,7 +281,7 @@ export function ShapeEditor({
                 label={t("Füllung", "Fill")}
                 button={<PaintBucket size={17} weight={figure.fill ? "fill" : "regular"} color={figure.fill && figure.fill !== "#1f1f1f" ? figure.fill : undefined} />}
               >
-                <div className="ink-selection-colors flex flex-wrap gap-fixed-6" role="group" aria-label={t("Füllung", "Fill")}>
+                <div className="ink-selection-colors flex flex-wrap gap-fixed-6 [.ink-sheet_&]:gap-fixed-8" role="group" aria-label={t("Füllung", "Fill")}>
                   <button type="button" className={`ink-swatch ink-swatch-none${!figure.fill ? " active" : ""}`} aria-label={t("Keine Füllung", "No fill")} aria-pressed={!figure.fill} onClick={() => style({ fill: undefined })} />
                   {PEN_COLORS.map((c) => (
                     <button

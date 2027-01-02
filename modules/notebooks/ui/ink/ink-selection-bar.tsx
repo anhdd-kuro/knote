@@ -161,7 +161,7 @@ export function InkSelectionBar({
       style={place ? { left: place.left, top: place.top } : { left: 0, top: 0, visibility: "hidden" }}
       // Not what comes from a sheet or dialog opened here: a press beside it
       // reaches the document, which closes it.
-      onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
+      onPointerDown={(e) => e.target instanceof Node && e.currentTarget.contains(e.target) && e.stopPropagation()}
     >
       <MenuAvoid.Provider value={avoid}>
         <div className="ink-selection-row">
@@ -171,7 +171,7 @@ export function InkSelectionBar({
           className="ink-selection-style"
           button={<span className="ink-selection-dot block w-fixed-18 h-fixed-18 rounded-[50%] [background:var(--swatch)] [box-shadow:theme(--ink-swatch-ring-shadow)]" style={swatchStyle(draft || color || "#868e96")} />}
         >
-          <div className="ink-selection-colors flex flex-wrap gap-fixed-6" role="group" aria-label={t("Farbe", "Colour")}>
+          <div className="ink-selection-colors flex flex-wrap gap-fixed-6 [.ink-sheet_&]:gap-fixed-8" role="group" aria-label={t("Farbe", "Colour")}>
             {[...PEN_COLORS, ...editor.recentColors.filter((c) => !PEN_COLORS.includes(c))].map((c) => (
               <button
                 key={c}

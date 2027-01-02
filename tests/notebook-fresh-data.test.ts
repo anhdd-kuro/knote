@@ -244,13 +244,12 @@ test("a restored sheet is not forgotten by a late device write", async (t) => {
 
 test("a stroke added during the device write survives closing the notebook", async (t) => {
   const first = Promise.withResolvers<boolean>();
-  const save = t.mock.fn(async () => true);
-  save.mock.mockImplementationOnce(() => first.promise);
-  inkStore(t, save);
+  let writes = 0;
+  inkStore(t, async () => ++writes === 1 ? first.promise : true);
   const view = await open(t, both(1));
   await view.duplicateStroke();
   await view.show(removed());
-  assert.equal(save.mock.callCount(), 1);
+  assert.equal(writes, 1);
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true })); });
   assert.equal(view.strokes("b"), 3);
   await act(async () => first.resolve(true));
@@ -260,7 +259,7 @@ test("a stroke added during the device write survives closing the notebook", asy
   await pass();
   const [copy] = await waitingInk();
   assert.equal(copy.content.items.length, 3);
-  assert.equal(save.mock.callCount(), 2);
+  assert.equal(writes, 2);
 });
 
 test("a failed save already in flight cannot discard the detached copy", async (t) => {
