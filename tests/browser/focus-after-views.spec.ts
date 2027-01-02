@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 // After an action the focus goes on to what comes next, and what only shows is
 // said as well (modules/ui/ui/focus-after.tsx, modules/ui/announce.ts): the periods of a
 // calendar and a timeline, a file that goes to the trash, an answer to an
@@ -9,13 +10,13 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function signedIn(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const create = async (kind: string, title: string) => (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: null, kind, title })).id as string;
+  const create = async (kind: string, title: string) => createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId: null, kind, title })).id;
   return { command, create };
 }
 
@@ -42,8 +43,12 @@ test("the arrows of a calendar and a timeline say the period they show", async (
   await page.getByRole("button", { name: "Nächster Zeitraum" }).click();
   await expect(said.filter({ hasText: /^\p{L}+ \d{4}$/u })).toHaveCount(1);
   await page.getByRole("button", { name: "Plan", exact: true }).click();
+  const month = page.getByRole("region", { name: "Timeline", exact: true }).locator(".timeline-visible");
+  await expect(month).toHaveText(/^\p{L}+ \d{4}$/u);
+  await expect(said).toHaveCount(0);
   await page.getByRole("button", { name: "Timeline: nächster Zeitraum" }).click();
-  await expect(said.filter({ hasText: /\d{4} – / })).toHaveCount(1);
+  await expect(said).toHaveText(/^\p{L}+ \d{4}$/u);
+  await expect(said).toHaveText(await month.innerText());
 });
 
 test("a file that goes to the trash leaves the focus on the next one", async ({ page }, info) => {
@@ -91,11 +96,11 @@ test("an answer to an invitation is said each time, without the old error", asyn
   await page.route("**/api/meet/invite?*", (route) => route.fulfill({ json: invitation }));
   await page.route("**/api/meet/respond", (route) => (ok ? route.fulfill({ json: {} }) : route.fulfill({ status: 500, json: { error: "Das ging nicht." } })));
   await page.goto("/meet/r/test");
-  const status = page.locator(".meet-card").getByRole("status");
+  const status = page.getByRole("main").getByRole("status");
   await page.getByRole("button", { name: "Zusagen" }).click();
-  await expect(page.locator(".meet-card").getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   ok = true;
   await page.getByRole("button", { name: "Vielleicht" }).click();
   await expect(status).toHaveText("Deine Antwort ist gespeichert.");
-  await expect(page.locator(".meet-card").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });

@@ -35,7 +35,7 @@ function move(event: KeyboardEvent<HTMLElement>, selector: string, next: (key: s
     return !group || group === row || !row.contains(group);
   };
   const items = [...row.querySelectorAll<HTMLElement>(selector)].filter((item) => !item.matches(":disabled") && own(item));
-  const at = items.indexOf(row.ownerDocument.activeElement as HTMLElement);
+  const at = items.findIndex((item) => item === row.ownerDocument.activeElement);
   if (at < 0) return;
   // Tab leaves the row, also from an option that has the focus but is not
   // chosen: for this key press the focused one is the only Tab stop.
@@ -75,13 +75,13 @@ export const gridKeys = (event: KeyboardEvent<HTMLElement>) =>
 // as :focus-visible, before any listener hears the key.
 let pressed: EventTarget | null = null;
 if (typeof window !== "undefined") {
-  window.addEventListener("focusin", (event) => (pressed = (event.target as Element).matches?.(":focus-visible") ? null : event.target), true);
+  window.addEventListener("focusin", (event) => (pressed = event.target instanceof Element && event.target.matches(":focus-visible") ? null : event.target), true);
   // Pressed while it had the focus already.
   window.addEventListener(
     "pointerdown",
     (event) => {
       const focused = document.activeElement;
-      if (focused && focused !== document.body && focused.contains(event.target as Node)) pressed = focused;
+      if (focused && focused !== document.body && event.target instanceof Node && focused.contains(event.target)) pressed = focused;
     },
     true,
   );
@@ -96,5 +96,5 @@ export const afterPress = (event: globalThis.KeyboardEvent) => !!event.target &&
 // the mouse the arrow keys still turn the sheet).
 export function ownChoiceKey(event: globalThis.KeyboardEvent) {
   if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " "].includes(event.key)) return false;
-  return !afterPress(event) && !!(event.target as Element | null)?.closest?.(CHOICES);
+  return !afterPress(event) && event.target instanceof Element && !!event.target.closest(CHOICES);
 }

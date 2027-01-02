@@ -82,10 +82,12 @@ for (const how of ["click", "Enter"] as const)
     await expect(button).toBeVisible({ timeout: 20_000 });
     await button.focus();
     await page.keyboard.press("Enter");
+    // The search field receives focus two frames after the menu opens.
+    await expect(page.getByRole("searchbox", { name: "Aktionen suchen" })).toBeFocused();
     const more = page.getByRole("menuitem", { name: "Mehr", exact: true });
     await more.focus();
     await page.keyboard.press("ArrowRight");
-    const entry = page.getByRole("menuitem", { name: "Als Vorlage speichern …", exact: true });
+    const entry = page.getByRole("menuitem", { name: "Als Vorlage speichern", exact: true });
     await expect(entry).toBeVisible();
     await entry.focus();
     await (how === "Enter" ? page.keyboard.press("Enter") : entry.click());

@@ -2,11 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { KeyboardEvent as ReactKey } from "react";
-import { Window } from "happy-dom";
+import { win } from "./helpers/react-page";
 import { choiceKeys, focusKeys, gridKeys, tabStop } from "../modules/ui/ui/choice-keys";
-
-const win = new Window();
-Object.assign(globalThis, { document: win.document, HTMLElement: win.HTMLElement, KeyboardEvent: win.KeyboardEvent, getComputedStyle: win.getComputedStyle.bind(win) });
 
 function row(html: string) {
   win.document.body.innerHTML = `<div id="row">${html}</div>`;

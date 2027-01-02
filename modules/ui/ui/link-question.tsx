@@ -31,7 +31,7 @@ function LinkSheet({ url, text, onClose }: Asked & { text: string }) {
   const id = useId();
   return (
     <Modal open title={text} question={id} className="link-question-sheet" onClose={onClose}>
-      <p id={id} className="link-question-url">
+      <p id={id} className="link-question-url m-[0_0_theme(--spacing-fixed-16)] text-muted-foreground [font-size:var(--text-md)] wrap-anywhere">
         {url}
       </p>
       <LinkActions url={url} onClose={onClose} />

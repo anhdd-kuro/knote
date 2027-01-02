@@ -465,7 +465,7 @@ export function Modal({
           {sheet && <div className={SHEET_HANDLE} aria-hidden />}
           <div className={`modal-heading${bare ? " modal-heading-bare" : ""}`} data-stuck={stuck || undefined}>
             <Dialog.Title className={bare ? "sr-only" : undefined}>
-              {title}
+              {subtitle ? <span className="modal-title">{title}</span> : title}
               {/* The full text as a tooltip: dialogs may cut a long one short (#1036). */}
               {subtitle && (
                 <span className="modal-subtitle [font-size:var(--text-md)] [font-weight:400] text-muted-foreground" title={subtitle}>

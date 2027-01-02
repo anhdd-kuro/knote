@@ -31,7 +31,7 @@ function moveFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
  * comes after it. A second level ("Mehr …") takes the sheet's place, with a
  * way back at its top, as in the page's menu (modules/documents/ui/page-menu.tsx).
  */
-export function ContextMenuSheet({ title, items, className = "", onClose, onlyOpener }: { title: string; items: ContextMenuItem[]; className?: string; onClose: () => void; onlyOpener?: boolean }) {
+export function ContextMenuSheet({ title, items, className = "", onClose, onlyOpener, aboveViewer }: { title: string; items: ContextMenuItem[]; className?: string; onClose: () => void; onlyOpener?: boolean; aboveViewer?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const level = items.find((item): item is ContextMenuLevel => item !== "separator" && !!item.items && item.label === open);
@@ -63,7 +63,7 @@ export function ContextMenuSheet({ title, items, className = "", onClose, onlyOp
         returnFocus(opener, event.target instanceof Element ? event.target : null);
       }}
     >
-      <div ref={list} className="menu-sheet-list" role="menu" aria-label={level?.label ?? title} onKeyDown={moveFocus}>
+      <div ref={list} className="menu-sheet-list" data-viewer-sheet={aboveViewer || undefined} role="menu" aria-label={level?.label ?? title} onKeyDown={moveFocus}>
         {level && (
           <>
             <button type="button" role="menuitem" className="dropdown-item" data-level={level.label} onClick={() => setOpen(null)}>

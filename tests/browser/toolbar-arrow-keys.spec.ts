@@ -9,10 +9,10 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function movesWithArrows(bar: Locator) {
   await expect(bar).toBeVisible();
   await expect(bar.locator("button[tabindex='0']")).toHaveCount(1);
-  const bold = bar.getByRole("button", { name: /Fett$/ });
+  const bold = bar.getByRole("button", { name: /\bFett\b/ });
   await bold.focus();
   await bold.press("ArrowRight");
-  await expect(bar.getByRole("button", { name: /Kursiv$/ })).toBeFocused();
+  await expect(bar.getByRole("button", { name: /\bKursiv\b/ })).toBeFocused();
   await bar.page().keyboard.press("ArrowLeft");
   await expect(bold).toBeFocused();
   await bar.page().keyboard.press("End");
@@ -25,7 +25,7 @@ test("the bars of a form's long text and of a shared page's editor are one Tab s
   const errors = pageErrors(page);
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();

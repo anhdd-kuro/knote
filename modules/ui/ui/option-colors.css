@@ -66,31 +66,9 @@
   gap: 6px;
   margin: 2px 0 var(--space-4);
 }
-.option-colors-actions {
-  display: inline-flex;
-  gap: 12px;
-}
-.option-colors-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--text-md);
-}
 #option-colors-label {
   font-size: var(--text-base);
   font-weight: 500;
-}
-.option-colors-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 168px;
-  overflow: auto;
 }
 .option-color-button {
   border: 0;

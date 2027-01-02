@@ -52,7 +52,8 @@ export function SizeDialog({
   };
   const save = () => {
     const changed: SizeValues = {};
-    for (const key of Object.keys(start) as (keyof SizeValues)[]) {
+    for (const key of ["w", "h", "rotation"] as const) {
+      if (!(key in start)) continue;
       const text = draft[key]?.trim(),
         n = Math.round(Number(text));
       const value = key === "rotation" ? ((n % 360) + 360) % 360 : ratio ? n : Math.max(min, Math.min(max, n));

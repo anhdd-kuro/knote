@@ -28,9 +28,9 @@ export function focusSoon(find: () => Element | null | undefined, from = documen
     if (document.activeElement !== from && !lostFor(el)) return;
     if (el instanceof HTMLElement && usable(el)) {
       if (el !== document.activeElement) focusOn(el, { preventScroll: !usingKeyboard() && !el.isContentEditable && !el.matches(WRITTEN) });
-    } else if (left-- > 0) requestAnimationFrame(look);
+    } else if (left-- > 0) window.requestAnimationFrame(look);
   };
-  requestAnimationFrame(look);
+  window.requestAnimationFrame(look);
 }
 
 // After moving an entry with its "up" and "down" buttons (next to each
@@ -73,6 +73,8 @@ export function focusAdded(rows: () => ArrayLike<Element> | undefined) {
 // returned function with the row in the handler that removes it.
 export function useNextRow(rows: () => ArrayLike<Element> | undefined) {
   const leaving = useRef<{ row: Element; at: number } | null>(null);
+  // Check after each commit. A memoized lookup stays the same when the
+  // selected row disappears, including after a delayed server response.
   useLayoutSync(() => {
     const gone = leaving.current;
     if (!gone || gone.row.isConnected) return;
@@ -81,7 +83,7 @@ export function useNextRow(rows: () => ArrayLike<Element> | undefined) {
       const now = rows();
       return now?.[Math.min(gone.at, now.length - 1)];
     }, document.body);
-  }, [rows]);
+  });
   return (row: Element | null | undefined) => {
     if (row) leaving.current = { row, at: Math.max(0, Array.from(rows() ?? []).findIndex((el) => row.contains(el))) };
   };

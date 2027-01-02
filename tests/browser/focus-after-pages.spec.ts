@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import type { Field, View } from "../../modules/shared/types";
 import { test, expect, type Page } from "@playwright/test";
 
 // Where the focus is after an action on a page or in a database, and what is
@@ -10,7 +12,7 @@ test.use({ timezoneId: "Europe/Berlin" });
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -20,9 +22,11 @@ async function setup(page: Page) {
   const create = (kind: string, title: string) => command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${Date.now()}`, kind });
   return { command, create };
 }
-async function database(page: Page, views: Record<string, unknown>[], titles: string[], fields: Record<string, unknown>[] = []) {
+type TestView = Pick<View, "id" | "name" | "type"> & Partial<Pick<View, "filters">>;
+
+async function database(page: Page, views: TestView[], titles: string[], fields: Field[] = []) {
   const { command, create } = await setup(page);
-  const db = await create("database", "Fokus danach");
+  const db = createdResult(await create("database", "Fokus danach"));
   const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
   await command({
     action: "database.update",
@@ -33,10 +37,10 @@ async function database(page: Page, views: Record<string, unknown>[], titles: st
   });
   const rows: string[] = [];
   for (const title of titles) rows.push((await command({ action: "row.create", pageId: db.id, cells: { title } })).id);
-  return { id: db.id as string, rows, command };
+  return { id: db.id, rows, command };
 }
 const said = (page: Page, text: string) => page.locator('.sr-only[aria-live="polite"]', { hasText: text });
-const TABLE = { id: "table", name: "Tabelle", type: "table" };
+const TABLE: TestView = { id: "table", name: "Tabelle", type: "table" };
 
 test("find on page gives the focus back", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard.");
@@ -177,13 +181,14 @@ test("the panel of a toolbar chip closes when Tab leaves it, not within it", asy
   test.skip(info.project.name === "mobile", "On phones the panel is a sheet, which keeps the focus");
   const { id } = await database(page, [TABLE], ["Alpha"], [{ id: "note", name: "Notiz", type: "text" }]);
   await page.goto(`/#page=${id}`);
-  const chip = page.locator("button.toolbar-chip", { hasText: "Eigenschaften" });
+  // On desktop, sorting opens a multi-control panel directly on the toolbar.
+  const chip = page.getByRole("button", { name: "Sortieren", exact: true });
   await expect(chip).toBeVisible({ timeout: LOAD });
   await chip.press("Enter");
   const panel = page.locator(".chip-popover");
   await expect(panel).toBeVisible();
   const inside = () => panel.evaluate((el) => el.contains(document.activeElement));
-  const stops = await panel.evaluate((el) => [...el.querySelectorAll<HTMLElement>("button,input,select,a[href]")].filter((x) => x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled && x.checkVisibility()).length);
+  const stops = await panel.evaluate((el) => [...el.querySelectorAll<HTMLElement>("button,input,select,a[href]")].filter((x) => x.tabIndex >= 0 && !x.matches(":disabled") && x.checkVisibility()).length);
   expect(stops).toBeGreaterThan(1);
   await page.keyboard.press("Tab");
   expect(await inside()).toBe(true);
@@ -196,10 +201,10 @@ test("the panel of a toolbar chip closes when Tab leaves it, not within it", asy
 
 test("leaving the calendar of a date filter with Tab closes the filter's panel too", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "On phones the panel is a sheet, which keeps the focus");
-  const view = { ...TABLE, filters: [{ field: "due", op: "after", value: "2026-03-12" }] };
+  const view: TestView = { ...TABLE, filters: [{ field: "due", op: "after", value: "2026-03-12" }] };
   const { id } = await database(page, [view], ["Alpha"], [{ id: "due", name: "Fällig", type: "date" }]);
   await page.goto(`/#page=${id}`);
-  const chip = page.getByRole("button", { name: /^Filtern/ });
+  const chip = page.getByRole("group", { name: "Aktive Filter" }).getByRole("button", { name: /^Fällig ist nach/ });
   await expect(chip).toBeVisible({ timeout: LOAD });
   await chip.press("Enter");
   const panel = page.locator(".chip-popover"),

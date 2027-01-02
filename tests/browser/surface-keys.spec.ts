@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
+import type { Field, View } from "../../modules/shared/types";
 import { test, expect, type Page } from "@playwright/test";
 import { samplePdf } from "../helpers/pdf";
 
@@ -15,16 +18,16 @@ test.beforeEach(() => {
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
   const create = async (kind: string, title: string) =>
-    (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${Date.now()}`, kind })).id as string;
+    createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${Date.now()}`, kind })).id;
   const read = async (id: string) => (await page.request.get(`/api/pages/${id}`)).json();
-  const database = async (title: string, fields: unknown[], view: Record<string, unknown>) => {
+  const database = async (title: string, fields: Field[], view: Pick<View, "type" | "dateField" | "calendar" | "chart" | "recordOpen">) => {
     const id = await create("database", title);
     await command({ action: "database.update", pageId: id, version: (await read(id)).database.version, fields, views: [{ id: "view", name: "Ansicht", filters: [], sorts: [], ...view }] });
     return id;
@@ -32,7 +35,7 @@ async function setup(page: Page) {
   const upload = async (pageId: string, name: string, mimeType: string, buffer: Buffer) => {
     const response = await page.request.post("/api/upload", { headers: { origin }, multipart: { pageId, file: { name, mimeType, buffer } } });
     expect(response.ok(), await response.text()).toBe(true);
-    return ((await response.json()) as { url: string }).url;
+    return z.object({ url: z.string() }).parse(await response.json()).url;
   };
   return { boot, command, create, read, database, upload };
 }
@@ -163,7 +166,7 @@ test("notebook: Enter writes text, picks it and sticks tape; its text is there t
 test("notebook: a selection, a picture and a shape get their size and rotation as numbers", async ({ page }) => {
   const { create, read } = await setup(page);
   const id = await create("notebook", "Größe");
-  const surface = (await read(id)).notebook.sheets[0].id as string;
+  const surface = z.string().parse((await read(id)).notebook.sheets[0].id);
   const doc = {
     format: "flowplan-ink", version: 1, unit: "pt",
     pages: {

@@ -11,17 +11,6 @@
   box-shadow: 0 12px 40px #0005;
   line-height: 1.45;
 }
-.link-question-text {
-  margin: 0 0 6px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.link-question-url {
-  margin: 0 0 16px;
-  color: var(--muted);
-  font-size: var(--text-md);
-  overflow-wrap: anywhere;
-}
 :is(.link-question, .link-question-sheet) .modal-actions > a {
   display: inline-flex;
   align-items: center;

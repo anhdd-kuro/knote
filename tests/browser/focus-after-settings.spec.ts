@@ -1,3 +1,6 @@
+import type { z } from "zod";
+import type { formConfigSchema } from "../../modules/database-model/form-settings";
+import type { Field } from "../../modules/shared/types";
 import { test, expect, type Browser, type Page } from "@playwright/test";
 
 // Where the focus is after an action (#2025) on public forms and surveys, the
@@ -9,7 +12,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin, "accept-language": "de" }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -19,7 +22,7 @@ async function setup(page: Page) {
   return { command, boot };
 }
 // A public form over a database with these properties.
-async function publicForm(page: Page, title: string, fields: Record<string, unknown>[], config: Record<string, unknown>) {
+async function publicForm(page: Page, title: string, fields: Field[], config: z.input<typeof formConfigSchema>) {
   const { command, boot } = await setup(page);
   const db = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "database" });
   const read = async () => (await page.request.get(`/api/pages/${db.id}`)).json();
@@ -83,6 +86,7 @@ test("a survey: required is said, the slider's middle can be chosen, ranking kee
   );
   const { context, guest } = await visit(browser, page);
   await guest.goto(form.url);
+  await expect(guest.locator("html")).toHaveAttribute("data-flowplan-ready", "1");
   const question = guest.getByRole("group", { name: /Wie zufrieden bist du/ });
   await expect(question.locator("legend")).toContainText("Pflichtfeld");
   const slider = question.getByRole("slider");
@@ -105,7 +109,7 @@ test("the pages behind the links of e-mails say what happened, and every public 
   await page.getByRole("button", { name: "Konto reaktivieren" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Dein Konto ist wieder aktiv" })).toBeFocused();
   for (const [path, title] of [
-    ["/book/gibt-es-nicht", "Hier lässt sich gerade nichts buchen"],
+    ["/book/gibt-es-nicht", "Hier lässt sich gerade nichts buchen · K-Note"],
     ["/book/m/unbekannt", "Dein Termin"],
     ["/ticket/unbekannt", "Deine Anfrage"],
     ["/meet/unbekannt", "Besprechung"],

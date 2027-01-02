@@ -1,4 +1,5 @@
 "use client";
+import { errorMessage } from "@/modules/platform/error-message";
 import { postUpload } from "@/modules/ui/upload-progress";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -69,7 +70,7 @@ export function IconImagePicker({
             setUploads((prior) => [...prior, result]);
             await onSelect(result.url);
           } catch (e) {
-            setError((e as Error).message);
+            setError(errorMessage(e) ?? t("Upload fehlgeschlagen. Versuche es noch einmal.", "Upload failed. Try again."));
           } finally {
             setBusy(false);
           }

@@ -3844,8 +3844,8 @@
       "fork": "b55245716bfaf49ac29740ec7f13b402cf29eb6b"
     },
     "tests/browser/dialog-focus.spec.ts": {
-      "upstream": "83f7cb5551d6a3e56302524ecfa006c547f6fb51",
-      "fork": "f5dbb2d766c6a401c91a701a6509830545c710c5"
+      "upstream": "3c6dcec763e77746bb9dbac1e87209b777701eaf",
+      "fork": "34cfd86411062dbb426bd13d8f9a6db1729284cc"
     },
     "tests/browser/directory-groups.spec.ts": {
       "upstream": "9479a4f826baca117f9b63c8f4c2032657ad3bc5",
@@ -12006,6 +12006,38 @@
     "tests/document-html-tasks.test.ts": {
       "upstream": "cef748c15d1c35f1519eeaefc287b2e23abdf8a0",
       "fork": "7c1cc1fc331887ac563836710a471597df92a9db"
+    },
+    "tests/browser/dialog-layers.spec.ts": {
+      "upstream": "41c52ec4e63d77f839c559e325adfc0a2b8f8074",
+      "fork": "956e46fd0b7aa19f0b06a4d93501154247a23f0c"
+    },
+    "tests/browser/focus-after-pages.spec.ts": {
+      "upstream": "a41665a53a0a983afffe639400a8f10f5b762b77",
+      "fork": "915a38aa42e7be2152407792cdce696bae15ede1"
+    },
+    "tests/browser/single-keys.spec.ts": {
+      "upstream": "3317b0fd058e08286837b9b941866dea29fcb7ec",
+      "fork": "0ad2d26a2b945676b90783712df153fb7a3ce83e"
+    },
+    "tests/browser/toolbar-arrow-keys.spec.ts": {
+      "upstream": "0148f1ecf1da918366a173412c1a6b60825b0cd1",
+      "fork": "2dc636656f7ab61dc1305918885bd38fb9eb35a1"
+    },
+    "tests/browser/focus-after-views.spec.ts": {
+      "upstream": "fbd228a2945840e8ac9ec60c4e3c909614c163ac",
+      "fork": "f0584ae1a013be22bec5fd1af1875f74c0935446"
+    },
+    "tests/choice-keys.test.ts": {
+      "upstream": "4cf3d287dd84770cca8af5957a4dfb978f1eb274",
+      "fork": "45254849f87629a25153e9bb4ad158d388096f0d"
+    },
+    "tests/browser/surface-keys.spec.ts": {
+      "upstream": "95b933774812a774e9f72ac85d28fccf3a4569ec",
+      "fork": "3d5af2eb12bc8b8cc6e23ac27a90aa3e4e47b7ab"
+    },
+    "tests/browser/focus-after-settings.spec.ts": {
+      "upstream": "aafb021d60589f325c0f917d803779ce20075d5c",
+      "fork": "89c3fdc8ee14dc5c70805a8d9481ee9e9db655fd"
     }
   }
 }

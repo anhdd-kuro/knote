@@ -8,7 +8,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("a dialog over a dialog: the veil covers the one behind, the buttons stay in view, an editor fills the phone", async ({ page }, info) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();

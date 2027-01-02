@@ -10,7 +10,7 @@ test("single-key shortcuts can be switched off and on again", async ({ page }, i
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data });
     expect(r.ok(), await r.text()).toBe(true);
     return r.json();
@@ -20,7 +20,9 @@ test("single-key shortcuts can be switched off and on again", async ({ page }, i
   const board = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Einzeltasten ${Date.now()}`, kind: "whiteboard" });
   const dialog = page.getByRole("dialog", { name: "Tastenkürzel" });
   const single = dialog.getByRole("switch", { name: "Kürzel aus einer Taste" });
-  const body = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const body = () => page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) document.activeElement.blur();
+  });
   try {
     await page.goto(`${origin}/#home`);
     await expect(page.locator("aside.sidebar")).toBeVisible();

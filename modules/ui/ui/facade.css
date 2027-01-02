@@ -42,6 +42,12 @@
      fixed children (#75, see .modal). */
   animation: fade-in var(--motion-base) ease both;
 }
+/* Base UI gives each dialog its own portal. A second dialog's backdrop
+   must cover the first popup, both in nested and in sibling portals. */
+.modal-overlay:has(~ .modal[data-nested]),
+:where([data-base-ui-portal]:has(> .modal) ~ [data-base-ui-portal]) > .modal-overlay {
+  z-index: var(--z-modal);
+}
 /* A sheet dragged down (modules/ui/ui/sheet-gesture.ts): the tint moves to a
    layer of its own without a filter, which fades with the drag; the blurred
    layer keeps its opacity, so the blur is not composited again on every
@@ -220,6 +226,34 @@
   justify-content: flex-end;
   gap: --spacing(2);
   margin-top: --spacing(5);
+}
+/* Keep the last action row above scrolling content, including in forms.
+   Popovers after the actions do not change which row is last. */
+.modal > .modal-foot,
+.modal > .modal-actions:nth-last-child(1 of :not(.sr-only, .fp-select-list, [data-layer])),
+.modal > form > .modal-actions:last-child {
+  --foot: var(--dialog-foot, var(--modal-pad-bottom));
+  position: sticky;
+  bottom: calc(-1 * var(--foot));
+  z-index: 2;
+  margin-bottom: calc(-1 * var(--foot));
+  padding-bottom: var(--foot);
+  background: var(--modal-bg);
+}
+:where(.modal > .modal-foot, .modal > .modal-actions:nth-last-child(1 of :not(.sr-only, .fp-select-list, [data-layer])), .modal > form > .modal-actions:last-child)::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * --spacing(6)) 0 auto;
+  height: --spacing(6);
+  background: linear-gradient(to top, var(--modal-bg) --spacing(2), transparent);
+  pointer-events: none;
+}
+/* These footers already have a divider. */
+:is(.np-footer, .mp-plan-actions, .step-dialog-actions)::before {
+  content: none;
+}
+.modal:has(> .modal-foot, > .modal-actions, > form > .modal-actions:last-child) {
+  scroll-padding-bottom: calc(var(--dialog-foot, var(--modal-pad-bottom)) + var(--control-touch) + --spacing(3));
 }
 /* Menus unfold from where they open: opacity and scale only. Never taller
    than the room Radix measured beside the trigger (long menus opened near
