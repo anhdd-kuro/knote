@@ -18,7 +18,7 @@ import type { InkEditor } from "./use-ink-editor";
 import { isPendingPage } from "@/modules/ui/offline-pending";
 import { keepInk } from "@/modules/offline/ui/offline-uploads";
 import { ACCOUNT_HEADER } from "@/modules/shared/account-header";
-import { accountHeaders, dropEntry, openPartWriter, waitingParts, type InkPart, type PartWriter } from "@/modules/unsent/ui/unsent-store";
+import { accountHeaders, dropEntry, openPartWriter, unsentStorage, waitingParts, type InkPart, type PartWriter } from "@/modules/unsent/ui/unsent-store";
 
 export type SurfaceStatus = "saved" | "dirty" | "saving" | "error";
 type SyncState = { status: SurfaceStatus; error: string };
@@ -177,6 +177,37 @@ function surfaceSync(pageId: string, rowId: string | undefined, versions: string
     clearTimeout(recognition.get(surface));
     recognition.delete(surface);
   }
+  const needsCopy = (surface: string) => inflight.has(surface) || !same(itemsOf(surface), saved.get(surface)?.items);
+  // Another writer removed this sheet. Keep its base until the device has
+  // acknowledged the latest strokes. A restored sheet belongs to the editor
+  // again, even when it came back during the write.
+  async function keepRemoved(surface: string, stillGone: () => boolean, finish: (result: "kept" | "saved" | "failed") => void) {
+    while (!leaving && stillGone()) {
+      const base = saved.get(surface);
+      const items = itemsOf(surface);
+      if (!base) return finish("failed");
+      if (!needsCopy(surface)) return finish("saved");
+      const kept = await keepPart(surface).catch(() => false);
+      if (leaving || !stillGone()) return;
+      if (saved.get(surface) !== base || !same(itemsOf(surface), items)) continue;
+      const writer = parts.get(surface);
+      if (!kept || !writer) return finish("failed");
+      // A completed IndexedDB write need not have created its localStorage
+      // note (e.g. quota exceeded). Do not hide ink the unsent list cannot see.
+      let listed = false;
+      try {
+        listed = !!unsentStorage()?.getItem(writer.key);
+      } catch {
+        return finish("failed");
+      }
+      if (!listed) return finish("failed");
+      // The unsent sender owns the copy now. A later flush, unmount or
+      // in-flight save must not drop it when the editor forgets the sheet.
+      parts.delete(surface);
+      writer.close();
+      return finish("kept");
+    }
+  }
   const known = (surface: string) => saved.get(surface)?.version ?? 0;
   // Whether the surface is saved and followed here (primed).
   const has = (surface: string) => saved.has(surface);
@@ -212,6 +243,7 @@ function surfaceSync(pageId: string, rowId: string | undefined, versions: string
       // `knows`: this version handles pictures (the server keeps them for older ones).
       result = await api<SaveAnswer>(address(surface), { base: base.version, doc, knows: ["image"] }, live.urls ? {} : account);
     } catch (cause) {
+      if (saved.get(surface) !== base) return;
       if (!early) holdPart(surface);
       throw cause;
     }
@@ -450,7 +482,7 @@ function surfaceSync(pageId: string, rowId: string | undefined, versions: string
       });
     };
   }
-  return { update, mount, suspendInk, resumeInk, refresh, subscribe, snapshot: () => snapshot, saveNow, unsaved, flush, prime, forget, known, has, adopt };
+  return { update, mount, suspendInk, resumeInk, refresh, subscribe, snapshot: () => snapshot, saveNow, unsaved, flush, prime, forget, needsCopy, keepRemoved, known, has, adopt };
 }
 
 export function useSurfaceSync(options: SyncOptions) {
@@ -476,6 +508,6 @@ export function useSurfaceSync(options: SyncOptions) {
   useWindowListener("beforeunload", (event) => {
     if (sync.unsaved()) event.preventDefault();
   });
-  const { flush, prime, forget, known, has, refresh, adopt, suspendInk, resumeInk } = sync;
-  return { ...state, flush, prime, forget, known, has, refresh, adopt, suspendInk, resumeInk };
+  const { flush, prime, forget, needsCopy, keepRemoved, known, has, refresh, adopt, suspendInk, resumeInk } = sync;
+  return { ...state, flush, prime, forget, needsCopy, keepRemoved, known, has, refresh, adopt, suspendInk, resumeInk };
 }

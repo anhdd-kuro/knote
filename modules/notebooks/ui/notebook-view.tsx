@@ -43,7 +43,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { choiceKeys } from "@/modules/ui/ui/choice-keys";
 import { FileSrcContext, fileSrc } from "./ink/ink-picture";
 import { shareFileUrl, shareNotebookUrl, type ShareGuest } from "@/modules/ui/ui/share-guest";
-import { api, downloadBlob, Modal, needsConnection } from "@/modules/ui/ui/ui";
+import { api, downloadBlob, Modal, needsConnection, reportError } from "@/modules/ui/ui/ui";
 import { InkLayer } from "./ink/ink-layer";
 import { InkWords } from "./ink/ink-words";
 import type { InkAiInsert } from "./ink/ai-convert";
@@ -219,7 +219,7 @@ function NotebookSession({
   useInkShortcuts(editor, canEdit, { tools: true });
   const sizes = useMemo(() => new Map(sheets.map((s) => [s.id, sheetSize(effectivePaper(paper, s.paper), s.background)])), [sheets, paper]);
   const sizesRef = useLiveRef(sizes);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean; action?: { label: string; run: () => void } } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; removedSheet?: string; action?: { label: string; run: () => void } } | null>(null);
   const surfaceSize = useCallback((surface: string) => sizesRef.current?.get(surface) || null, [sizesRef]);
   const reportConflict = useCallback((by: string | null) =>
     setNotice({
@@ -314,7 +314,8 @@ function NotebookSession({
 
   // ---- Commands ----
   const [busy, setBusy] = useState("");
-  const { adopt, refresh: follow, forget, has, known } = sync;
+  const { adopt, refresh: follow, forget, needsCopy, keepRemoved, has, known } = sync;
+  const retained = useRef(new Map<string, NotebookSheet>());
   const { applyRemote } = editor;
   // Shows the state the server said. Sheets that came from elsewhere are
   // saved and followed from now on, empty until their ink is here; those
@@ -324,34 +325,62 @@ function NotebookSession({
       const before = server.current.sheets;
       server.current = next;
       setPaper(next.paper);
-      setSheets(next.sheets);
       setOutline(next.outline);
       setAttachments(next.attachments);
       const there = new Set(next.sheets.map((s) => s.id));
-      for (const { id } of before)
-        if (!there.has(id)) {
+      const held = retained.current;
+      setNotice((last) => last?.removedSheet && there.has(last.removedSheet) ? null : last);
+      const visible = () => held.size ? [...server.current.sheets, ...held.values()] : server.current.sheets;
+      for (const id of held.keys()) if (there.has(id)) held.delete(id);
+      for (const sheet of before) {
+        const { id } = sheet;
+        if (there.has(id)) continue;
+        if (!needsCopy(id)) {
           forget(id);
           applyRemote(id, []);
+          continue;
         }
-      if (!there.has(currentRef.current ?? "")) setCurrent(sheetAfterGone(before, next.sheets, currentRef.current ?? ""));
+        held.set(id, sheet);
+        const stillGone = () => !!activeRef.current && held.get(id) === sheet;
+        keepRemoved(id, stillGone, (result) => {
+          if (result === "failed") {
+            setNotice({ error: true, removedSheet: id, text: t("Das Blatt wurde entfernt. Deine Änderungen sind nicht gespeichert. Lass es geöffnet und kopiere deine Notizen.", "The sheet was removed. Your changes are not saved. Keep it open and copy your notes.") });
+            return;
+          }
+          held.delete(id);
+          forget(id);
+          applyRemote(id, []);
+          const rest = visible();
+          setSheets(rest);
+          setCurrent((current) => current === id ? sheetAfterGone(before, rest, id) : current);
+          if (result === "kept") setNotice((last) => last?.error ? last : { removedSheet: id, text: t("Das Blatt wurde entfernt. Deine Änderungen findest du auf diesem Gerät unter „Nicht gesendet“.", "The sheet was removed. Your changes are under “Not sent” on this device.") });
+        }).catch(reportError);
+      }
+      const shown = visible();
+      setSheets(shown);
+      if (!there.has(currentRef.current ?? "") && !held.has(currentRef.current ?? "")) setCurrent(sheetAfterGone(before, shown, currentRef.current ?? ""));
       const came = next.sheets.filter((s) => !has(s.id));
       for (const { id } of came) prime(id, 0);
       return came.length > 0;
     },
-    [applyRemote, currentRef, forget, has, prime],
+    [activeRef, applyRemote, currentRef, forget, has, keepRemoved, needsCopy, prime, t],
   );
   const apply = useCallback(
     (answer: CommandAnswer) => {
       for (const sid of answer.created || []) {
         const ink = answer.ink?.[sid];
         const items = ink ? parseInk(ink.doc).pages[sid] || [] : [];
+        if (retained.current.has(sid)) {
+          if (ink) adopt(sid, ink.version, items);
+          continue;
+        }
         if (items.length) applyRemote(sid, items);
         prime(sid, ink?.version ?? 0, items);
       }
       // Somebody else's sheets among them: the answer has no ink of theirs.
       if (showState(notebookStructure(answer, server.current))) follow(true);
     },
-    [applyRemote, follow, prime, showState],
+    [adopt, applyRemote, follow, prime, showState],
   );
   // The page's fresh data: a moment after it opened from its kept copy
   // (modules/shared/swr-cache.ts), and whenever it is loaded again – somebody else, or
@@ -948,7 +977,8 @@ function NotebookSession({
   // in hand: sticks tape, opens a text box or picks the next item (Shift:
   // the one before).
   const sheetKey = (event: ReactKeyboardEvent) => {
-    const el = event.target as HTMLElement;
+    const el = event.target;
+    if (!(el instanceof HTMLElement)) return;
     if (event.key !== "Enter" || event.repeat || event.metaKey || event.ctrlKey || event.altKey || !el.matches(".notebook-sheet")) return;
     const id = el.dataset.sheet!;
     const size = sizes.get(id);

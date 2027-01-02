@@ -121920,7 +121920,7 @@
       "to": [
         "tests/notebook-fresh-data.test.ts"
       ],
-      "note": "Use notebook or error responses in command stubs and send the reorder key through the mounted page’s KeyboardEvent. Validate JSON payloads and declare the created sheet IDs in responses."
+      "note": "Use typed notebook or error responses, validate command bodies, and send keyboard events through the mounted page. Cover unsent ink, delayed and failed writes, guests, removal during a save, and restoration."
     },
     {
       "from": "tests/page-graph-view.test.ts",
@@ -124721,6 +124721,17 @@
         "tests/admin-transfer-actions.test.ts"
       ],
       "note": "Allow a settings panel to report its own safe refusal details while the shared loader rejects stale responses."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/use-surface-sync.ts",
+      "names": [
+        "surfaceSync",
+        "useSurfaceSync"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/use-surface-sync.ts"
+      ],
+      "note": "Keep removed sheets until the unsent writer persists their latest strokes and a visible note. Close the detached writer without dropping the copy and ignore late replies for a superseded base."
     }
   ]
 }

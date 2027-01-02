@@ -1,3 +1,4 @@
+import type { InkPart, Part } from "../modules/unsent/ui/unsent-store";
 import type { JsonMembers } from "../modules/shared/json-value";
 import { z } from "zod";
 // An open notebook gets its page's data again and again: a moment after it
@@ -20,6 +21,7 @@ globalThis.fetch = (url, init) => {
   return new Promise<Response>((done) => calls.push({ url: String(url), body, answer: (value, status = 200) => done(Response.json(value, { status })) }));
 };
 
+const { setUnsentAccount, waitingParts } = await import("../modules/unsent/ui/unsent-store");
 const { default: NotebookView } = await import("../modules/notebooks/ui/notebook-view");
 const { notebookStructure, sheetAfterGone } = await import("../modules/notebooks/notebook-structure");
 const { DEFAULT_PAPER } = await import("../modules/shared/notebook-paper");
@@ -30,20 +32,31 @@ const sheet = (id: string, more: Partial<NotebookSheetData> = {}): NotebookSheet
 const written = (id: string, version = 1) => ({ ink: withPage(emptyInk(), id, [stroke(`s-${id}`)]), version });
 const notebook = (updatedAt: number, sheets: NotebookSheetData[], more: Partial<NotebookPayload> = {}): NotebookPayload => ({ paper: DEFAULT_PAPER, sheets, canEdit: true, outline: [], attachments: [], updatedAt, ...more });
 
-async function open(t: TestContext, first: NotebookPayload) {
+async function open(t: TestContext, first: NotebookPayload, guest?: { token: string; clientId: string }) {
   calls.length = 0;
   localStorage.setItem("flowplan-notebook-thumbs", "1");
   const { host, draw, end } = mount();
   t.after(end);
   const errors: string[] = [];
   const show = async (data: NotebookPayload) => {
-    await draw(h(NotebookView, { pageId: "11111111-1111-4111-8111-111111111111", userId: "u", title: "Heft", notebook: data, editable: true, onError: (message: string) => { errors.push(message); } }));
+    await draw(h(NotebookView, { pageId: "11111111-1111-4111-8111-111111111111", userId: guest ? undefined : "u", guest, title: "Heft", notebook: data, editable: true, onError: (message: string) => { errors.push(message); } }));
     await pass();
   };
   await show(first);
   return {
     show,
     errors,
+    close: () => draw(null),
+    notice: () => host.querySelector(".notebook-notice")?.textContent,
+    async duplicateStroke() {
+      const lasso = [...host.querySelectorAll<HTMLButtonElement>('.ink-toolbar [role="radio"]')].find((button) => /lasso/i.test(button.getAttribute("aria-label") || ""));
+      assert.ok(lasso);
+      await act(async () => lasso.click());
+      const page = host.querySelector<HTMLElement>('.notebook-sheet[data-sheet="b"]');
+      assert.ok(page);
+      await act(async () => { page.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+      await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true })); });
+    },
     sheets: () => [...host.querySelectorAll<HTMLElement>(".notebook-sheet")].map((s) => s.dataset.sheet),
     strokes: (id: string) => host.querySelectorAll(`.notebook-sheet[data-sheet="${id}"] .ink-strokes > g[clip-path] > path:not(.ink-draft):not(.ink-lasso)`).length,
     titles: () => [...host.querySelectorAll(".notebook-thumb-title")].map((s) => s.textContent),
@@ -121,4 +134,159 @@ test("the sheet to be at once the current one went", () => {
   assert.equal(sheetAfterGone(before, left("a", "c", "d"), "c"), "c");
   assert.equal(sheetAfterGone(before, left("a", "d"), "b"), "d");
   assert.equal(sheetAfterGone(before, left("a", "b"), "d"), "b");
+});
+
+// Exercise the real unsent writer and note list. The device can accept,
+// delay or refuse the transaction that stores the ink.
+function inkStore(t: TestContext, commit: () => Promise<boolean>) {
+  setUnsentAccount("u", () => "Heft");
+  const parts = new Map<string, Part<InkPart>>();
+  class Transaction {
+    oncomplete = () => {};
+    onabort = () => {};
+    objectStore() {
+      return {
+        put: (part: Part<InkPart>) => {
+          const snapshot = structuredClone(part);
+          commit().then((ok) => {
+            if (!ok) return this.onabort();
+            parts.set(part.key, snapshot);
+            this.oncomplete();
+          }).catch(() => this.onabort());
+          return { result: part.key };
+        },
+        get: (key: string) => {
+          queueMicrotask(() => this.oncomplete());
+          return { result: parts.get(key) };
+        },
+        delete: (key: string) => {
+          parts.delete(key);
+          queueMicrotask(() => this.oncomplete());
+          return { result: undefined };
+        },
+      };
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  const db = { transaction: () => new Transaction(), close() {} };
+  const open = () => {
+    const request = { result: db, onsuccess() {} };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  };
+  Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: { open } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "indexedDB", original);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+    localStorage.clear();
+  });
+  return parts;
+}
+
+const unsaved = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+const waitingInk = () => waitingParts<InkPart>("flowplan-ink:11111111-1111-4111-8111-111111111111::b");
+const both = (version: number) => notebook(version, [sheet("a"), sheet("b", written("b"))]);
+const removed = () => notebook(2, [sheet("a")]);
+
+test("removing a sheet elsewhere waits for the device and leaves its strokes in Not sent after a flush", async (t) => {
+  const commit = Promise.withResolvers<boolean>();
+  const parts = inkStore(t, () => commit.promise);
+  const view = await open(t, both(1));
+  await view.duplicateStroke();
+  assert.equal(view.strokes("b"), 2);
+  assert.ok(unsaved());
+  await view.show(removed());
+  assert.equal(view.strokes("b"), 2, "still on screen during the write");
+  await act(async () => commit.resolve(true));
+  await pass();
+  assert.deepEqual(view.sheets(), ["a"]);
+  assert.match(view.notice() ?? "", /Nicht gesendet/);
+  assert.equal(unsaved(), false);
+  await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+  await pass();
+  assert.equal(parts.size, 1);
+  const [copy] = await waitingInk();
+  assert.equal(copy.content.base, 1);
+  assert.equal(copy.content.before.length, 1);
+  assert.equal(copy.content.items.length, 2);
+  await view.show(both(3));
+  assert.equal(view.strokes("b"), 2, "restoring the sheet takes the unsent ink back");
+  assert.equal(view.notice(), undefined);
+});
+
+for (const guest of [false, true]) test(guest ? "an edit-link guest keeps a removed sheet open without storing ink" : "a refused device write leaves the removed sheet open and dirty", async (t) => {
+  const save = t.mock.fn(async () => false);
+  inkStore(t, save);
+  const view = await open(t, both(1), guest ? { token: "edit", clientId: "browser" } : undefined);
+  await view.duplicateStroke();
+  await view.show(removed());
+  assert.equal(view.strokes("b"), 2);
+  assert.match(view.notice() ?? "", /nicht gespeichert/);
+  assert.ok(unsaved());
+  assert.equal(save.mock.callCount(), guest ? 0 : 1);
+  await view.show(both(3));
+  assert.equal(view.strokes("b"), 2);
+});
+
+test("a restored sheet is not forgotten by a late device write", async (t) => {
+  const commit = Promise.withResolvers<boolean>();
+  inkStore(t, () => commit.promise);
+  const view = await open(t, both(1));
+  await view.duplicateStroke();
+  await view.show(removed());
+  await view.show(both(3));
+  await act(async () => commit.resolve(true));
+  await pass();
+  assert.equal(view.strokes("b"), 2);
+  assert.ok(unsaved());
+  assert.deepEqual(await waitingInk(), [], "the editor still owns this copy");
+});
+
+test("a stroke added during the device write survives closing the notebook", async (t) => {
+  const first = Promise.withResolvers<boolean>();
+  const save = t.mock.fn(async () => true);
+  save.mock.mockImplementationOnce(() => first.promise);
+  inkStore(t, save);
+  const view = await open(t, both(1));
+  await view.duplicateStroke();
+  await view.show(removed());
+  assert.equal(save.mock.callCount(), 1);
+  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true })); });
+  assert.equal(view.strokes("b"), 3);
+  await act(async () => first.resolve(true));
+  await pass();
+  assert.deepEqual(view.sheets(), ["a"]);
+  await view.close();
+  await pass();
+  const [copy] = await waitingInk();
+  assert.equal(copy.content.items.length, 3);
+  assert.equal(save.mock.callCount(), 2);
+});
+
+test("a failed save already in flight cannot discard the detached copy", async (t) => {
+  inkStore(t, async () => true);
+  const view = await open(t, both(1));
+  await view.duplicateStroke();
+  await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+  const save = calls.find((call) => call.url.includes("surface=b"));
+  assert.ok(save);
+  await view.show(removed());
+  await act(async () => save.answer({ error: "Gone" }, 404));
+  await pass();
+  assert.deepEqual(view.sheets(), ["a"]);
+  assert.equal(unsaved(), false);
+  assert.match(view.notice() ?? "", /Nicht gesendet/);
+  assert.equal((await waitingInk())[0].content.items.length, 2);
+});
+
+test("a device that kept the ink but could not list it in Not sent keeps the sheet open", async (t) => {
+  const parts = inkStore(t, async () => true);
+  const view = await open(t, both(1));
+  await view.duplicateStroke();
+  t.mock.method(localStorage, "setItem", () => { throw new Error("Quota"); });
+  await view.show(removed());
+  assert.equal(parts.size, 1);
+  assert.equal(view.strokes("b"), 2);
+  assert.match(view.notice() ?? "", /nicht gespeichert/);
+  assert.ok(unsaved());
 });
