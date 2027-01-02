@@ -22,7 +22,7 @@ const dayTitle = (date: string) =>
   );
 const mobile = (info: TestInfo) => info.project.name === "mobile";
 async function openNavigation(page: Page, info: TestInfo) {
-  if (mobile(info)) await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
+  if (mobile(info) && !(await page.locator(".app-shell.nav-open").count())) await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
 }
 
 test("offline: today's journal entry opens and is created later, records wait, new pages say why not (#333)", async ({ page, context }, info) => {
@@ -37,13 +37,16 @@ test("offline: today's journal entry opens and is created later, records wait, n
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const stamp = `${info.project.name} ${Date.now()}`;
+  // The demo space may have enough pages to virtualize the journal off screen.
+  const name = `Journalraum ${stamp}`;
+  const spaceId = createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name })).id;
   const journalTitle = `Sandbox Journal ${stamp}`;
   const journalId = createdResult(
-    await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: journalTitle, kind: "journal" })
+    await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, title: journalTitle, kind: "journal" })
   ).id;
   await command({ action: "journal.settings", pageId: journalId, template: "<h3>Vorlage</h3><p></p>" });
   const database = createdResult(
-    await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Offline-Liste ${stamp}`, kind: "database" })
+    await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, title: `Offline-Liste ${stamp}`, kind: "database" })
   ).id;
   const today = localDay();
   const days = async () =>
@@ -53,7 +56,7 @@ test("offline: today's journal entry opens and is created later, records wait, n
 
   // A document opened once online: the editor's code is in this tab (with
   // offline use on, the offline copy holds the whole app).
-  const note = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Notiz ${stamp}` })).id;
+  const note = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, title: `Notiz ${stamp}` })).id;
   await page.goto(`/#page=${note}`);
   await expect(page.locator(".page-content .ProseMirror").first()).toBeVisible({ timeout: 30_000 });
   // The database was opened once online: this tab keeps a copy of it.
@@ -77,7 +80,7 @@ test("offline: today's journal entry opens and is created later, records wait, n
   // A new journal needs the server: a calm note in the dialog, no error
   // (documents, databases, boards and notebooks are made offline, #370).
   await openNavigation(page, info);
-  await page.getByTitle(`Seite in ${boot.spaces[0].name} hinzufügen`).first().click({ modifiers: ["Alt"] });
+  await page.getByTitle(`Seite in ${name} hinzufügen`).first().click({ modifiers: ["Alt"] });
   const newPage = page.getByRole("dialog", { name: "Neue Seite" });
   await newPage.getByRole("radio", { name: "Journal" }).click();
   await newPage.getByRole("button", { name: "Seite erstellen" }).click();
@@ -85,11 +88,9 @@ test("offline: today's journal entry opens and is created later, records wait, n
   await newPage.getByRole("button", { name: "Abbrechen" }).click();
   await expect(newPage).toHaveCount(0);
   await expect(page.locator(".toast-error")).toHaveCount(0);
-  if (mobile(info) && (await page.locator(".topbar").getByRole("button", { name: "Navigation schließen" }).isVisible().catch(() => false)))
-    await page.keyboard.press("Escape");
 
   // The journal's "+" opens today's entry, kept on this device.
-  if (!(await page.locator(`[data-page-id="${journalId}"]`).isVisible())) await openNavigation(page, info);
+  await openNavigation(page, info);
   const journalRow = page.locator(`[data-page-id="${journalId}"]`);
   // On a phone the "+" shows once the page was held (the compact drawer, #1082).
   if (mobile(info)) await holdToShowHandles(page, journalRow);

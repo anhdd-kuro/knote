@@ -608,7 +608,7 @@ export function rescueReadme(report: RescueReport, meta: RescueReadmeMeta, t: Re
   ].join("\n");
   const sections = [
     t(
-      "pending/ enthält, was auf diesem Gerät noch nicht beim Server war: changes.json (wartende, fehlgeschlagene und Konflikt-Änderungen an Einträgen und offline angelegte Seiten), uploads/ (offline hinzugefügte Dateien), documents/ und whiteboards/ (Yjs-Updates je Seite und Generation, .yjs), ink/ (Handschrift offline angelegter Notizbücher).",
+      "pending/ enthält, was auf diesem Gerät noch nicht beim Server war: changes.json (wartende, fehlgeschlagene und Konflikt-Änderungen an Einträgen und offline erstellte Seiten), uploads/ (offline hinzugefügte Dateien), documents/ und whiteboards/ (Yjs-Updates je Seite und Generation, .yjs), ink/ (Handschrift offline erstellter Notizbücher).",
       "pending/ holds what had not reached the server from this device: changes.json (waiting, failed and conflicting record changes and pages made offline), uploads/ (files added offline), documents/ and whiteboards/ (Yjs updates per page and generation, .yjs), ink/ (handwriting of notebooks made offline).",
     ),
     list(t("Verschlüsselte Seiten (nicht enthalten):", "Encrypted pages (not included):"), titled(report.encrypted)),

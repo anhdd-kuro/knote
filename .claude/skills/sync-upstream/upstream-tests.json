@@ -5020,8 +5020,8 @@
       "fork": "1a8d8e622eae370543e66de3a31ff278d7905f8d"
     },
     "tests/browser/offline-journal.spec.ts": {
-      "upstream": "da1ce31d74ba1336ae1eb13805214cceb1136805",
-      "fork": "e30ba9db1247e86dd0a96249693dd5b798a62716"
+      "upstream": "fba349f4e375c82d726916773dd56246e7a790e7",
+      "fork": "a462b1b87d3930f2fbdba7d4842f93beb250e72b"
     },
     "tests/browser/offline-keep.spec.ts": {
       "upstream": "1cea8362c03a293d4728344bb17482154fc7a50c",

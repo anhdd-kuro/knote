@@ -915,7 +915,7 @@ export function OfflineConflicts({
       </p>
       {conflict.current ? (
         <table className="mx-0 mt-2 mb-3 w-full table-fixed border-collapse text-md">
-          <thead className="at-sheet:text-sm">
+          <thead className="at-sheet:text-sm [&_th]:wrap-break-word">
             <tr>
               <th className={CELL}>{t("Eigenschaft", "Property")}</th>
               <th className={CELL}>{t("Deine Änderung", "Your change")}</th>
@@ -925,7 +925,7 @@ export function OfflineConflicts({
           <tbody>
             {conflict.fields.map((f) => (
               <tr key={f}>
-                <th scope="row" className={CELL}>
+                <th scope="row" className={`${CELL} min-w-30`}>
                   {name(f)}
                 </th>
                 <td className={CELL}>{cellText(conflict.change.cells[f]) || t("leer", "empty")}</td>
