@@ -317,10 +317,6 @@
     "In der Mitte",
     "Zentriert"
   ],
-  "Change icon": [
-    "Icon ändern",
-    "Symbol ändern"
-  ],
   "Chart type": [
     "Diagrammart",
     "Diagrammtyp"
@@ -831,10 +827,6 @@
     "Linienstärke",
     "Strichstärke"
   ],
-  "Link": [
-    "Link",
-    "Verknüpfung"
-  ],
   "Link a page": [
     "Seite verknüpfen",
     "Seite verlinken"
@@ -843,6 +835,14 @@
     "Adresse des Links",
     "Link-Adresse",
     "Linkadresse"
+  ],
+  "Link checked on": [
+    "Geprüft",
+    "Link geprüft am"
+  ],
+  "Link status": [
+    "Link-Status",
+    "Linkstatus"
   ],
   "Linked from": [
     "Verknüpft von",
@@ -1320,10 +1320,6 @@
     "Eintragsrechte",
     "Rechte des Eintrags"
   ],
-  "Record templates": [
-    "Datensatzvorlagen",
-    "Eintragsvorlagen"
-  ],
   "Record too large.": [
     "Datensatz zu groß.",
     "Eintrag zu groß."
@@ -1415,6 +1411,10 @@
     "Geltungsbereich",
     "Recht",
     "Umfang"
+  ],
+  "Search databases …": [
+    "Datenbank suchen …",
+    "Datenbanken suchen …"
   ],
   "Search icons": [
     "Symbole durchsuchen",
