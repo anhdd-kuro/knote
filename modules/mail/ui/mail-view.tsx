@@ -416,6 +416,8 @@ function MailWorkspace({ place }: { place: MailPlace }) {
         keepSearch.current = false;
         return;
       }
+      // On phones the back arrow returns to the list where the search began.
+      if (ctx.phone && results?.from === key) return;
       setResults(null);
       setQuery("");
     },
@@ -619,7 +621,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   }, [reading, listPlace]);
   // J and K: the list follows the open mail.
   const openKey = selectedRow?.key;
-  const rowLink = (row: string) => listRef.current?.querySelector(`.mail-row[data-key="${CSS.escape(row)}"] > a`);
+  const rowLink = (row: string) => listRef.current?.querySelector<HTMLAnchorElement>(`.mail-row[data-key="${CSS.escape(row)}"] > a`);
   useLayoutSync(() => {
     if (openKey && listRef.current) rowLink(openKey)?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
@@ -859,11 +861,22 @@ function MailWorkspace({ place }: { place: MailPlace }) {
     const act = <Result,>(work: () => Promise<Result>) => {
       work().catch((err) => ctx.notifyError(mailErrorText(err, t, ctx.boot)));
     };
+    // Chosen rows take priority. Otherwise a different focused row acts
+    // on its whole conversation, just as its own context menu does.
+    const focusedKey = target?.closest<HTMLElement>(".mail-row")?.dataset.key;
+    const focused = focusedKey ? listRows.find((row) => row.key === focusedKey) : null;
+    const other = focused && focused.key !== selectedRow?.key ? focused : null;
+    const targets = picked.length ? picked : other ? [other] : [];
+    const flag = (messages: ListedEnvelope[], name: "\\Seen" | "\\Flagged", on: boolean) =>
+      act(() => Promise.all(mailGroups(messages).map((g) => runtime.setFlag(g.account, g.folder, g.uids, name, on))));
     switch (event.key) {
       case "j":
       case "k": {
         const next = listRows[event.key === "j" ? (index < 0 ? 0 : index + 1) : index - 1];
-        if (next) open(next.latest);
+        if (next) {
+          open(next.latest);
+          if (focused) rowLink(next.key)?.focus();
+        }
         break;
       }
       case "c":
@@ -874,16 +887,19 @@ function MailWorkspace({ place }: { place: MailPlace }) {
         break;
       case "r":
       case "a":
-      case "f":
-        // The open mail's content (parsed once, kept by the runtime).
-        if (e) {
+      case "f": {
+        const one = other?.latest ?? e;
+        if (one) {
           const kind = event.key === "r" ? "reply" : event.key === "a" ? "replyAll" : "forward";
-          act(() => runtime.message(e.account, e.folder, e.uid).then((mail) => reply(kind, mail)));
+          act(() => runtime.message(one.account, one.folder, one.uid).then((mail) => replyTo(kind, mail, one)));
         }
         break;
+      }
       case "e": {
-        if (picked.length) {
-          archiveRows(picked);
+        // Holding the key must not archive each successive row as focus moves.
+        if (event.repeat) break;
+        if (targets.length) {
+          archiveRows(targets);
           break;
         }
         const archive = e && runtime.folderOf(e.account, "archive");
@@ -896,8 +912,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
       // Choosing without the mouse: the focused row, else the open one.
       case "x":
       case "X": {
-        const key = target?.closest<HTMLElement>(".mail-row")?.dataset.key;
-        const row = key ? listRows.find((r) => r.key === key) : selectedRow;
+        const row = focused ?? selectedRow;
         if (row) choose(row, event.shiftKey);
         break;
       }
@@ -908,14 +923,18 @@ function MailWorkspace({ place }: { place: MailPlace }) {
         if (event.key === "Backspace" && !isMacPlatform()) return;
         // Not for a focused item of the sidebar, and once per press.
         if (event.key !== "#" && (event.shiftKey || (target && target !== document.body && !target.closest(".mail-screen")))) return;
-        if (!event.repeat) startRemove();
+        if (!event.repeat) removeMails(targets).catch(moveFailed);
         break;
       case "s":
-        if (e) act(() => runtime.setFlag(e.account, e.folder, [e.uid], "\\Flagged", !isFlagged(e)));
+        if (targets.length) flag(targets.flatMap((row) => row.messages), "\\Flagged", !targets.every((row) => row.flagged));
+        else if (e) flag([e], "\\Flagged", !isFlagged(e));
         break;
-      case "u":
-        if (e && !isUnread(e)) act(() => runtime.setFlag(e.account, e.folder, [e.uid], "\\Seen", false));
+      case "u": {
+        // Only the newest mail of each conversation, as in the menu.
+        const read = (targets.length ? targets.map((row) => row.latest) : e ? [e] : []).filter((mail) => !isUnread(mail));
+        if (read.length) flag(read, "\\Seen", false);
         break;
+      }
       case "Escape":
         if (picked.length) dropChosen();
         else if (e) open(null);

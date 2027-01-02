@@ -147,7 +147,7 @@ test("a draft saved before the account's folders are known asks for them first",
 
 test("news that do not stop: the folder is synced again after a pause, never left waiting in IDLE", async (t) => {
   const { MailRuntime } = await import("../modules/mail/ui/runtime");
-  const runtime = new MailRuntime({ relay: "/x", ai: false, oauth: {}, connections: 4, dailyMb: 0 } as never, "me");
+  const runtime = new MailRuntime({ relay: "/x", ai: false, icons: false, share: false, serial: false, fetch: null, oauth: { microsoft: null }, connections: 4, dailyMb: 0 }, "me");
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const abort = new AbortController();
   const dirty = new Set(["one"]);

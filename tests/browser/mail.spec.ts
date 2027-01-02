@@ -499,18 +499,18 @@ test("mail: a row's own context menu – right-click, the context menu key, mark
     await row.locator("a").click({ button: "right" });
     const menu = page.getByRole("menu", { name: "Retro am Donnerstag" });
     await expect(menu).toBeVisible();
-    for (const name of ["Öffnen", "Antworten", "Als gelesen markieren", "Verschieben nach …", "Archivieren", "In Flowplan übernehmen", "Mehr"])
+    for (const name of ["Öffnen", "Antworten", "Als gelesen markieren", "Verschieben nach …", "Archivieren", "In K-Note übernehmen", "Mehr"])
       await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
     // The key stands on its own at the right, not in the name.
     await expect(menu.getByRole("menuitem").last()).toHaveAccessibleName("In den Papierkorb");
     await expect(menu.getByRole("menuitem").last().locator("kbd")).toHaveText("#");
     const second = (name: string) => page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
-    await menu.getByRole("menuitem", { name: "In Flowplan übernehmen" }).click();
-    await expect(second("In Flowplan übernehmen")).toHaveText(["Als Aufgabe …", "Als Seite …", "Als Eintrag …", "In Seite einfügen …"]);
+    await menu.getByRole("menuitem", { name: "In K-Note übernehmen" }).click();
+    await expect(second("In K-Note übernehmen")).toHaveText(["Als Aufgabe …", "Als Seite …", "Als Eintrag …", "In Seite einfügen …"]);
     // Pointing at the other one is enough.
     await menu.getByRole("menuitem", { name: "Mehr", exact: true }).hover();
     await expect(second("Mehr")).toHaveText([/^Allen antworten/, /^Weiterleiten/, /^Markieren/, "Als .eml herunterladen"]);
-    await expect(second("In Flowplan übernehmen")).toHaveCount(0);
+    await expect(second("In K-Note übernehmen")).toHaveCount(0);
     expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
 
     // Read, then unread again – on the server, without opening the mail.
@@ -1348,7 +1348,7 @@ test("mail on a phone: a long press selects, taps add, the bar moves and deletes
     const answer = page.getByRole("menuitem", { name: "Antworten", exact: true });
     await expect(answer).toBeVisible();
     // The second level takes the sheet's place; back leaves it first.
-    await page.getByRole("menuitem", { name: "In Flowplan übernehmen …" }).tap();
+    await page.getByRole("menuitem", { name: "In K-Note übernehmen …" }).tap();
     await expect(page.getByRole("menuitem", { name: "Als Aufgabe …" })).toBeVisible();
     await expect(answer).toHaveCount(0);
     await page.goBack();

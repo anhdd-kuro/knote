@@ -4617,15 +4617,15 @@
     },
     "tests/browser/mail-share.spec.ts": {
       "upstream": "501d4b0933a08a025ee7b5fe65b022dbcd948571",
-      "fork": "b4eb2515630e59f17cb2ed585b09edbbbf19b074"
+      "fork": "2c5173fd212c146a447ae5c07cedd925fa2532eb"
     },
     "tests/browser/mail-team.spec.ts": {
       "upstream": "1446ea2dbe9372d99a1bc75af5a6e60652201bdb",
       "fork": "9007ed6aa87e2e26954bbfc0be922b488b2e0e6a"
     },
     "tests/browser/mail.spec.ts": {
-      "upstream": "2a0971b9d9fafdb340355885ff06a019ac441695",
-      "fork": "9c03995ddf49a42199e51d97f32ba6c55dd3c5fa"
+      "upstream": "8a850ae5be6c32f225a9151837bb45e7ae4f477d",
+      "fork": "3d512b93831af15ec25d7d11ff4d86d41e85b1c7"
     },
     "tests/browser/main-heading.spec.ts": {
       "upstream": "a93af4e2a7824d8f5897e978088bc9e26ebfc006",
@@ -8736,8 +8736,8 @@
       "fork": "fac880d28bd355582e87b3147837d3878296170d"
     },
     "tests/mail-envelope-changes.test.ts": {
-      "upstream": "63971c104a5af81bd43652c25e334ac81fab81a8",
-      "fork": "f60aa8cfe3bf004d4d88fd143e0333d700d66a40"
+      "upstream": "947ca9dae69a0cb52128de7dc423761029a4920a",
+      "fork": "03f19c6e41b535b6d51161db4d7071fe67a7abbf"
     },
     "tests/mail-failures.test.ts": {
       "upstream": "e5a6f698839c8e31b8e230778e925f152e24d7c6",

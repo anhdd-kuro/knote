@@ -8,6 +8,7 @@
 import { MailCard } from "@/modules/document-model/document-schema";
 import { mailCardAttrs } from "@/modules/document-model/mail-card";
 import { mailAvailable, mailKnown, requestMailCardOpen, subscribeMailKnown } from "@/modules/mail/mail-known";
+import { formatDateTime, subscribeClock } from "@/modules/ui/clock";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 
 type T = (de: string, en: string) => string;
@@ -27,7 +28,7 @@ export const mailCardNode = (t: T) =>
           const subject = document.createElement("strong");
           subject.textContent = card?.subject || t("(ohne Betreff)", "(no subject)");
           const meta = document.createElement("span");
-          const date = card?.date ? new Date(card.date).toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" }) : "";
+          const date = card?.date ? formatDateTime(new Date(card.date), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" }) : "";
           meta.textContent = [card?.from ?? "", date].filter(Boolean).join(" · ");
           dom.append(subject, meta);
           if (card?.excerpt) {
@@ -60,6 +61,7 @@ export const mailCardNode = (t: T) =>
         };
         render();
         const unsubscribe = subscribeMailKnown(render);
+        const stopClock = subscribeClock(render);
         return {
           dom,
           update: (next) => {
@@ -70,7 +72,10 @@ export const mailCardNode = (t: T) =>
           },
           stopEvent: (event) => event.target instanceof HTMLButtonElement,
           ignoreMutation: () => true,
-          destroy: unsubscribe,
+          destroy() {
+            unsubscribe();
+            stopClock();
+          },
         };
       };
     },

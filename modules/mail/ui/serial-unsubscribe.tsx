@@ -25,7 +25,7 @@ export default function SerialUnsubscribe({ token, ...frame }: AuthFrame & { tok
       setDone(true);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
-      setRefused([400, 404, 410].includes((e as { status?: number }).status ?? 0));
+      setRefused(e instanceof Error && "status" in e && (e.status === 400 || e.status === 404 || e.status === 410));
     } finally {
       setBusy(false);
     }

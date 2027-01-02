@@ -93624,7 +93624,7 @@
       "to": [
         "tests/browser/mail.spec.ts"
       ],
-      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout. Check website icon domains and the vault opt-in flag with Zod. Measure the optional undo toast directly from the matching elements during polling. Use the shared Playwright timeout and keep the scenario assertions. Validate mail-fetch request bodies with Zod, change the test server password through its own method. Switch to the Start tab in the sidebar before checking the locked mailbox count."
+      "note": "Use the K-Note Add to app submenu name on desktop and in the phone selection sheet."
     },
     {
       "from": "tests/browser/mail-share.spec.ts",
@@ -93632,7 +93632,7 @@
       "to": [
         "tests/browser/mail-share.spec.ts"
       ],
-      "note": "Strict lint: window global via Object.assign, no cast. K-Note offers Mail as a \"+\" preset tab: the first visit adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking). Strict lint: the e2e hosts file and the SQLite rows are parsed with zod."
+      "note": "Use the K-Note Add to app label in the shared mail reader."
     },
     {
       "from": "tests/browser/app-unlock.spec.ts",
@@ -121872,7 +121872,7 @@
       "to": [
         "tests/mail-envelope-changes.test.ts"
       ],
-      "note": "Use typed fake IMAP clients and the runtime’s own snapshot patch signature for unread counts. Use complete mail boot settings and typed draft input. Use typed mail clients and preserve folder sync side effects."
+      "note": "Use typed fake IMAP clients and the runtime’s own snapshot patch signature for unread counts. Use complete mail boot settings and typed draft input. Use typed mail clients and preserve folder sync side effects. Provide a complete MailClientBoot with sharing, serial delivery, icons, OAuth and background fetch explicitly off."
     },
     {
       "from": "tests/mail-fetch.test.ts",
@@ -124864,6 +124864,16 @@
         "tests/number-field.test.ts"
       ],
       "note": "Read UTF-8 module paths through the typed recursive file API."
+    },
+    {
+      "from": "modules/mail/ui/mail-card-view.ts",
+      "names": [
+        "mailCardNode"
+      ],
+      "to": [
+        "modules/mail/ui/mail-card-view.ts"
+      ],
+      "note": "Format stored message dates with the active locale."
     }
   ]
 }
