@@ -1,16 +1,27 @@
 // Small faults of the settings and the administration (#2060) that no type
 // or lint check sees: a ring's sign, a value cut from its unit, an action
 // column in the middle of a table.
+import { installDom } from "./helpers/dom-window";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// K-Note uses 24-hour times even with an English locale and a legacy 12-hour preference.
-(globalThis as { document?: unknown }).document = { documentElement: { lang: "en" } };
-const { bytes, percent, ms, clock, dateTime } = await import("../modules/settings/ui/admin/monitoring-format");
-delete (globalThis as { document?: unknown }).document;
-const { setClockPrefLocal } = await import("../modules/ui/clock");
+// Read the language from the English page before loading other UI modules.
+await test("monitoring keeps values with units and displays times in 24-hour format", async (t) => {
+  installDom(t);
+  document.documentElement.lang = "en";
+  const { bytes, percent, ms, clock, dateTime } = await import("../modules/settings/ui/admin/monitoring-format");
+  const { PAGE_LOCALE } = await import("../modules/i18n/locale-tag");
+  assert.equal(PAGE_LOCALE, "en");
+  const { setClockPrefLocal } = await import("../modules/ui/clock");
+  setClockPrefLocal("12");
+  const at = new Date(2026, 3, 7, 18, 3).getTime();
+  assert.equal(clock(at), "18:03");
+  assert.equal(dateTime(at), "2026-04-07 18:03");
+  for (const text of [bytes(12), bytes(31 * 1024 ** 2), bytes(3 * 1024 ** 4), percent(0.42), ms(12), ms(3400)]) assert.match(text, /^[\d.,]+\u00a0\S+$/, text);
+});
+
 const { UsageOverview } = await import("../modules/settings/ui/previews");
 const { UserSettingsProvider } = await import("../modules/settings/ui/user-context");
 const { ResponsiveTable } = await import("../modules/ui/ui/form-primitives");
@@ -28,14 +39,6 @@ test("without AI on the instance the quota's ring shows a dash, not the sign for
   const html = renderToStaticMarkup(createElement(UserSettingsProvider, props, createElement(UsageOverview, { quota: null })));
   assert.match(html, /–/);
   assert.doesNotMatch(html, /∞/);
-});
-
-test("monitoring keeps values with units and displays times in 24-hour format", () => {
-  setClockPrefLocal("12");
-  const at = new Date(2026, 3, 7, 18, 3).getTime();
-  assert.equal(clock(at), "18:03");
-  assert.equal(dateTime(at), "2026-04-07 18:03");
-  for (const text of [bytes(12), bytes(31 * 1024 ** 2), bytes(3 * 1024 ** 4), percent(0.42), ms(12), ms(3400)]) assert.match(text, /^[\d.,]+\u00a0\S+$/, text);
 });
 
 test("a table's column of actions, the one without a heading, stands at the row's end", () => {

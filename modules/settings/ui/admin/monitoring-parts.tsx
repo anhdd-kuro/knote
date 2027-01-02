@@ -210,14 +210,17 @@ export function useOps(load = true) {
     setBusy(true);
     setNote("");
     try {
-      const answer = await api<OpsOverview & { test?: { status: number | null; error: string | null }; sent?: unknown[] }>("/api/admin/operations", body);
-      set(answer);
-      if (answer.test)
-        setNote(answer.test.error ? t(`Test fehlgeschlagen: ${answer.test.error}`, `Test failed: ${answer.test.error}`) : "");
-      if (answer.sent) setNote(answer.sent.length === 1 ? t("1 Warnung gesendet.", "1 alert sent.") : t(`${answer.sent.length} Warnungen gesendet.`, `${answer.sent.length} alerts sent.`));
-      return !answer.test?.error;
-    } catch (e) {
-      onError((e as Error).message);
+      const { test, sent, ...overview } = await api<OpsOverview & { test?: { status: number | null; error: string | null }; sent?: unknown[] }>("/api/admin/operations", body);
+      set(overview);
+      if (test) {
+        const { status, error } = test;
+        const detail = status !== null && Number.isInteger(status) && status >= 100 && status <= 599 ? `HTTP ${status}` : t("Netzwerkfehler", "Network error");
+        setNote(error ? t(`Test fehlgeschlagen: ${detail}`, `Test failed: ${detail}`) : "");
+      }
+      if (sent) setNote(sent.length === 1 ? t("1 Warnung gesendet.", "1 alert sent.") : t(`${sent.length} Warnungen gesendet.`, `${sent.length} alerts sent.`));
+      return !test?.error;
+    } catch (error) {
+      onError(describeError({ kind: classifyError(error).kind }, t).title);
       return false;
     } finally {
       setBusy(false);

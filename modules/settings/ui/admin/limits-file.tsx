@@ -242,11 +242,11 @@ export function LimitsFile() {
             accept=".json,application/json"
             inputLabel={t("Datei mit Grenzen öffnen", "Open a file with limits")}
             disabled={busy}
-            onFiles={async ([file]) => {
+            onFiles={([file]) => busyRun(async () => {
               setText(await file.text());
               setChecked(null);
               setApplied(null);
-            }}
+            })}
           >
             <UploadSimple size={16} aria-hidden />
             {t("Datei öffnen", "Open file")}

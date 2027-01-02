@@ -88,7 +88,7 @@ test("admins see operations metrics and quotas block uploads beyond the limit", 
     await expect(admin).toHaveURL(/#settings\/instance\/monitoring\/operations$/);
     await expect(admin.getByRole("region", { name: "Warteschlangen" })).toContainText("Suchindex", { timeout: 20_000 });
     // The alerts' test and check use the stored address: not while another one stands in the field.
-    const alerts = admin.locator("form.mon-form").filter({ hasText: "Webhook-Adresse" });
+    const alerts = admin.locator("form").filter({ hasText: "Webhook-Adresse" });
     const address = alerts.getByLabel("Webhook-Adresse");
     const save = alerts.locator("button[type=submit]");
     const sendTest = alerts.getByRole("button", { name: "Test senden" });

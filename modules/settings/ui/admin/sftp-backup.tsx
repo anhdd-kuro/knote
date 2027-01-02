@@ -113,7 +113,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
       document.removeEventListener("visibilitychange", visible);
     };
   }, [runId, setState, notifyChange]);
-  const act = async (key: string, body: Record<string, unknown>) => {
+  const act = async (key: string, body: NonNullable<Parameters<typeof api>[1]>) => {
     setBusy(key);
     setNote("");
     const work = async () => {

@@ -100,7 +100,7 @@ export function PersonDirectoryGroups({ user }: { user: Pick<User, "id" | "name"
   const inputId = useId(),
     listId = useId(),
     hintId = useId();
-  const { data: view, error, reload: refresh } = useLoad(async () => personView.parse(await mutate({ action: "admin.directoryGroups", userId: user.id })), { key: user.id, onError });
+  const { data: view, error, reload: refresh } = useLoad(async () => personView.parse(await mutate({ action: "admin.directoryGroups", userId: user.id })), { key: user.id, report: (cause) => onError(adminRequestError(cause, t)) });
   const { busy, change } = useMembershipChange(refresh);
   const trimmed = name.trim();
   const has = !!view?.groups.some((g) => g.name.toLowerCase() === trimmed.toLowerCase() && g.removable);
@@ -215,7 +215,7 @@ export function DirectoryMembersDialog({ name, onClose }: { name: string; onClos
     if (!people) ensure("people");
   }, [people, ensure]);
   useAbortableTask(loadPeople, { onError: (e) => onError(adminRequestError(e, t)) });
-  const { data: info, error, reload: refresh } = useLoad(async () => groupInfo.parse(await mutate({ action: "admin.directoryGroupMembers", name })), { key: name, onError });
+  const { data: info, error, reload: refresh } = useLoad(async () => groupInfo.parse(await mutate({ action: "admin.directoryGroupMembers", name })), { key: name, report: (cause) => onError(adminRequestError(cause, t)) });
   const { busy, change } = useMembershipChange(refresh);
   const groupName = info?.name ?? name;
   const inGroup = new Set((info?.members || []).filter((m) => m.removable).map((m) => m.userId));

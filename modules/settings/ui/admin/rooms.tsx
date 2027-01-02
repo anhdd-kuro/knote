@@ -47,7 +47,7 @@ export default function RoomsSection() {
         <AdminLoading />
       </LoadState>
     );
-  const post = (body: Record<string, unknown>) =>
+  const post = (body: NonNullable<Parameters<typeof api>[1]>) =>
     run(async () => {
       setData(await api<Data>("/api/rooms/admin", body));
       return true;

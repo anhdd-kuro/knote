@@ -180,11 +180,11 @@ export function SettingsFile() {
             accept=".json,application/json"
             inputLabel={t("Datei mit Einstellungen öffnen", "Open a file with settings")}
             disabled={busy}
-            onFiles={async ([file]) => {
+            onFiles={([file]) => busyRun(async () => {
               setText(await file.text());
               setChecked(null);
               setApplied(null);
-            }}
+            })}
           >
             <UploadSimple size={16} aria-hidden />
             {t("Datei öffnen", "Open file")}

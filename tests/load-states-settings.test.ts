@@ -3,32 +3,15 @@
 // server that answers, refuses or does not answer at all.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { Window } from "happy-dom";
+import { win } from "./helpers/react-page";
+import { z } from "zod";
 import type { Bootstrap } from "../modules/shared/types";
 
-registerHooks({ load: (url, context, next) => (url.endsWith(".css") ? { format: "module", source: "", shortCircuit: true } : next(url, context)) });
-
-const win = new Window({ url: "https://flowplan.test/" });
-win.document.documentElement.lang = "de";
-for (const key of ["document", "location", "history", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLSelectElement", "HTMLFormElement", "FormData", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver"] as const)
+for (const key of ["history", "HTMLSelectElement", "HTMLFormElement", "FormData"] as const)
   Object.assign(globalThis, { [key]: win[key] });
-Object.assign(globalThis, {
-  matchMedia: win.matchMedia.bind(win),
-  window: win,
-  EventTarget: win.EventTarget,
-  getComputedStyle: win.getComputedStyle.bind(win),
-  requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
-  cancelAnimationFrame: (handle: number) => clearTimeout(handle),
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-  IS_REACT_ACT_ENVIRONMENT: true,
-});
 
-type Body = Record<string, string | object>;
+const requestBody = z.object({ action: z.string().optional(), settings: z.record(z.string(), z.json()).optional() });
+type Body = z.infer<typeof requestBody>;
 type Reply = object | null;
 class Refused extends Error {
   constructor(public status = 500, message = "boom") {
@@ -41,7 +24,7 @@ const never = () => new Promise<never>(() => {});
 let server: (url: string, body: Body) => Reply | Promise<Reply> = () => ({});
 const asked: { url: string; body: Body }[] = [];
 globalThis.fetch = async (url, init) => {
-  const body: Body = init?.body ? JSON.parse(String(init.body)) : {};
+  const body = requestBody.parse(init?.body ? JSON.parse(String(init.body)) : {});
   asked.push({ url: String(url), body });
   const answer = await server(String(url), body);
   if (answer === unreachable) throw unreachable;
@@ -124,7 +107,8 @@ test("useLoad: the newest request counts, and a failed refresh keeps what is sho
   await act(async () => root.render(h(Probe, { name: "a" })));
   assert.deepEqual([state.data, state.error], [null, null], "running");
   await act(async () => waiting[0].reject(new Error("no")));
-  assert.equal((state.error as Error).message, "no");
+  assert.ok(state.error instanceof Error);
+  assert.equal(state.error.message, "no");
   const reloads: Promise<void>[] = [];
   // Two tries, the older one answers last.
   await act(async () => { reloads.push(state.reload()); });
@@ -235,20 +219,19 @@ test("lists of the settings: loading, failed and empty are three things", async 
 });
 
 test("sections of one's own settings: a failed load says so and can be tried again", async () => {
-  for (const [path, url] of [
-    ["../modules/settings/ui/user/meetings", "/api/meetings/settings"],
-    ["../modules/settings/ui/user/security", "/api/security"],
-    ["../modules/settings/ui/user/sharing", "/api/sharing"],
-  ]) {
-    const Section = (await import(path)).default as React.ComponentType;
+  for (const [Section, url] of [
+    [(await import("../modules/settings/ui/user/meetings")).default, "/api/meetings/settings"],
+    [(await import("../modules/settings/ui/user/security")).default, "/api/security"],
+    [(await import("../modules/settings/ui/user/sharing")).default, "/api/sharing"],
+  ] as const) {
     server = (to) => (to.startsWith(url) ? new Refused() : {});
     const close = await show(inSettings(h(Section)));
-    assert.ok(button(AGAIN), path);
+    assert.ok(button(AGAIN), url);
     const before = asked.filter((r) => r.url.startsWith(url)).length;
     server = (to) => (to.startsWith(url) ? never() : {});
     await press(AGAIN);
-    assert.equal(asked.filter((r) => r.url.startsWith(url)).length, before + 1, path);
-    assert.equal(button(AGAIN), undefined, path);
+    assert.equal(asked.filter((r) => r.url.startsWith(url)).length, before + 1, url);
+    assert.equal(button(AGAIN), undefined, url);
     await close();
   }
 });
@@ -261,7 +244,7 @@ test("the workspace's groups, invitations and connected apps: a failed load is n
     [(await import("../modules/settings/ui/user/groups")).default, "/api/settings?", /Noch keine Gruppen/, workspace],
     [(await import("../modules/settings/ui/user/members")).default, "/api/settings?", /Keine offenen Einladungen/, workspace],
     [Apps, "/api/oauth/apps", /Keine verbundenen Apps/, { apps: [], available: "yes" }],
-  ] as [React.ComponentType, string, RegExp, Reply][]) {
+  ] as const) {
     server = (to) => (to.startsWith(url) ? new Refused() : {});
     const close = await show(inSettings(h(Section)));
     assert.doesNotMatch(text(), empty);
@@ -353,7 +336,11 @@ test("an extension's settings: a number is typed freely, saved as a number, and 
   let refuse = false;
   server = (url) => (url === "/api/command" ? (refuse ? new Refused(400, "Geht nicht.") : {}) : { plugins: [plugin] });
   const close = await show(h(PluginSettings, { workspaceId: "w", owner: true, pages: [], onError: () => {} }));
-  const field = () => document.getElementById("plugin-x-step") as HTMLInputElement;
+  const field = () => {
+    const input = document.getElementById("plugin-x-step");
+    assert.ok(input instanceof HTMLInputElement);
+    return input;
+  };
   await type(field(), "");
   assert.equal(field().value, "", "emptied, not 0");
   await submitOf(field());
@@ -376,7 +363,7 @@ test("meeting settings say in their group that a change was saved, or why not", 
   const Section = (await import("../modules/settings/ui/user/meetings")).default;
   const stored = { instructions: "general", prompt: "", retention: "delete", retentionDays: 30, consentRequired: false, consentText: "", glossary: "", languages: [], results: { mode: "off", types: [], taskDatabaseId: null }, defaultConsentText: "", transcription: true };
   let refuse = false;
-  server = (_, body) => (body.settings ? (refuse ? new Refused(400, "Nicht erlaubt.") : { ...stored, ...(body.settings as object) }) : stored);
+  server = (_, body) => (body.settings ? (refuse ? new Refused(400, "Nicht erlaubt.") : { ...stored, ...body.settings }) : stored);
   const close = await show(inSettings(h(Section)));
   const consent = () => document.querySelector<HTMLElement>("#consent [role=switch]")!;
   await act(async () => consent().click());
@@ -399,7 +386,8 @@ test("automatic links: a refused save marks the incomplete rules and goes to the
   assert.equal(document.querySelector("[aria-invalid=true]"), null, "a new rule is only unfinished");
   await submit();
   assert.match(text(), /Das Muster fehlt\./);
-  const field = document.activeElement as HTMLInputElement;
+  const field = document.activeElement;
+  assert.ok(field instanceof HTMLInputElement);
   assert.equal(field.getAttribute("aria-invalid"), "true");
   assert.match(document.getElementById(field.getAttribute("aria-describedby")!)!.textContent!, /Das Muster fehlt\./);
   await close();
@@ -409,7 +397,8 @@ test("an emptied display name shows the one that still counts", async () => {
   const { ProfileNameRow } = await import("../modules/auth/ui/account-security");
   const before = asked.length;
   const close = await show(h(ProfileNameRow, { name: "Ada", onRenamed: () => {} }));
-  const field = document.getElementById("profile-name") as HTMLInputElement;
+  const field = document.getElementById("profile-name");
+  assert.ok(field instanceof HTMLInputElement);
   await type(field, "  ");
   await act(async () => { field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
   assert.equal(field.value, "Ada");
@@ -428,9 +417,9 @@ test("a customer's reply: said to have arrived, and a lost connection in the pag
   assert.match(text(), /Der Server ist gerade nicht erreichbar/);
   assert.doesNotMatch(text(), /Failed to fetch/);
   assert.equal(field.value, "Er druckt wieder.");
-  server = () => ticket;
+  server = () => ({ ...ticket, messages: [{ id: "reply", body: field.value, team: false, created_at: 2 }] });
   await submit();
-  assert.match(document.querySelector(".ticket-reply [role=status]")!.textContent!, /Deine Antwort ist beim Team\./);
+  assert.match(field.closest("form")!.querySelector("[role=status]")!.textContent!, /Deine Antwort ist beim Team\./);
   assert.equal(document.activeElement, field);
   assert.equal(field.value, "");
   await close();
@@ -472,7 +461,7 @@ test("links that no longer work lead somewhere", async () => {
 test("an invitation that did not load can be loaded again", async () => {
   const { InvitationAnswer: Answer } = await import("../modules/scheduling/ui/invitation-answer");
   server = () => new Refused(503);
-  const close = await show(h(Answer as React.ComponentType<{ token: string }>, { token: "t" }));
+  const close = await show(h(Answer, { token: "t" }));
   server = () => ({ title: "Planung", organizer: "", status: "cancelled", agenda: "", startsAt: 1, duration: 30, timeZone: "UTC", response: null, poll: null, join: null });
   await press(AGAIN);
   assert.match(text(), /Planung/);
@@ -515,13 +504,15 @@ test("the reach of a tag: without an answer nothing is promised and nothing can 
   await close();
 });
 
-test("a public form sent without its script posts, never into the address", async () => {
+test("before scripts load, a form stays put and a ticket only posts to the fallback", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { FormFlow } = await import("../modules/forms/ui/form-flow");
   const { formConfigSchema } = await import("../modules/database-model/form-settings");
   const TicketClient = (await import("../modules/forms/ui/ticket-client")).default;
   const form = renderToStaticMarkup(h(FormFlow, { submitLabel: "Senden", fields: [], config: formConfigSchema.parse({}), internal: false, members: [], related: {}, onSubmit: async () => {} }));
   const ticket = renderToStaticMarkup(h(TicketClient, { token: "t", brand: { logo: null, name: "" }, initial: { title: "", subject: "", created_at: 1, status: [], answers: [], messages: [] } }));
-  for (const html of [form, ticket]) assert.match(html, /<form[^>]*method="post"[^>]*action="\/api\/auth\/no-script"|<form[^>]*action="\/api\/auth\/no-script"[^>]*method="post"/);
+  assert.match(form, /<form[^>]*method="dialog"/);
+  assert.match(form, /<form[^>]*action="\/api\/auth\/no-script"/);
+  assert.match(ticket, /<form[^>]*method="post"[^>]*action="\/api\/auth\/no-script"|<form[^>]*action="\/api\/auth\/no-script"[^>]*method="post"/);
   assert.match(ticket, /<noscript>/);
 });

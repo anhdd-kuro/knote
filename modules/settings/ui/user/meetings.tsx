@@ -6,6 +6,7 @@
 // the meetings are held in (#778), and the results suggested from
 // transcripts (#1317, modules/meetings/results.ts).
 // Members read, owners change.
+import { useTimeout } from "@/modules/ui/ui/browser-effects";
 import { Info } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { NumberInput } from "@/modules/ui/ui/number-field";
@@ -27,13 +28,18 @@ function MeetingSettingsForm({ workspaceId }: { workspaceId: string }) {
   const t = useT();
   const { boot, owner, onError } = useUserSettings();
   const preferences = useMeetingSettings(workspaceId, onError);
-  const { settings, read, pending, save } = preferences;
+  const { settings, read, pending, save, lastSave } = preferences;
+  useTimeout(() => lastSave.reset(), lastSave.isSuccess ? 3000 : null);
   const prompt = useMeetingTextField(preferences, "prompt");
   const glossary = useMeetingTextField(preferences, "glossary");
   const consentText = useMeetingTextField(preferences, "consentText");
   const saveState = (section: string) => {
     const keys = section === "instructions" ? ["prompt", "instructions"] : section === "audio" ? ["retention", "retentionDays"] : section === "consent" ? ["consentRequired", "consentText"] : [section];
-    return pending.some((patch) => patch && keys.some((key) => key in patch)) ? <SaveState status={{ state: "saving" }} /> : null;
+    if (pending.some((patch) => patch && keys.some((key) => key in patch))) return <SaveState status={{ state: "saving" }} />;
+    const patch = lastSave.variables;
+    if (!patch || !keys.some((key) => key in patch)) return null;
+    if (lastSave.isError) return <SaveState status={{ state: "error", error: lastSave.error.message }} />;
+    return lastSave.isSuccess ? <SaveState status={{ state: "saved" }} /> : null;
   };
   const locale = useLocale();
   // A language's name in the interface language, next to its own name.

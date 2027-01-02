@@ -36,7 +36,7 @@ test("while typing only a number that can stay as it is counts", () => {
 // "4" on the way to "45" became 5, then "55".
 test("no number field corrects its value while somebody types", () => {
   const found: string[] = [];
-  for (const file of readdirSync(new URL("../modules", import.meta.url), { recursive: true }) as string[]) {
+  for (const file of readdirSync(new URL("../modules", import.meta.url), { recursive: true, encoding: "utf8" })) {
     if (!file.endsWith(".tsx")) continue;
     const text = readFileSync(new URL(`../modules/${file}`, import.meta.url), "utf8");
     for (const m of text.matchAll(/<input\b[^<]*?type="number"[\s\S]*?onChange=\{([\s\S]*?)\}\s*(?:\/>|\n\s*[a-zA-Z-]+=|[a-zA-Z-]+=)/g))

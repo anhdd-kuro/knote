@@ -169,7 +169,7 @@ for (const Panel of [SettingsFile, LimitsFile]) {
     await click("Apply");
     assert.deepEqual(writes, [true, false, false]);
     assert.equal(button("Apply").disabled, true);
-    assert.match(document.body.textContent, /1 changes applied/);
+    assert.match(document.body.textContent, /1 change applied/);
   });
 }
 

@@ -4,11 +4,8 @@
 // calendar-touch.spec.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import "./helpers/react-page";
 
-const win = new Window({ url: "https://flowplan.test/" });
-Object.assign(globalThis, { window: win, EventTarget: win.EventTarget, document: win.document, HTMLElement: win.HTMLElement, HTMLInputElement: win.HTMLInputElement, Element: win.Element, Node: win.Node, Event: win.Event, KeyboardEvent: win.KeyboardEvent, FocusEvent: win.FocusEvent, MouseEvent: win.MouseEvent });
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
@@ -26,14 +23,14 @@ const key = (name: string) => act(async () => { field().dispatchEvent(new Keyboa
 const leave = () => act(async () => field().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
 
 // A field whose owner keeps the value, as every caller does.
-async function show(props: Record<string, unknown>, start: number | null) {
+async function show(props: Omit<React.ComponentProps<typeof NumberInput>, "value" | "onValue">, start: number | null) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const taken: (number | null)[] = [];
   let set!: (value: number | null) => void;
   const Owner = () => {
     const [value, setValue] = React.useState(start);
     set = setValue;
-    return React.createElement(NumberInput, { ...props, value, onValue: (n: number | null) => (taken.push(n), setValue(n)) } as React.ComponentProps<typeof NumberInput>);
+    return React.createElement(NumberInput, { ...props, value, empty: props.empty ?? false, onValue: (n: number | null) => (taken.push(n), setValue(n)) });
   };
   await act(async () => root.render(React.createElement(Owner)));
   return { taken, elsewhere: (value: number | null) => act(async () => set(value)), close: () => act(async () => root.unmount()) };

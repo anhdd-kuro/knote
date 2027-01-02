@@ -238,15 +238,15 @@ export default function GroupsSection() {
                 <input
                   type="checkbox"
                   checked={!!settings?.groupMembers.some((g) => g.group_id === groupId && g.user_id === m.id)}
-                  onChange={settingsHandler(async (e) => {
+                  onChange={(e) => {
                     const enabled = e.target.checked;
                     setSavedIn(groupId);
-                    await run(async () => {
+                    run(async () => {
                       await mutate({ action: "group.member", workspaceId: boot.workspace.id, groupId, userId: m.id, enabled });
                       await reload();
                       if (groupId && ssoVia(m.id, groupId)) showToast({ text: ssoNotice });
                     });
-                  }, onError)}
+                  }}
                 />
                 <Avatar name={m.name} userId={m.id} />
                 <span>

@@ -1041,7 +1041,7 @@
       "to": [
         "tests/browser/admin-operations.spec.ts"
       ],
-      "note": "Fork setup (07582a060): the URLs it checks name the fork's repository anhdd-kuro/knote. Layering: request-metrics.ts moved from modules/platform to modules/admin, so the import path differs. Sync 2fbe7c77: Fork comment; upstream's phone settings list step kept."
+      "note": "Find the alerts form by its label in the modular administration page."
     },
     {
       "from": "tests/browser/error-details.spec.ts",
@@ -40734,7 +40734,7 @@
       "to": [
         "tests/my-security.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Use contextual typing to check Identity values without casts."
+      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Use contextual typing to check Identity values without casts. Validate the token identifier before changing its creation date."
     },
     {
       "from": "tests/my-task-assign.test.ts",
@@ -124821,6 +124821,49 @@
         "modules/app-shell/watch-workspace.ts"
       ],
       "note": "Seed the tree refresh interval on a workspace’s first subscription even when another workspace already started the timer. Keep the current deadline while other tabs of that workspace remain connected."
+    },
+    {
+      "from": "tests/load-states-settings.test.ts",
+      "names": [],
+      "to": [
+        "tests/load-states-settings.test.ts"
+      ],
+      "note": "Check pre-hydration native submit prevention on forms and the POST fallback on tickets. Validate request fields with Zod, use the German React test page and load typed sections directly. Keep the controlled responses for pending loads, failures and retries."
+    },
+    {
+      "from": "tests/number-field-component.test.ts",
+      "names": [],
+      "to": [
+        "tests/number-field-component.test.ts"
+      ],
+      "note": "Provide typed DOM globals and dispatch key events inside React act. Use the shared React DOM fixture and the number input’s props for the owner and empty state."
+    },
+    {
+      "from": "tests/settings-faults.test.ts",
+      "names": [],
+      "to": [
+        "tests/settings-faults.test.ts"
+      ],
+      "note": "Use K-Note's fixed 24-hour time and ISO date even with a legacy 12-hour preference. Keep nonbreaking unit checks and typed settings fixtures. Load monitoring under an English document in the shared DOM fixture and check that the requested locale is active."
+    },
+    {
+      "from": "modules/ui/ui/number-field.tsx",
+      "names": [
+        "Props"
+      ],
+      "to": [
+        "modules/ui/ui/number-field.tsx",
+        "tests/admin-preferences-actions.test.ts"
+      ],
+      "note": "A failed admin save can be retried on blur while a successful Enter commit is only submitted once."
+    },
+    {
+      "from": "tests/number-field.test.ts",
+      "names": [],
+      "to": [
+        "tests/number-field.test.ts"
+      ],
+      "note": "Read UTF-8 module paths through the typed recursive file API."
     }
   ]
 }

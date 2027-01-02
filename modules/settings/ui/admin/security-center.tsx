@@ -939,14 +939,15 @@ function Events({ first, act, busy }: { first: EventPage; act: Act; busy: boolea
     if (!before) setPage(null);
     try {
       const query = new URLSearchParams({ events: "1", severity: next.severity, kind: next.kind });
-    if (before) query.set("before", String(before));
+      if (before) query.set("before", String(before));
       const answer = await api<EventPage>(`${URL}?${query}`);
       if (request !== asked.current) return;
       setPage(before ? { events: [...shown.events, ...answer.events], more: answer.more } : answer);
     } catch (e) {
       if (request !== asked.current) return;
-      if (before) onError((e as Error).message);
-      else setFailed(e);
+      const message = adminRequestError(e, t);
+      onError(message);
+      if (!before) setFailed(new Error(message));
     } finally {
       if (request === asked.current) setLoading(false);
     }

@@ -209,7 +209,7 @@ export function InstanceNumber({
   return (
     <SettingRow id={id} label={label} description={description}>
       <SaveState status={status} />
-      <NumberInput id={id} value={stored} disabled={status.state === "saving"} unit={unit} min={min} max={max} placeholder={placeholder} fallback={fallback} onCommit={(value) => run(() => save({ [field]: value }))} />
+      <NumberInput id={id} value={stored} disabled={status.state === "saving"} retryOnLeave={status.state === "error"} unit={unit} min={min} max={max} placeholder={placeholder} fallback={fallback} onCommit={(value) => run(() => save({ [field]: value }))} />
     </SettingRow>
   );
 }
@@ -226,6 +226,7 @@ export function NumberInput({
   fallback,
   label,
   disabled,
+  retryOnLeave,
   onCommit,
 }: {
   id?: string;
@@ -238,12 +239,14 @@ export function NumberInput({
   // Without a row label (e.g. in a table).
   label?: string;
   disabled?: boolean;
+  retryOnLeave?: boolean;
   onCommit: (value: number | null) => void;
 }) {
   return (
     <span className="number-field inline-flex items-center [background:var(--bg)] overflow-hidden">
       <NumberEntry
         disabled={disabled}
+        retryOnLeave={retryOnLeave}
         id={id}
         min={min}
         max={max}

@@ -44,7 +44,7 @@ export default function PushSection() {
   const t = useT();
   const docs = useDocs();
   const { onError } = useAdmin();
-  const { data: status, error, reload, set: setStatus } = useLoad(() => api<PushStatus>("/api/admin/push"), { onError });
+  const { data: status, error, reload, set: setStatus } = useLoad(() => api<PushStatus>("/api/admin/push"), { report: (cause) => onError(adminRequestError(cause, t)) });
   const [checking, setChecking] = useState(false);
   const [rotating, setRotating] = useState<null | "ask" | "busy">(null);
   const [immediate, setImmediate] = useState(false);
@@ -54,7 +54,7 @@ export default function PushSection() {
       setStatus(await api<PushStatus>("/api/admin/push", { action: "check" }));
       return true;
     } catch (e) {
-      onError((e as Error).message);
+      onError(adminRequestError(e, t));
       return false;
     } finally {
       setChecking(false);

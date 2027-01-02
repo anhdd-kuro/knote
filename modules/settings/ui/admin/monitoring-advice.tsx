@@ -6,6 +6,7 @@
 // Tagen"; anomalies offer their numbers for a bug report. Below, the
 // thresholds and a switch per rule. The landing page's strip shows the same
 // recommendations as notices.
+import { adminRequestError } from "../admin-directory";
 import { monitoringCardBody } from "./monitoring-card-body";
 import { useState } from "react";
 import { ArrowSquareOut, Lightbulb } from "@phosphor-icons/react";
@@ -93,7 +94,7 @@ export function Recommendations({ data, onChange }: { data: Recommendations; onC
       onChange();
       return true;
     } catch (e) {
-      onError((e as Error).message);
+      onError(adminRequestError(e, t));
       return false;
     } finally {
       setBusy(false);

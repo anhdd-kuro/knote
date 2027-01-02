@@ -170,10 +170,12 @@ function SettingsScreen(props: UserSettingsProps) {
   // An instance section's data starts loading with the address, not only
   // once the section's code has arrived and mounted (it shares this request).
   const ensureAdmin = useAdminOrNull()?.ensure;
-  const instanceSection = found?.area === "admin" && !OWN_DATA.has(found.id) ? found.id : null;
-  const preloadData = async () => {
+  const instanceSection = found?.area === "admin" && !OWN_DATA.has(found.id) ? String(found.id) : null;
+  // A failed request updates the admin context. Only a change of section
+  // or administrator should preload it again before an explicit retry.
+  const preloadData = useCallback(async () => {
     if (instanceSection) ensureAdmin?.(...viewsOf(instanceSection));
-  };
+  }, [instanceSection, ensureAdmin]);
   useAbortableTask(preloadData, { onError: (error) => props.onError(error.message) });
   // The instance's addresses are for admins: everyone else gets the start page.
   const refused = route.area === "admin" && !admin;

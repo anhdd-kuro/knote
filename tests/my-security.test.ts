@@ -79,7 +79,7 @@ test("API tokens: open without an end or unused for three months, each counted o
   await command(finn, { action: "token.create", name: "Mit Ende", scope: "read", days: 90 });
   assert.equal((await tokens())?.state, "ok");
   // Without an end and never used since: one token, one point.
-  const old = ((await command(finn, { action: "token.create", name: "Alt", scope: "read", days: null })) as { id: string }).id;
+  const old = createdResult(await command(finn, { action: "token.create", name: "Alt", scope: "read", days: null })).id;
   await run("UPDATE api_tokens SET created_at=? WHERE id=?", Date.now() - 100 * 86400_000, old);
   assert.deepEqual([(await tokens())?.state, (await tokens())?.count], ["todo", 1]);
 });

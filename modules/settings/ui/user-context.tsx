@@ -126,13 +126,13 @@ function UserSettingsSession({ children, ...props }: ProviderProps) {
     reload,
   } = useLoad<WorkspaceSettingsData | null>(async () => (owner ? await api<WorkspaceSettingsData>(`/api/settings?workspace=${boot.workspace.id}`) : null), { key: `${boot.workspace.id} ${owner}`, onError });
   const act = useCallback(
-    async (b: Record<string, unknown>) => {
+    async (b: z.core.$loose["in"]) => {
       try {
         await mutate({ workspaceId: boot.workspace.id, ...b });
         await reload();
         return true;
       } catch (e) {
-        onError((e as Error).message);
+        onError(settingsError(e));
         return false;
       }
     },

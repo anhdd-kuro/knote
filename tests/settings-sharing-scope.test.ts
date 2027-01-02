@@ -136,5 +136,10 @@ test("a failed load of “Only mine” after switching back never shows its earl
   await answer("/api/sharing?scope=mine", null);
   assert.doesNotMatch(host.textContent ?? "", /You have not shared anything/);
   assert.equal(host.querySelector(".sharing-list"), null);
-  assert.equal(errors.length, 1);
+  const retry = host.querySelector<HTMLButtonElement>("[role=alert] button");
+  assert.ok(retry);
+  assert.deepEqual(errors, []);
+  await act(async () => retry.click());
+  await answer("/api/sharing?scope=mine", overview("mine", [row(["Restored"])]));
+  assert.match(host.querySelector(".sharing-list")?.textContent ?? "", /Restored/);
 });

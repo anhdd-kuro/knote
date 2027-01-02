@@ -3128,8 +3128,8 @@
       "fork": "e94a8c182a305f89e0927f7144518961d72feaaa"
     },
     "tests/browser/admin-operations.spec.ts": {
-      "upstream": "94e7f15c08fb049a0275ed038a8d770f77ab6149",
-      "fork": "2336a410d7c7c5dae5ab3c70e57b2e892a1d9b8c"
+      "upstream": "c0657ac2fca1bb6e162bb7f95014c8bad0be27ce",
+      "fork": "c55f4df15d497fa180944e93859318b790ed0e09"
     },
     "tests/browser/admin-push.spec.ts": {
       "upstream": "77351f2a8f7af9288c207c7b92cb2fdcbbac1307",
@@ -9164,8 +9164,8 @@
       "fork": "608fc4ad1f71ccd9616a29b388b162f65edeffef"
     },
     "tests/my-security.test.ts": {
-      "upstream": "9859df1c4e17796599faf2bed661949d00b86952",
-      "fork": "4d00d5324dc3f5819840177833c2c55f2703ee63"
+      "upstream": "d58d509405abc7c2bfe278c772e331fa5f6044d7",
+      "fork": "a57581a6f0072ea3b37f78e6d52178771cafbcec"
     },
     "tests/my-task-assign.test.ts": {
       "upstream": "eed622f5c867b443910f5cf839d4c6b7931d2ab0",
@@ -11910,6 +11910,22 @@
     "tests/zod-no-eval.test.ts": {
       "upstream": "3898effdb343afa3bc6faa949ab911fda18d20b5",
       "fork": "83f34a18813165f9bd869228277d1054c383a7ca"
+    },
+    "tests/number-field-component.test.ts": {
+      "upstream": "39511fbe6c6762f5a2146f41e129592346dc88ed",
+      "fork": "279873d01c9e1e05e507abc68e38201c79f72fff"
+    },
+    "tests/load-states-settings.test.ts": {
+      "upstream": "9db028991a15001242b69bec7e23a67e8053e83a",
+      "fork": "b05c98dd8f1d3e15fe41af207ec890ee1f1a5ede"
+    },
+    "tests/settings-faults.test.ts": {
+      "upstream": "591fb4cf70e9d575056501cb09617123f7356203",
+      "fork": "d4b24bbebc63d3701bd0f6f6fd402b5a90d9822a"
+    },
+    "tests/number-field.test.ts": {
+      "upstream": "3f9140123a0ce006d759ffcdd73e1f92174abfa1",
+      "fork": "30f502036001776833ace537c254eb0f73227e03"
     }
   }
 }

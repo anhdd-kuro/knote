@@ -3,6 +3,7 @@
 // modules/flowlets/flowlets.ts): whether the instance allows them, which network
 // origins they may reach (FLOWLETS_NETWORK=off keeps them off the network
 // regardless) and a switch per Flowlet that blocks it everywhere.
+import { adminRequestError } from "../admin-directory";
 import { useId, useState } from "react";
 import { PuzzlePiece } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -88,7 +89,7 @@ export function FlowletAdminSettings() {
                     aria-label={`${row.blocked ? t("Freigeben", "Unblock") : t("Sperren", "Block||account")}: ${row.name}`}
                     onClick={() => {
                       setError("");
-                      api("/api/command", { action: "admin.flowlet.block", pluginId: row.id, blocked: !row.blocked }).then(load, (e: Error) => setError(e.message));
+                      api("/api/command", { action: "admin.flowlet.block", pluginId: row.id, blocked: !row.blocked }).then(load, (e) => setError(adminRequestError(e, t)));
                     }}
                   >
                     {row.blocked ? t("Freigeben", "Unblock") : t("Sperren", "Block||account")}

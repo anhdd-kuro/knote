@@ -47,7 +47,7 @@ export default function BrandingSettings() {
   const t = useT();
   const { onError, data } = useAdminData();
   const { data: view, error, reload, set: setView } = useLoad(loadBranding, { onError });
-  const call = async (body: Record<string, unknown>) => {
+  const call = async (body: NonNullable<Parameters<typeof api>[1]>) => {
     try {
       setView(await api<AdminBranding>("/api/command", body));
       return true;

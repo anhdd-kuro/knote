@@ -19,6 +19,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "def
     // Also hands on what is within the range while typing: for a draft
     // whose save button, preview or "discard?" waits for the change.
     live?: boolean;
+    retryOnLeave?: boolean;
   } & (
     | { empty: boolean; onValue: (value: number | null) => void }
     | { empty?: false; onValue: (value: number) => void }
@@ -30,7 +31,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "def
 type Draft = { text: string; before: number | null; sent?: number | null; done?: boolean };
 const shown = (value: number | null) => (value === null ? "" : String(value));
 
-export function NumberInput({ value, min, max, whole = true, empty = false, fallback, live = false, onValue, onBlur, onKeyDown, ...props }: Props) {
+export function NumberInput({ value, min, max, whole = true, empty, fallback, live = false, retryOnLeave = false, onValue, onBlur, onKeyDown, ...props }: Props) {
   // Not NaN either: it never equals itself and would render without end.
   const stored = Number.isFinite(value) ? value! : null;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -41,25 +42,44 @@ export function NumberInput({ value, min, max, whole = true, empty = false, fall
     else if (draft && stored !== draft.sent) setDraft({ ...draft, before: stored });
   }
   const range = { min, max, whole };
-  const hand = onValue as (value: number | null) => void;
+  const hand = useCallback((n: number | null) => {
+    if (n !== null) onValue(n);
+    else if (empty) onValue(null);
+  }, [empty, onValue]);
   const commit = useCallback(() => {
-    if (!draft || draft.done) return;
+    if (!draft || (draft.done && !retryOnLeave)) return;
     const next = settledNumber(draft.text, draft.before, fallback ?? (empty ? null : draft.before), { min, max, whole });
     if (next === stored || next === draft.sent || (next === null && !empty)) return setDraft(null);
     setDraft({ ...draft, text: shown(next), done: true });
     hand(next);
-  }, [draft, stored, fallback, empty, hand, min, max, whole]);
+  }, [draft, stored, fallback, empty, hand, min, max, whole, retryOnLeave]);
+  const input = useRef<HTMLInputElement | null>(null);
   const latest = useRef<(() => void) | null>(null);
   useLayoutSync(() => {
-    if (draft && !draft.done) latest.current = commit;
-    else latest.current = null;
+    const field = input.current;
+    if (!field || !draft || draft.done) {
+      latest.current = null;
+      return;
+    }
+    latest.current = () => {
+      if (field.validity.badInput) field.value = "";
+      commit();
+    };
   }, [commit, draft]);
   const field = useCallback((el: HTMLInputElement | null) => {
-    if (el) return () => latest.current?.();
+    input.current = el;
+    if (el) return () => {
+      input.current = null;
+      latest.current?.();
+    };
   }, [latest]);
   // A text the browser cannot read ("-") counts as no entry and goes.
   const leave = (input: HTMLInputElement) => {
     if (input.validity.badInput) input.value = "";
+    // Enter, blur and the panel unmount can all happen before React renders
+    // the settled draft. Consume its pending save on the first of them.
+    if (!latest.current && !draft?.done) return;
+    latest.current = null;
     commit();
   };
   return (

@@ -54,7 +54,7 @@ export function BannersSection() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const ask = async (body: Record<string, unknown>) => (await api<{ banners: AdminBanner[] }>("/api/admin/operations", body)).banners;
+  const ask = async (body: NonNullable<Parameters<typeof api>[1]>) => (await api<{ banners: AdminBanner[] }>("/api/admin/operations", body)).banners;
   const { data: banners, error: failed, reload, set: setBanners } = useLoad(() => ask({ action: "banners.list" }), { onError: setError });
   const act = async (body: BannerAction, confirm?: () => Promise<boolean>) => {
     if (pending.current) return;
@@ -345,10 +345,9 @@ export function BannersSection() {
                   type="button"
                   className="text-button admin-banner-delete"
                   aria-label={`${t("Löschen", "Delete")}: ${name}`}
-                  onClick={async () => {
-                    if (await confirmDanger(t("Banner löschen? Er verschwindet sofort für alle; die Zahlen dazu gehen mit.", "Delete the banner? It disappears for everyone right away; its numbers go with it."), t("Löschen", "Delete")))
-                      act({ action: "banners.delete", id: b.id }).catch(console.error);
-                  }}
+                  onClick={() => act({ action: "banners.delete", id: b.id }, () =>
+                    confirmDanger(t("Banner löschen? Er verschwindet sofort für alle; die Zahlen dazu gehen mit.", "Delete the banner? It disappears for everyone right away; its numbers go with it."), t("Löschen", "Delete"))
+                  )}
                 >
                   {t("Löschen", "Delete")}
                 </button>
