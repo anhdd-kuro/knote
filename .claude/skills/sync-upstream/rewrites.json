@@ -25466,6 +25466,17 @@
     {
       "from": "app/globals.css",
       "names": [
+        ".loading-content"
+      ],
+      "to": [
+        "modules/app-shell/ui/page-view/shell-screens.tsx"
+      ],
+      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
         ".history-item-icon"
       ],
       "to": [
@@ -27567,6 +27578,18 @@
       ],
       "to": [
         "modules/settings/ui/user/account.tsx"
+      ],
+      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".account-form-actions"
+      ],
+      "to": [
+        "modules/auth/ui/account-security.tsx",
+        "modules/issues/ui/issue-sync-settings.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -100772,14 +100795,6 @@
       "note": "Lint: typed fixtures and DOM globals; paths of the modules layout."
     },
     {
-      "from": "tests/database-list-icons.test.ts",
-      "names": [],
-      "to": [
-        "tests/database-list-icons.test.ts"
-      ],
-      "note": "Walks modules/ instead of components/; the trash popover is this repository's own."
-    },
-    {
       "from": "tests/file-versions.test.ts",
       "names": [],
       "to": [
@@ -122722,6 +122737,17 @@
       "note": "Apply reader width changes before paint and register the validated public widget."
     },
     {
+      "from": "app/globals.css",
+      "names": [
+        ".shared-live-status"
+      ],
+      "to": [
+        "modules/publishing/ui/shared-interactions.tsx"
+      ],
+      "note": "Tailwind: the live status span and an invisible generated copy share a grid cell so saving never shifts the buttons below it.",
+      "inlineUtilities": true
+    },
+    {
       "from": "app/admin-users.css",
       "names": [],
       "to": [
@@ -124481,8 +124507,7 @@
       "to": [
         "modules/chat/ui/people-picker.tsx"
       ],
-      "note": "Dim unavailable avatars without dimming the explanatory text and raise the search field to the touch target height.",
-      "inlineUtilities": true
+      "note": "Dim unavailable avatars without dimming the explanatory text and raise the search field to the touch target height."
     },
     {
       "from": "modules/office/ui/document/menu.tsx",
@@ -124641,15 +124666,296 @@
       "note": "Log a generic failure on PostgreSQL session reconnect without the private error string."
     },
     {
-      "from": "modules/ui/scroll-follow.ts",
+      "from": "tests/browser/calendar-colors.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/calendar-colors.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/call-ring-keys.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/call-ring-keys.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/chat-muted-row.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/chat-muted-row.spec.ts"
+      ],
+      "note": "Validate the workspace and public space from bootstrap, and creation IDs for the direct and public chats. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/dialog-layers.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/dialog-layers.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/focus-after-pages.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/focus-after-pages.spec.ts"
+      ],
+      "note": "Type database fields and views, validate the created page, and count only enabled, visible controls in the focus order. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/home-widget-details.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/home-widget-details.spec.ts"
+      ],
+      "note": "Check property and database IDs with the shared creation result helper. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/notebook-mouse.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/notebook-mouse.spec.ts"
+      ],
+      "note": "Check the created notebook ID, sheet ID and SVG element before reading the drawing width. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/public-width.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-width.spec.ts"
+      ],
+      "note": "Validate created page IDs and publication tokens for the public width checks. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/record-button.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-button.spec.ts"
+      ],
+      "note": "Type additional button fields and check the created database ID. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/record-titles-in-views.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-titles-in-views.spec.ts"
+      ],
+      "note": "Validate the user name taken from the bootstrap response. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/settings-lines.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/settings-lines.spec.ts"
+      ],
+      "note": "Use K-Note's shared Playwright timeout while retaining the upstream assertions."
+    },
+    {
+      "from": "tests/browser/shared-controls.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/shared-controls.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/surface-keys.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/surface-keys.spec.ts"
+      ],
+      "note": "Use typed database views and fields, and check creation IDs, upload URLs and the target sheet ID. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/trash-links.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/trash-links.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/whiteboard-keyboard.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/whiteboard-keyboard.spec.ts"
+      ],
+      "note": "Type the Yjs board fixtures from the whiteboard item model, leaving generated dimensions and order optional. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/call-ring-keys.test.ts",
+      "names": [],
+      "to": [
+        "tests/call-ring-keys.test.ts"
+      ],
+      "note": "Keep ring callbacks and keyboard dispatch compatible with the fork's event types."
+    },
+    {
+      "from": "tests/choice-keys.test.ts",
+      "names": [],
+      "to": [
+        "tests/choice-keys.test.ts"
+      ],
+      "note": "Provide a typed React keyboard event backed by happy-dom and check click targets. Reuse the shared DOM for keyboard events and computed styles."
+    },
+    {
+      "from": "tests/color-names.test.ts",
+      "names": [],
+      "to": [
+        "tests/color-names.test.ts"
+      ],
+      "note": "Use the sheet menu that owns the palette in this fork."
+    },
+    {
+      "from": "tests/document-html-tasks.test.ts",
+      "names": [],
+      "to": [
+        "tests/document-html-tasks.test.ts"
+      ],
+      "note": "Set the document language explicitly for German task labels. Use the shared German React test page for the document."
+    },
+    {
+      "from": "tests/early-address.test.ts",
+      "names": [],
+      "to": [
+        "tests/early-address.test.ts"
+      ],
+      "note": "Provide a typed History fixture for the fork's address handling."
+    },
+    {
+      "from": "tests/fold-summary.test.ts",
+      "names": [],
+      "to": [
+        "tests/fold-summary.test.ts"
+      ],
+      "note": "Scan the module layout and include the independent arrow in notification settings."
+    },
+    {
+      "from": "tests/ink-sheet.test.ts",
+      "names": [],
+      "to": [
+        "tests/ink-sheet.test.ts"
+      ],
+      "note": "Use typed keyboard events and assert the top sheet exists before interaction. Check that the actual toolbar control is an HTMLElement before focusing and clicking it."
+    },
+    {
+      "from": "tests/ink-size.test.ts",
+      "names": [],
+      "to": [
+        "tests/ink-size.test.ts"
+      ],
+      "note": "Use the fork's ink geometry module and preserve the serialized shape field. Check that resizing preserves the ink item type before testing its geometry."
+    },
+    {
+      "from": "tests/load-states-content.test.ts",
+      "names": [],
+      "to": [
+        "tests/load-states-content.test.ts"
+      ],
+      "note": "Provide a TanStack Query account, German DOM, virtual row memory and deterministic request and confirmation timing. Check the fork's dialog markup. Use the shared React test page, complete typed page and row fixtures, schema defaults and checked DOM elements. Keep controlled request failures for retries and refreshes."
+    },
+    {
+      "from": "tests/load-states-settings.test.ts",
+      "names": [],
+      "to": [
+        "tests/load-states-settings.test.ts"
+      ],
+      "note": "Check pre-hydration native submit prevention on forms and the POST fallback on tickets. Validate request fields with Zod, use the German React test page and load typed sections directly. Keep the controlled responses for pending loads, failures and retries."
+    },
+    {
+      "from": "tests/number-field-component.test.ts",
+      "names": [],
+      "to": [
+        "tests/number-field-component.test.ts"
+      ],
+      "note": "Provide typed DOM globals and dispatch key events inside React act. Use the shared React DOM fixture and the number input’s props for the owner and empty state."
+    },
+    {
+      "from": "tests/record-button.test.ts",
+      "names": [],
+      "to": [
+        "tests/record-button.test.ts"
+      ],
+      "note": "Assert that rejected writes provide errors while retaining the import and form checks. Check automation, press, page data and sharing replies at their boundaries. Keep extra fields for the rule-name leakage check and narrow the copied trigger to a button."
+    },
+    {
+      "from": "tests/settings-faults.test.ts",
+      "names": [],
+      "to": [
+        "tests/settings-faults.test.ts"
+      ],
+      "note": "Use K-Note's fixed 24-hour time and ISO date even with a legacy 12-hour preference. Keep nonbreaking unit checks and typed settings fixtures. Load monitoring under an English document in the shared DOM fixture and check that the requested locale is active."
+    },
+    {
+      "from": "tests/table-cell-keys.test.ts",
+      "names": [],
+      "to": [
+        "tests/table-cell-keys.test.ts"
+      ],
+      "note": "Import the keyboard helpers from their K-Note database UI module. Use an isolated DOM per test, actual DOMRect instances and the window’s scroll offset to check frozen cells."
+    },
+    {
+      "from": "tests/test-split.test.ts",
+      "names": [],
+      "to": [
+        "tests/test-split.test.ts"
+      ],
+      "note": "Cover source-path reporting for bundled and tsx test files and infer the exact three test groups without an unused import."
+    },
+    {
+      "from": "tests/trash-question.test.ts",
+      "names": [],
+      "to": [
+        "tests/trash-question.test.ts"
+      ],
+      "note": "Omit parentId when creating top-level pages. Check created identifiers, share tokens and linked pages and forms in trash previews before checking access and recovery."
+    },
+    {
+      "from": "tests/wording.test.ts",
+      "names": [],
+      "to": [
+        "tests/wording.test.ts"
+      ],
+      "note": "Check regional date formatting in the fork’s module UI, app and route sources. Keep all upstream wording checks and name K-Note in the notifications check. Read translation calls, arguments and template fragments through the Babel parser’s call expression types."
+    },
+    {
+      "from": "tests/workflow-node-summary.test.ts",
+      "names": [],
+      "to": [
+        "tests/workflow-node-summary.test.ts"
+      ],
+      "note": "Use typed workspace and display context fixtures, including a stable time zone."
+    },
+    {
+      "from": "tests/file-button.test.ts",
+      "names": [],
+      "to": [
+        "tests/file-button.test.ts"
+      ],
+      "note": "Scan all module JSX for inaccessible upload controls."
+    },
+    {
+      "from": "modules/databases/ui/database-toolbar.tsx",
       "names": [
-        "ScrollAxis",
-        "ScrollTrack"
+        "GroupChipBody"
       ],
       "to": [
-        "modules/ui/following.ts"
+        "modules/databases/ui/database-toolbar.tsx"
       ],
-      "note": "Keep the axis and track with the shared scrolling registry and re-export them to the scroll helpers."
+      "note": "Report a rejected grouping change through the shared database error handler for both pointer and keyboard selection."
+    },
+    {
+      "from": "public/sw.js",
+      "names": [
+        "offlineJson"
+      ],
+      "to": [
+        "public/sw.js"
+      ],
+      "note": "Include the current document format during periodic refresh so the server can serve pages with newer blocks."
     },
     {
       "from": "modules/ui/ui/use-load.ts",
@@ -124663,6 +124969,79 @@
       "note": "Allow a settings panel to report its own safe refusal details while the shared loader rejects stale responses."
     },
     {
+      "from": "modules/ui/ui/number-field.tsx",
+      "names": [
+        "Props"
+      ],
+      "to": [
+        "modules/ui/ui/number-field.tsx",
+        "tests/admin-preferences-actions.test.ts"
+      ],
+      "note": "A failed admin save can be retried on blur while a successful Enter commit is only submitted once."
+    },
+    {
+      "from": "modules/ui/ui/focus-after.tsx",
+      "names": [
+        "focusSoon"
+      ],
+      "to": [
+        "modules/ui/ui/focus-after.tsx",
+        "tests/home-widget-actions.test.ts"
+      ],
+      "note": "Schedule focus recovery through the browser window used by the shell and its DOM tests."
+    },
+    {
+      "from": "modules/ui/ui/icon-names.ts",
+      "names": [
+        "words"
+      ],
+      "to": [
+        "modules/ui/ui/icon-names.ts"
+      ],
+      "note": "Check the localised keywords against every icon name without widening the result type."
+    },
+    {
+      "from": "modules/editor-kit/diagram-tools.ts",
+      "names": [
+        "diagramToolbar"
+      ],
+      "to": [
+        "modules/editor-kit/diagram-tools.ts"
+      ],
+      "note": "Return the diagram download handlers to the fork’s caller without discarding the promise."
+    },
+    {
+      "from": "modules/editor-kit/dialog-marks.ts",
+      "names": [
+        "Observer",
+        "dialogMarksPlugin"
+      ],
+      "to": [
+        "modules/editor-kit/dialog-marks.ts"
+      ],
+      "note": "Check the optional ProseMirror observer and preserve its mutation result type when filtering dialog accessibility attributes."
+    },
+    {
+      "from": "modules/settings-kit/frame-tabs.ts",
+      "names": [
+        "serialize"
+      ],
+      "to": [
+        "modules/settings-kit/frame-tabs.ts"
+      ],
+      "note": "Omit unset group, pin and split properties while serialising the fork’s typed tab layout."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "exportEntries"
+      ],
+      "to": [
+        "modules/import-export/archive.ts"
+      ],
+      "note": "Use the translated blocked-account error when the fork rechecks access before streaming an archive."
+    },
+    {
       "from": "modules/notebooks/ui/ink/use-surface-sync.ts",
       "names": [
         "surfaceSync",
@@ -124674,14 +125053,12 @@
       "note": "Keep removed sheets until the unsent writer persists their latest strokes and a visible note. Close the detached writer without dropping the copy and ignore late replies for a superseded base."
     },
     {
-      "from": "modules/import-export/archive.ts",
-      "names": [
-        "exportEntries"
-      ],
+      "from": "tests/legal-links.test.ts",
+      "names": [],
       "to": [
-        "modules/import-export/archive.ts"
+        "tests/legal-links.test.ts"
       ],
-      "note": "Use the translated blocked-account error when the fork rechecks access before streaming an archive."
+      "note": "Check each returned screen for LegalFooter in all eight public TanStack route families and the booking and collection not-found components."
     },
     {
       "from": "modules/platform/db.ts",
@@ -124719,567 +125096,25 @@
       "note": "Expose the full daily allowance, shared remaining bytes and bytes used by this connection so a temporary quota pause is distinct from an oversized transfer."
     },
     {
-      "from": "public/sw.js",
+      "from": "modules/ui/scroll-follow.ts",
       "names": [
-        "offlineJson"
+        "ScrollAxis",
+        "ScrollTrack"
       ],
       "to": [
-        "public/sw.js"
+        "modules/ui/following.ts"
       ],
-      "note": "Include the current document format during periodic refresh so the server can serve pages with newer blocks."
+      "note": "Keep the axis and track with the shared scrolling registry and re-export them to the scroll helpers."
     },
     {
-      "from": "modules/mail/mail-fetch.ts",
+      "from": "modules/offline/offline-rescue-plan.ts",
       "names": [
-        "Progress",
-        "saveNew",
-        "check"
+        "rescueReadme"
       ],
       "to": [
-        "modules/mail/mail-fetch.ts"
+        "modules/offline/offline-rescue-plan.ts"
       ],
-      "note": "Reset per-message retries at each MIME checkpoint in the database and the running check. Skip an attachment over the decoded upload limit and continue with the remaining parts."
-    },
-    {
-      "from": "modules/mail/mail-app/moved.ts",
-      "to": [
-        "modules/mail/mail-app/moved.ts"
-      ],
-      "names": [
-        "MovedMail"
-      ],
-      "note": "Keep the original count so Undo can detect missing messages."
-    },
-    {
-      "from": "modules/workspaces/workspace-live.ts",
-      "names": [
-        "watchWorkspace",
-        "ensureTimer"
-      ],
-      "to": [
-        "modules/workspaces/workspace-live.ts",
-        "modules/app-shell/watch-workspace.ts"
-      ],
-      "note": "Seed the tree refresh interval on a workspace’s first subscription even when another workspace already started the timer. Keep the current deadline while other tabs of that workspace remain connected."
-    },
-    {
-      "from": "tests/load-states-settings.test.ts",
-      "names": [],
-      "to": [
-        "tests/load-states-settings.test.ts"
-      ],
-      "note": "Check pre-hydration native submit prevention on forms and the POST fallback on tickets. Validate request fields with Zod, use the German React test page and load typed sections directly. Keep the controlled responses for pending loads, failures and retries."
-    },
-    {
-      "from": "tests/number-field-component.test.ts",
-      "names": [],
-      "to": [
-        "tests/number-field-component.test.ts"
-      ],
-      "note": "Provide typed DOM globals and dispatch key events inside React act. Use the shared React DOM fixture and the number input’s props for the owner and empty state."
-    },
-    {
-      "from": "tests/settings-faults.test.ts",
-      "names": [],
-      "to": [
-        "tests/settings-faults.test.ts"
-      ],
-      "note": "Use K-Note's fixed 24-hour time and ISO date even with a legacy 12-hour preference. Keep nonbreaking unit checks and typed settings fixtures. Load monitoring under an English document in the shared DOM fixture and check that the requested locale is active."
-    },
-    {
-      "from": "modules/ui/ui/number-field.tsx",
-      "names": [
-        "Props"
-      ],
-      "to": [
-        "modules/ui/ui/number-field.tsx",
-        "tests/admin-preferences-actions.test.ts"
-      ],
-      "note": "A failed admin save can be retried on blur while a successful Enter commit is only submitted once."
-    },
-    {
-      "from": "tests/number-field.test.ts",
-      "names": [],
-      "to": [
-        "tests/number-field.test.ts"
-      ],
-      "note": "Read UTF-8 module paths through the typed recursive file API."
-    },
-    {
-      "from": "modules/mail/ui/mail-card-view.ts",
-      "names": [
-        "mailCardNode"
-      ],
-      "to": [
-        "modules/mail/ui/mail-card-view.ts"
-      ],
-      "note": "Format stored message dates with the active locale."
-    },
-    {
-      "from": "tests/browser/chat-muted-row.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/chat-muted-row.spec.ts"
-      ],
-      "note": "Validate the workspace and public space from bootstrap, and creation IDs for the direct and public chats. Require an action in the browser command helper."
-    },
-    {
-      "from": "modules/chat/ui/chat-store.ts",
-      "names": [
-        "watchUnmute"
-      ],
-      "to": [
-        "modules/chat/ui/chat-store.ts"
-      ],
-      "note": "Publish new list and row identities when a mute expires so compiled sidebar badges recalculate without a request."
-    },
-    {
-      "from": "tests/chat-row-state.test.ts",
-      "to": [
-        "tests/chat-row-state.test.ts"
-      ],
-      "names": [],
-      "note": "Build a complete ChannelSummary and use channelRules for default and voice rooms."
-    },
-    {
-      "from": "modules/capture/web-clip.ts",
-      "names": [
-        "bookmarkFields",
-        "bookmarkViews"
-      ],
-      "to": [
-        "modules/capture/web-clip.ts",
-        "modules/capture/link-check.ts"
-      ],
-      "note": "Keep K-Note’s link-check columns and broken-links view in the creator’s language while preserving the stored status values and filter."
-    },
-    {
-      "from": "tests/browser/record-button.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/record-button.spec.ts"
-      ],
-      "note": "Type additional button fields and check the created database ID. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/record-button.test.ts",
-      "names": [],
-      "to": [
-        "tests/record-button.test.ts"
-      ],
-      "note": "Assert that rejected writes provide errors while retaining the import and form checks. Check automation, press, page data and sharing replies at their boundaries. Keep extra fields for the rule-name leakage check and narrow the copied trigger to a button."
-    },
-    {
-      "from": "modules/api/record-button-server.ts",
-      "names": [
-        "buttonWorkflows",
-        "buttonWorkflowNames"
-      ],
-      "to": [
-        "modules/api/record-button-server.ts"
-      ],
-      "note": "Validate saved workflow trigger settings and button cells with the shared storage schemas."
-    },
-    {
-      "from": "modules/shared/record-button.ts",
-      "names": [
-        "withoutButtonCells",
-        "PressResult"
-      ],
-      "to": [
-        "modules/shared/record-button.ts"
-      ],
-      "note": "Preserve the typed cell collection in button commands and their replies."
-    },
-    {
-      "from": "tests/table-cell-keys.test.ts",
-      "names": [],
-      "to": [
-        "tests/table-cell-keys.test.ts"
-      ],
-      "note": "Import the keyboard helpers from their K-Note database UI module. Use an isolated DOM per test, actual DOMRect instances and the window’s scroll offset to check frozen cells."
-    },
-    {
-      "from": "modules/databases/ui/database-toolbar.tsx",
-      "names": [
-        "GroupChipBody"
-      ],
-      "to": [
-        "modules/databases/ui/database-toolbar.tsx"
-      ],
-      "note": "Report a rejected grouping change through the shared database error handler for both pointer and keyboard selection."
-    },
-    {
-      "from": "modules/databases/ui/property-type-picker.tsx",
-      "names": [
-        "PropertyTypePicker"
-      ],
-      "to": [
-        "modules/databases/ui/property-type-picker.tsx"
-      ],
-      "note": "Use a space before the ellipsis in English labels, matching the German text."
-    },
-    {
-      "from": "modules/databases/ui/database-sprints.tsx",
-      "names": [
-        "Burndown",
-        "Velocity"
-      ],
-      "to": [
-        "modules/databases/ui/database-sprints.tsx"
-      ],
-      "note": "Use the fork chart primitives and utility styles on burndown and velocity."
-    },
-    {
-      "from": "modules/databases/ui/database-toolbar.tsx",
-      "names": [
-        "SearchChip"
-      ],
-      "to": [
-        "modules/databases/ui/database-toolbar.tsx"
-      ],
-      "note": "Use the fork’s view toolbar and search chip focus management."
-    },
-    {
-      "from": "modules/databases/row-patch.ts",
-      "names": [
-        "datesChanged"
-      ],
-      "to": [
-        "modules/databases/row-patch.ts"
-      ],
-      "note": "Use the record cell type when comparing dates before and after an edit."
-    },
-    {
-      "from": "app/database-phone.css",
-      "names": [],
-      "selectors": [
-        ".phone-embed-tools .button.primary"
-      ],
-      "to": [
-        "app/database-phone.css"
-      ],
-      "note": "Keep the linked database’s split button and template menu at the phone touch size even with compact button rules."
-    },
-    {
-      "from": "tests/browser/calendar-colors.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/calendar-colors.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper."
-    },
-    {
-      "from": "modules/contacts/ui/contacts.tsx",
-      "names": [
-        "ContactsMenuProps",
-        "ContactsLevel"
-      ],
-      "to": [
-        "modules/contacts/ui/contacts.tsx"
-      ],
-      "note": "Use the fork’s toolbar menu level and contacts action callbacks."
-    },
-    {
-      "from": "modules/tasks/ui/my-tasks-add.tsx",
-      "names": [
-        "MyTasksAdd"
-      ],
-      "to": [
-        "modules/tasks/ui/my-tasks-add.tsx"
-      ],
-      "note": "Use the shared Erneut versuchen / Try again action for retries."
-    },
-    {
-      "from": "modules/tasks/ui/my-records.tsx",
-      "names": [
-        "RecordViews"
-      ],
-      "to": [
-        "modules/tasks/ui/my-records.tsx"
-      ],
-      "note": "Use wrapping tab controls for the saved record views."
-    },
-    {
-      "from": "tests/browser/public-width.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/public-width.spec.ts"
-      ],
-      "note": "Validate created page IDs and publication tokens for the public width checks. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/shared-controls.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/shared-controls.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
-    },
-    {
-      "from": "tests/browser/public-controls.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/public-controls.spec.ts"
-      ],
-      "note": "Read the submitted poll votes with the allowed response values and keep the initial slots unanswered."
-    },
-    {
-      "from": "tests/browser/public-view-tabs.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/public-view-tabs.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/call-ring-keys.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/call-ring-keys.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
-    },
-    {
-      "from": "modules/displays/web/client/room.ts",
-      "names": [
-        "codeBeside"
-      ],
-      "to": [
-        "modules/displays/web/client/room.ts"
-      ],
-      "note": "Pass typed DOM children to the guest code layout."
-    },
-    {
-      "from": "modules/displays/ui/share-screen.tsx",
-      "names": [
-        "refusedByServer",
-        "ShareScreen"
-      ],
-      "to": [
-        "modules/displays/ui/share-screen.tsx"
-      ],
-      "note": "Use the localized media-server failure for transport errors without an HTTP refusal."
-    },
-    {
-      "from": "tests/browser/whiteboard-keyboard.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/whiteboard-keyboard.spec.ts"
-      ],
-      "note": "Type the Yjs board fixtures from the whiteboard item model, leaving generated dimensions and order optional. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/color-names.test.ts",
-      "names": [],
-      "to": [
-        "tests/color-names.test.ts"
-      ],
-      "note": "Use the sheet menu that owns the palette in this fork."
-    },
-    {
-      "from": "modules/whiteboards/ui/whiteboard.tsx",
-      "names": [
-        "fromDialog"
-      ],
-      "to": [
-        "modules/whiteboards/ui/whiteboard.tsx"
-      ],
-      "note": "Only inspect dialog ancestors of an Element."
-    },
-    {
-      "from": "modules/whiteboards/whiteboard-model.ts",
-      "names": [
-        "connectorPoint"
-      ],
-      "to": [
-        "modules/whiteboards/whiteboard-model.ts"
-      ],
-      "note": "Resolve connectors against the typed item map."
-    },
-    {
-      "from": "modules/whiteboards/whiteboard-rack.ts",
-      "names": [
-        "portLayout",
-        "portAnchor"
-      ],
-      "to": [
-        "modules/whiteboards/whiteboard-rack.ts"
-      ],
-      "note": "Use read-only whiteboard item maps for rack port geometry."
-    },
-    {
-      "from": "modules/whiteboards/whiteboard-reader.ts",
-      "names": [
-        "at"
-      ],
-      "to": [
-        "modules/whiteboards/whiteboard-reader.ts"
-      ],
-      "note": "Resolve linked endpoints when reading a connector position."
-    },
-    {
-      "from": "tests/whiteboard-reader.test.ts",
-      "names": [],
-      "to": [
-        "tests/whiteboard-reader.test.ts"
-      ],
-      "note": "Use numeric comment timestamps and the whiteboard’s own mind map field type."
-    },
-    {
-      "from": "tests/browser/whiteboard-phone-sheets.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/whiteboard-phone-sheets.spec.ts"
-      ],
-      "note": "Use the board model to type the sticky note and comment fixtures. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/notebook-mouse.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/notebook-mouse.spec.ts"
-      ],
-      "note": "Check the created notebook ID, sheet ID and SVG element before reading the drawing width. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/ink-sheet.test.ts",
-      "names": [],
-      "to": [
-        "tests/ink-sheet.test.ts"
-      ],
-      "note": "Use typed keyboard events and assert the top sheet exists before interaction. Check that the actual toolbar control is an HTMLElement before focusing and clicking it."
-    },
-    {
-      "from": "tests/ink-size.test.ts",
-      "names": [],
-      "to": [
-        "tests/ink-size.test.ts"
-      ],
-      "note": "Use the fork's ink geometry module and preserve the serialized shape field. Check that resizing preserves the ink item type before testing its geometry."
-    },
-    {
-      "from": "modules/notebooks/ui/ink/ink-panel.tsx",
-      "names": [
-        "PanelFavorites"
-      ],
-      "to": [
-        "modules/notebooks/ui/ink/ink-panel.tsx"
-      ],
-      "note": "Show favourite pens in the wrapping panel header."
-    },
-    {
-      "from": "modules/notebooks/ui/ink/ink-sheet.tsx",
-      "names": [
-        "InkSheet"
-      ],
-      "to": [
-        "modules/notebooks/ui/ink/ink-sheet.tsx"
-      ],
-      "note": "Use shared keyboard navigation and validate the active menu item."
-    },
-    {
-      "from": "modules/notebooks/ui/ink/panel-parts.tsx",
-      "names": [
-        "SettingSwitch"
-      ],
-      "to": [
-        "modules/notebooks/ui/ink/panel-parts.tsx"
-      ],
-      "note": "Apply the phone sheet’s inline spacing to panel controls without the desktop toolbar inset."
-    },
-    {
-      "from": "modules/office/ui/office-sheet.css",
-      "names": [],
-      "to": [
-        "modules/office/ui/office-sheet.css"
-      ],
-      "note": "Use the fork’s office field sizes, inputs and delete button state.",
-      "selectors": [
-        ".sheet-panel .ui-button.sheet-panel-delete:not(:disabled)",
-        ".sheet-field :is(input, .fp-select)",
-        ".sheet-point input"
-      ]
-    },
-    {
-      "names": [
-        "buttonClass",
-        "ExpandViewer"
-      ],
-      "to": [
-        "modules/editor-kit/ui/expand-viewer.tsx"
-      ],
-      "note": "Keep desktop toolbar spacing, grouping and 32px buttons above 640px only so the upstream phone layout and 44px close control apply.",
-      "from": "modules/editor-kit/ui/expand-viewer.tsx"
-    },
-    {
-      "names": [
-        "LOOK_BUTTON"
-      ],
-      "to": [
-        "modules/folders/ui/folder-styles.ts"
-      ],
-      "note": "Fit the folder view switch inside a 44px track on touch devices, including its vertical padding in each hit area.",
-      "from": "modules/folders/ui/folder-styles.ts"
-    },
-    {
-      "from": "app/consent-embed.css",
-      "names": [
-        ".nextcloud-embed-close",
-        ".nextcloud-embed-live .pdf-inline-head",
-        "@media (pointer: coarse) › .nextcloud-embed-live .pdf-inline-head"
-      ],
-      "to": [
-        "app/consent-embed.css"
-      ],
-      "note": "Align the Nextcloud close and inline PDF controls by their centers. Both have 44px touch targets on coarse pointers, including hybrid devices."
-    },
-    {
-      "from": "modules/study/ui/card-list.tsx",
-      "names": [
-        "CardList"
-      ],
-      "to": [
-        "modules/study/ui/card-list.tsx"
-      ],
-      "note": "Respect control heights and align the action button to the first text line in the utility layout."
-    },
-    {
-      "from": "tests/study-import.test.ts",
-      "names": [],
-      "to": [
-        "tests/study-import.test.ts"
-      ],
-      "note": "Take the batch callback type from importCards so the retry checks use the importer’s cell types."
-    },
-    {
-      "from": "modules/workflows/ui/styles.ts",
-      "names": [
-        "PANEL_FIELDS"
-      ],
-      "to": [
-        "modules/workflows/ui/styles.ts"
-      ],
-      "note": "Match select padding and font to text fields on pointer-fine devices. Touch controls stay large."
-    },
-    {
-      "from": "modules/workflows/panel-view.ts",
-      "names": [
-        "along",
-        "viewBesidePanel"
-      ],
-      "to": [
-        "modules/workflows/panel-view.ts"
-      ],
-      "note": "Preserve projected bounds as read-only pairs when calculating panel placement."
-    },
-    {
-      "from": "tests/document-html-tasks.test.ts",
-      "names": [],
-      "to": [
-        "tests/document-html-tasks.test.ts"
-      ],
-      "note": "Set the document language explicitly for German task labels. Use the shared German React test page for the document."
+      "note": "Use erstellt for offline pages and notebooks in the rescue archive instructions."
     },
     {
       "from": "modules/documents/ui/empty-page-start.tsx",
@@ -125292,173 +125127,14 @@
       "note": "Use the standard German create action for the database menu."
     },
     {
+      "from": "modules/tasks/ui/my-tasks-add.tsx",
       "names": [
-        "folded",
-        "foldChange",
-        "groupFolded",
-        "toggleGroupFold",
-        "useGroupFolds"
+        "MyTasksAdd"
       ],
       "to": [
-        "modules/documents/discovery-lists-client.ts",
-        "modules/documents/ui/discovery-groups.tsx"
+        "modules/tasks/ui/my-tasks-add.tsx"
       ],
-      "note": "Read the immutable set of collapsed groups from useSyncExternalStore and render from that snapshot. React Compiler otherwise reuses stale group markup on a toggle.",
-      "from": "modules/documents/discovery-lists-client.ts"
-    },
-    {
-      "from": "modules/editor-kit/ui/mention-picker.tsx",
-      "names": [
-        "useFileReferences"
-      ],
-      "to": [
-        "modules/editor-kit/ui/mention-picker.tsx"
-      ],
-      "note": "Keep the names-only file search in the shared debounced search, so mention results omit media metadata and usage scans."
-    },
-    {
-      "from": "modules/documents/ui/link-popover.tsx",
-      "names": [
-        "LinkPopover"
-      ],
-      "to": [
-        "modules/documents/ui/link-popover.tsx"
-      ],
-      "note": "Expose rejected link input through aria-invalid and aria-describedby pointing to its alert. Both attributes clear on the next edit."
-    },
-    {
-      "from": "modules/comments/ui/comment-parts.ts",
-      "names": [
-        "COMMENT"
-      ],
-      "to": [
-        "modules/comments/ui/comment-parts.ts"
-      ],
-      "note": "Match the gap in a record feed to the activity entry name column."
-    },
-    {
-      "from": "modules/screens/ui/editor.tsx",
-      "names": [
-        "Editor"
-      ],
-      "to": [
-        "modules/screens/ui/editor.tsx"
-      ],
-      "note": "Preserve the storage-full response on failed voice uploads without displaying arbitrary server text."
-    },
-    {
-      "from": "tests/browser/dialog-layers.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/dialog-layers.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/focus-after-pages.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/focus-after-pages.spec.ts"
-      ],
-      "note": "Type database fields and views, validate the created page, and count only enabled, visible controls in the focus order. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/surface-keys.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/surface-keys.spec.ts"
-      ],
-      "note": "Use typed database views and fields, and check creation IDs, upload URLs and the target sheet ID. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/choice-keys.test.ts",
-      "names": [],
-      "to": [
-        "tests/choice-keys.test.ts"
-      ],
-      "note": "Provide a typed React keyboard event backed by happy-dom and check click targets. Reuse the shared DOM for keyboard events and computed styles."
-    },
-    {
-      "from": "modules/ui/ui/focus-after.tsx",
-      "names": [
-        "focusSoon"
-      ],
-      "to": [
-        "modules/ui/ui/focus-after.tsx",
-        "tests/home-widget-actions.test.ts"
-      ],
-      "note": "Schedule focus recovery through the browser window used by the shell and its DOM tests."
-    },
-    {
-      "from": "tests/browser/focus-after-settings.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/focus-after-settings.spec.ts"
-      ],
-      "note": "Use the database field and form schema input types for the public form fixture. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/focus-after-views.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/focus-after-views.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
-    },
-    {
-      "from": "modules/ui/ui/link-question.tsx",
-      "names": [
-        "LinkSheet"
-      ],
-      "to": [
-        "modules/ui/ui/link-question.tsx"
-      ],
-      "note": "Style the link destination in the shared question sheet."
-    },
-    {
-      "from": "tests/browser/toolbar-arrow-keys.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/toolbar-arrow-keys.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/single-keys.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/single-keys.spec.ts"
-      ],
-      "note": "Narrow the focused element to an HTML or SVG element before clearing focus. Require an action in the browser command helper."
-    },
-    {
-      "from": "modules/ui/ui/choice-keys.ts",
-      "names": [
-        "move",
-        "ownChoiceKey"
-      ],
-      "to": [
-        "modules/ui/ui/choice-keys.ts"
-      ],
-      "note": "Check event targets and the active element before passing keyboard focus to the current choice."
-    },
-    {
-      "from": "modules/ui/ui/size-dialog.tsx",
-      "names": [
-        "SizeDialog"
-      ],
-      "to": [
-        "modules/ui/ui/size-dialog.tsx"
-      ],
-      "note": "Iterate the supported size and rotation keys and skip values not present in the starting dimensions."
-    },
-    {
-      "from": "tests/browser/home-widget-details.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/home-widget-details.spec.ts"
-      ],
-      "note": "Check property and database IDs with the shared creation result helper. Require an action in the browser command helper."
+      "note": "Use the shared Erneut versuchen / Try again action for retries."
     },
     {
       "from": "modules/app-shell/ui/page-context-menu.tsx",
@@ -125501,171 +125177,26 @@
       "note": "Use a space before the ellipsis in English labels, matching the German text."
     },
     {
-      "from": "tests/browser/page-order.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/page-order.spec.ts"
-      ],
-      "note": "Match the K-Note Move and Add sub-page labels. Wait for the hydrated tree and verify keyboard focus and visible order after each persisted move."
-    },
-    {
-      "from": "tests/page-steps.test.ts",
-      "names": [],
-      "to": [
-        "tests/page-steps.test.ts"
-      ],
-      "note": "Construct full Page fixtures for the sidebar movement tests."
-    },
-    {
-      "from": "modules/offline/offline-rescue-plan.ts",
+      "from": "modules/databases/ui/property-type-picker.tsx",
       "names": [
-        "rescueReadme"
+        "PropertyTypePicker"
       ],
       "to": [
-        "modules/offline/offline-rescue-plan.ts"
+        "modules/databases/ui/property-type-picker.tsx"
       ],
-      "note": "Use erstellt for offline pages and notebooks in the rescue archive instructions."
+      "note": "Use a space before the ellipsis in English labels, matching the German text."
     },
     {
-      "from": "tests/file-button.test.ts",
-      "names": [],
-      "to": [
-        "tests/file-button.test.ts"
-      ],
-      "note": "Scan all module JSX for inaccessible upload controls."
-    },
-    {
-      "from": "modules/platform/error-details.ts",
+      "from": "modules/capture/web-clip.ts",
       "names": [
-        "errorGroups",
-        "upstreamRows"
+        "bookmarkFields",
+        "bookmarkViews"
       ],
       "to": [
-        "modules/platform/error-details.ts"
+        "modules/capture/web-clip.ts",
+        "modules/capture/link-check.ts"
       ],
-      "note": "Read monitoring summaries through typed queries and validate upstream details."
-    },
-    {
-      "from": "tests/server-errors-api.test.ts",
-      "names": [],
-      "to": [
-        "tests/server-errors-api.test.ts"
-      ],
-      "note": "Parse exported error names, messages and nullable upstream hosts after inspecting the entire response for leaks."
-    },
-    {
-      "from": "tests/browser/record-titles-in-views.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/record-titles-in-views.spec.ts"
-      ],
-      "note": "Validate the user name taken from the bootstrap response. Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/browser/trash-links.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/trash-links.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
-    },
-    {
-      "from": "tests/browser/load-failed-settings.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/load-failed-settings.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
-    },
-    {
-      "from": "tests/browser/load-failed-talk.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/load-failed-talk.spec.ts"
-      ],
-      "note": "Require an action in the browser command helper."
-    },
-    {
-      "from": "tests/fold-summary.test.ts",
-      "names": [],
-      "to": [
-        "tests/fold-summary.test.ts"
-      ],
-      "note": "Scan the module layout and include the independent arrow in notification settings."
-    },
-    {
-      "from": "tests/load-states-content.test.ts",
-      "names": [],
-      "to": [
-        "tests/load-states-content.test.ts"
-      ],
-      "note": "Provide a TanStack Query account, German DOM, virtual row memory and deterministic request and confirmation timing. Check the fork's dialog markup. Use the shared React test page, complete typed page and row fixtures, schema defaults and checked DOM elements. Keep controlled request failures for retries and refreshes."
-    },
-    {
-      "from": "tests/trash-question.test.ts",
-      "names": [],
-      "to": [
-        "tests/trash-question.test.ts"
-      ],
-      "note": "Omit parentId when creating top-level pages. Check created identifiers, share tokens and linked pages and forms in trash previews before checking access and recovery."
-    },
-    {
-      "from": "tests/wording.test.ts",
-      "names": [],
-      "to": [
-        "tests/wording.test.ts"
-      ],
-      "note": "Check regional date formatting in the fork’s module UI, app and route sources. Keep all upstream wording checks and name K-Note in the notifications check. Read translation calls, arguments and template fragments through the Babel parser’s call expression types."
-    },
-    {
-      "from": "tests/legal-links.test.ts",
-      "names": [],
-      "to": [
-        "tests/legal-links.test.ts"
-      ],
-      "note": "Check each returned screen for LegalFooter in all eight public TanStack route families and the booking and collection not-found components."
-    },
-    {
-      "from": "tests/week-numbers-pref.test.ts",
-      "names": [],
-      "to": [
-        "tests/week-numbers-pref.test.ts"
-      ],
-      "note": "Use the account identity type and pass the locale provider’s full props to the render helper."
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".loading-content"
-      ],
-      "to": [
-        "modules/app-shell/ui/page-view/shell-screens.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".account-form-actions"
-      ],
-      "to": [
-        "modules/auth/ui/account-security.tsx",
-        "modules/issues/ui/issue-sync-settings.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
-        ".shared-live-status"
-      ],
-      "to": [
-        "modules/publishing/ui/shared-interactions.tsx"
-      ],
-      "note": "Tailwind: the live status span and an invisible generated copy share a grid cell so saving never shifts the buttons below it.",
-      "inlineUtilities": true
+      "note": "Keep K-Note’s link-check columns and broken-links view in the creator’s language while preserving the stored status values and filter."
     },
     {
       "names": [
@@ -125680,6 +125211,37 @@
       ],
       "note": "Base UI nests dialog portals or mounts them as siblings. Layer each later backdrop over the earlier popup. Keep the last row of actions sticky with a focus inset and use Tailwind spacing in the existing legacy layer.",
       "from": "app/globals.css"
+    },
+    {
+      "names": [
+        "folded",
+        "foldChange",
+        "groupFolded",
+        "toggleGroupFold",
+        "useGroupFolds"
+      ],
+      "to": [
+        "modules/documents/discovery-lists-client.ts",
+        "modules/documents/ui/discovery-groups.tsx"
+      ],
+      "note": "Read the immutable set of collapsed groups from useSyncExternalStore and render from that snapshot. React Compiler otherwise reuses stale group markup on a toggle.",
+      "from": "modules/documents/discovery-lists-client.ts"
+    },
+    {
+      "from": "tests/browser/focus-after-settings.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/focus-after-settings.spec.ts"
+      ],
+      "note": "Use the database field and form schema input types for the public form fixture. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/focus-after-views.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/focus-after-views.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
     },
     {
       "from": "app/globals.css",
@@ -126022,6 +125584,36 @@
       "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
     },
     {
+      "from": "modules/files/ui/media-reuse.css",
+      "names": [
+        ".media-duplicate-actions > .muted"
+      ],
+      "to": [
+        "modules/files/ui/media-duplicates.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "modules/files/ui/media-reuse.css",
+      "names": [
+        ".media-duplicate-blockers .text-button"
+      ],
+      "to": [
+        "modules/files/ui/media-duplicates.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
+      "from": "modules/files/ui/media-reuse.css",
+      "names": [
+        ".media-target .fp-select"
+      ],
+      "to": [
+        "modules/files/ui/media-picker.tsx"
+      ],
+      "note": "Tailwind: keep the upstream rule with the converted control, including its responsive and interaction states."
+    },
+    {
       "from": "app/globals.css",
       "names": [],
       "to": [
@@ -126167,6 +125759,560 @@
       ]
     },
     {
+      "from": "modules/displays/web/client/display.css",
+      "names": [],
+      "to": [
+        "modules/displays/web/client/display.css"
+      ],
+      "note": "Scope captions to the call stage so other display captions stay in flow.",
+      "selectors": [
+        ".call-caption"
+      ]
+    },
+    {
+      "from": "modules/files/ui/media-reuse.css",
+      "names": [],
+      "to": [
+        "modules/files/ui/media-reuse.css"
+      ],
+      "note": "Fit media picker controls in the responsive sheet.",
+      "selectors": [
+        ".media-picker-query",
+        ".media-picker-pick"
+      ]
+    },
+    {
+      "from": "modules/mail/ui/mail.css",
+      "names": [],
+      "to": [
+        "modules/mail/ui/mail.css"
+      ],
+      "note": "Lay out rule conditions and actions with K-Note mail controls.",
+      "selectors": [
+        ".mail-rule-conditions",
+        ".mail-rule-actions"
+      ]
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [],
+      "to": [
+        "modules/office/ui/office-sheet.css"
+      ],
+      "note": "Use the fork’s office field sizes, inputs and delete button state.",
+      "selectors": [
+        ".sheet-panel .ui-button.sheet-panel-delete:not(:disabled)",
+        ".sheet-field :is(input, .fp-select)",
+        ".sheet-point input"
+      ]
+    },
+    {
+      "from": "modules/ui/ui/date-picker.css",
+      "names": [],
+      "to": [
+        "modules/ui/ui/date-picker.css"
+      ],
+      "note": "Match week numbers to the fork’s date picker grid.",
+      "selectors": [
+        ".dp-calendar.with-weeks .dp-grid th.dp-week"
+      ]
+    },
+    {
+      "from": "modules/capture/inbound-mail.ts",
+      "names": [
+        "receiveFor"
+      ],
+      "to": [
+        "modules/capture/inbound-mail.ts"
+      ],
+      "note": "Check the message id before parsing inbound mail and use the stored sender list."
+    },
+    {
+      "from": "modules/contacts/ui/contacts.tsx",
+      "names": [
+        "ContactsMenuProps",
+        "ContactsLevel"
+      ],
+      "to": [
+        "modules/contacts/ui/contacts.tsx"
+      ],
+      "note": "Use the fork’s toolbar menu level and contacts action callbacks."
+    },
+    {
+      "from": "modules/database-model/move-targets.ts",
+      "names": [
+        "moveTargets"
+      ],
+      "to": [
+        "modules/database-model/move-targets.ts"
+      ],
+      "note": "Group move destinations with the shared map helper."
+    },
+    {
+      "from": "modules/database-model/ui/card-value.ts",
+      "names": [
+        "cardValueText"
+      ],
+      "to": [
+        "modules/database-model/ui/card-value.ts"
+      ],
+      "note": "Read typed page property values in card labels."
+    },
+    {
+      "from": "modules/database-model/ui/collection-editor.tsx",
+      "names": [
+        "GroupEditor"
+      ],
+      "to": [
+        "modules/database-model/ui/collection-editor.tsx"
+      ],
+      "note": "Validate the group operator before updating conditions."
+    },
+    {
+      "from": "modules/database-model/ui/placeholder-menu.tsx",
+      "names": [
+        "PlaceholderMenu"
+      ],
+      "to": [
+        "modules/database-model/ui/placeholder-menu.tsx"
+      ],
+      "note": "Use the shared dropdown and exhaustive placeholder labels."
+    },
+    {
+      "from": "modules/databases/database-operations.ts",
+      "names": [
+        "computed"
+      ],
+      "to": [
+        "modules/databases/cell-patch.ts"
+      ],
+      "note": "Computed field kinds including buttons are checked by the extracted cell patch helper."
+    },
+    {
+      "from": "modules/databases/page-to-record.ts",
+      "names": [
+        "afterRecord"
+      ],
+      "to": [
+        "modules/databases/page-to-record.ts"
+      ],
+      "note": "Convert page versions including HTML-only history to record versions."
+    },
+    {
+      "from": "modules/databases/ui/apply-template.tsx",
+      "names": [
+        "ApplyTemplateDialog"
+      ],
+      "to": [
+        "modules/databases/ui/apply-template.tsx"
+      ],
+      "note": "Apply template modes use a utility-styled fieldset."
+    },
+    {
+      "from": "modules/databases/ui/database-sprints.tsx",
+      "names": [
+        "Burndown",
+        "Velocity"
+      ],
+      "to": [
+        "modules/databases/ui/database-sprints.tsx"
+      ],
+      "note": "Use the fork chart primitives and utility styles on burndown and velocity."
+    },
+    {
+      "from": "modules/databases/ui/database-toolbar.tsx",
+      "names": [
+        "SearchChip"
+      ],
+      "to": [
+        "modules/databases/ui/database-toolbar.tsx"
+      ],
+      "note": "Use the fork’s view toolbar and search chip focus management."
+    },
+    {
+      "from": "modules/databases/ui/field-access-editor.tsx",
+      "names": [
+        "FieldAccessEditor"
+      ],
+      "to": [
+        "modules/databases/ui/field-access-editor.tsx"
+      ],
+      "note": "Validate the selected access rule and keep group choices typed."
+    },
+    {
+      "from": "modules/databases/ui/field-type-icon.tsx",
+      "names": [
+        "FIELD_TYPE_ICONS"
+      ],
+      "to": [
+        "modules/databases/ui/field-type-icon.tsx"
+      ],
+      "note": "Check an exhaustive icon map before resolving a field type."
+    },
+    {
+      "from": "modules/databases/ui/record-subtasks.tsx",
+      "names": [
+        "RecordSubtasks"
+      ],
+      "to": [
+        "modules/databases/ui/record-subtasks.tsx"
+      ],
+      "note": "Use the database view host mutation type and validated parent links."
+    },
+    {
+      "from": "modules/databases/ui/related-record.tsx",
+      "names": [
+        "View",
+        "loadedView"
+      ],
+      "to": [
+        "modules/databases/ui/related-record.tsx"
+      ],
+      "note": "Load the database view via the host registry and derive its props from the host slot."
+    },
+    {
+      "from": "modules/databases/ui/timeline-frame.tsx",
+      "names": [
+        "TimelineAxis",
+        "timelineKey"
+      ],
+      "to": [
+        "modules/databases/ui/timeline-frame.tsx"
+      ],
+      "note": "Use the fork’s timeline axis layout and typed keyboard navigation."
+    },
+    {
+      "from": "modules/displays/web/client/room.ts",
+      "names": [
+        "codeBeside"
+      ],
+      "to": [
+        "modules/displays/web/client/room.ts"
+      ],
+      "note": "Pass typed DOM children to the guest code layout."
+    },
+    {
+      "from": "modules/feature-modules/feature-assistant/mcp-tools.ts",
+      "names": [
+        "proposeInstanceFeatures"
+      ],
+      "to": [
+        "modules/feature-modules/feature-assistant/mcp-tools.ts"
+      ],
+      "note": "Use the feature assistant tool result type in the proposal handler."
+    },
+    {
+      "from": "modules/forms/ui/database-form.tsx",
+      "names": [
+        "BlockDesign"
+      ],
+      "to": [
+        "modules/forms/ui/database-form.tsx"
+      ],
+      "note": "Use form designer utilities for the block controls."
+    },
+    {
+      "from": "modules/forms/ui/survey-builder.tsx",
+      "names": [
+        "Texts"
+      ],
+      "to": [
+        "modules/forms/ui/survey-question-editor.tsx"
+      ],
+      "note": "Share question editor labels instead of declaring a second type."
+    },
+    {
+      "from": "modules/mail/ui/mail-card-view.ts",
+      "names": [
+        "mailCardNode"
+      ],
+      "to": [
+        "modules/mail/ui/mail-card-view.ts"
+      ],
+      "note": "Format stored message dates with the active locale."
+    },
+    {
+      "from": "modules/mail/ui/record-mail.tsx",
+      "names": [
+        "dateText"
+      ],
+      "to": [
+        "modules/mail/ui/record-mail.tsx"
+      ],
+      "note": "Use the reader’s clock for message timestamps."
+    },
+    {
+      "from": "modules/mobile/ui/app-offline-offer.tsx",
+      "names": [
+        "useAppOfflineOffer"
+      ],
+      "to": [
+        "modules/mobile/ui/app-offline-offer.tsx"
+      ],
+      "note": "Subscribe to app offline changes with lifecycle cleanup."
+    },
+    {
+      "from": "modules/nextcloud/ui/nextcloud-embed.tsx",
+      "names": [
+        "NextcloudEmbed"
+      ],
+      "to": [
+        "modules/nextcloud/ui/nextcloud-embed.tsx"
+      ],
+      "note": "Use K-Note file messages and validate the reported failure kind."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-panel.tsx",
+      "names": [
+        "PanelFavorites"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-panel.tsx"
+      ],
+      "note": "Show favourite pens in the wrapping panel header."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-sheet.tsx",
+      "names": [
+        "InkSheet"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-sheet.tsx"
+      ],
+      "note": "Use shared keyboard navigation and validate the active menu item."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-size-menu.tsx",
+      "names": [
+        "InkSizeMenu"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-size-menu.tsx"
+      ],
+      "note": "Position the ink size menu at the shared anchor."
+    },
+    {
+      "from": "modules/platform/cluster/pg-session.ts",
+      "names": [
+        "State"
+      ],
+      "to": [
+        "modules/platform/cluster/pg-session.ts"
+      ],
+      "note": "Keep named PostgreSQL sessions separate in the cluster process."
+    },
+    {
+      "from": "modules/platform/error-details.ts",
+      "names": [
+        "errorGroups",
+        "upstreamRows"
+      ],
+      "to": [
+        "modules/platform/error-details.ts"
+      ],
+      "note": "Read monitoring summaries through typed queries and validate upstream details."
+    },
+    {
+      "from": "modules/platform/error-report.ts",
+      "names": [
+        "issueFields"
+      ],
+      "to": [
+        "modules/platform/error-report.ts"
+      ],
+      "note": "Identify K-Note in the issue description."
+    },
+    {
+      "from": "modules/screens/ui/database-checklist.tsx",
+      "names": [
+        "AddLine"
+      ],
+      "to": [
+        "modules/screens/ui/database-checklist.tsx"
+      ],
+      "note": "Keep the compact checklist entry row and touch target."
+    },
+    {
+      "from": "modules/screens/ui/database-phone-embed.tsx",
+      "names": [
+        "TOOL_ICONS"
+      ],
+      "to": [
+        "modules/screens/ui/database-phone-embed.tsx"
+      ],
+      "note": "Use the fork’s icons for the phone view toolbar."
+    },
+    {
+      "from": "modules/screens/ui/record-menu.tsx",
+      "names": [
+        "Entry"
+      ],
+      "to": [
+        "modules/screens/ui/record-menu.tsx"
+      ],
+      "note": "Route open actions through the fork’s record menu entries."
+    },
+    {
+      "from": "modules/study/study-import.ts",
+      "names": [
+        "cardKey",
+        "cardsLeft"
+      ],
+      "to": [
+        "modules/study/study-import.ts"
+      ],
+      "note": "Deduplicate study imports using typed cell values."
+    },
+    {
+      "from": "modules/study/ui/search-help.tsx",
+      "names": [
+        "StudySearchHelp"
+      ],
+      "to": [
+        "modules/study/ui/search-help.tsx"
+      ],
+      "note": "Render search help with the shared fold summary."
+    },
+    {
+      "from": "modules/study/ui/stats.tsx",
+      "names": [
+        "StudyStatsPanel"
+      ],
+      "to": [
+        "modules/study/ui/stats.tsx"
+      ],
+      "note": "Use the reader’s clock and the study panel’s text scale."
+    },
+    {
+      "from": "modules/tasks/ui/move-to-menu.tsx",
+      "names": [
+        "PickDateDialog"
+      ],
+      "to": [
+        "modules/tasks/ui/move-to-menu.tsx"
+      ],
+      "note": "Keep postpone controls in the fork’s date dialog."
+    },
+    {
+      "from": "modules/tasks/ui/my-records.tsx",
+      "names": [
+        "RecordViews"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Use wrapping tab controls for the saved record views."
+    },
+    {
+      "from": "modules/ui/ui/link-question.tsx",
+      "names": [
+        "LinkSheet"
+      ],
+      "to": [
+        "modules/ui/ui/link-question.tsx"
+      ],
+      "note": "Style the link destination in the shared question sheet."
+    },
+    {
+      "from": "modules/whiteboards/ui/whiteboard.tsx",
+      "names": [
+        "fromDialog"
+      ],
+      "to": [
+        "modules/whiteboards/ui/whiteboard.tsx"
+      ],
+      "note": "Only inspect dialog ancestors of an Element."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-model.ts",
+      "names": [
+        "connectorPoint"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-model.ts"
+      ],
+      "note": "Resolve connectors against the typed item map."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-rack.ts",
+      "names": [
+        "portLayout",
+        "portAnchor"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-rack.ts"
+      ],
+      "note": "Use read-only whiteboard item maps for rack port geometry."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-reader.ts",
+      "names": [
+        "at"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-reader.ts"
+      ],
+      "note": "Resolve linked endpoints when reading a connector position."
+    },
+    {
+      "from": "modules/workflows/inline.ts",
+      "names": [
+        "ruleTriggered"
+      ],
+      "to": [
+        "modules/workflows/inline.ts"
+      ],
+      "note": "Pass typed event cells to the inline rule predicate."
+    },
+    {
+      "from": "modules/workflows/ui/automation-schedule.tsx",
+      "names": [
+        "CreateActionFields"
+      ],
+      "to": [
+        "modules/workflows/ui/automation-schedule.tsx"
+      ],
+      "note": "Use the fork’s responsive automation controls for create actions."
+    },
+    {
+      "from": "modules/workflows/ui/config-form.tsx",
+      "names": [
+        "visible"
+      ],
+      "to": [
+        "modules/workflows/ui/config-form.tsx"
+      ],
+      "note": "Read visibility conditions from incomplete workflow drafts."
+    },
+    {
+      "from": "modules/workspaces/ui/subspace-create.tsx",
+      "names": [
+        "SubspaceCreate"
+      ],
+      "to": [
+        "modules/workspaces/ui/subspace-create.tsx"
+      ],
+      "note": "Render access options with the fork’s fieldset utilities."
+    },
+    {
+      "from": "scripts/test-times-reporter.mjs",
+      "names": [
+        "times"
+      ],
+      "to": [
+        "scripts/test-times-reporter.mjs"
+      ],
+      "note": "Record test duration with the fork’s test kind and reporter format."
+    },
+    {
+      "from": "tests/browser/page-order.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/page-order.spec.ts"
+      ],
+      "note": "Match the K-Note Move and Add sub-page labels. Wait for the hydrated tree and verify keyboard focus and visible order after each persisted move."
+    },
+    {
       "from": "app/globals.css",
       "names": [
         ".meeting-block.meeting-expanded",
@@ -126180,6 +126326,81 @@
       "note": "Use K-Note's window and back-bar attributes to pin the return action over long meetings, clear safe areas, obscure block handles and keep dialogs above the meeting."
     },
     {
+      "from": "app/inbox-sort.css",
+      "names": [
+        ".inbox-sort-rules, .inbox-sort-rule-list",
+        ".inbox-sort-rule > :first-child + .fp-select",
+        "@media (max-width: 760px) › .inbox-sort-rule",
+        "@media (max-width: 760px) › .inbox-sort-rule > .inbox-sort-rule-word + .fp-select",
+        "@media (max-width: 760px) › .inbox-sort-rule > input",
+        "@media (max-width: 760px) › .inbox-sort-rule-tools",
+        "@media (max-width: 760px) › .inbox-sort-rule-tools > .icon-button"
+      ],
+      "to": [
+        "modules/capture/ui/inbox-sort.tsx",
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "Use Tailwind for single-line rules, narrow-screen controls and the comparison and action spacing. capture-rule-narrow retains the inclusive 760px breakpoint."
+    },
+    {
+      "from": "modules/editor-kit/ui/mention-picker.tsx",
+      "names": [
+        "useFileReferences"
+      ],
+      "to": [
+        "modules/editor-kit/ui/mention-picker.tsx"
+      ],
+      "note": "Keep the names-only file search in the shared debounced search, so mention results omit media metadata and usage scans."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "Progress",
+        "saveNew",
+        "check"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Reset per-message retries at each MIME checkpoint in the database and the running check. Skip an attachment over the decoded upload limit and continue with the remaining parts."
+    },
+    {
+      "from": "modules/documents/ui/link-popover.tsx",
+      "names": [
+        "LinkPopover"
+      ],
+      "to": [
+        "modules/documents/ui/link-popover.tsx"
+      ],
+      "note": "Expose rejected link input through aria-invalid and aria-describedby pointing to its alert. Both attributes clear on the next edit."
+    },
+    {
+      "from": "tests/browser/load-failed-settings.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/load-failed-settings.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/load-failed-talk.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/load-failed-talk.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "modules/comments/ui/comment-parts.ts",
+      "names": [
+        "COMMENT"
+      ],
+      "to": [
+        "modules/comments/ui/comment-parts.ts"
+      ],
+      "note": "Match the gap in a record feed to the activity entry name column."
+    },
+    {
       "from": "app/globals.css",
       "selectors": [
         ".selection-cell > .row-selection-controls"
@@ -126191,6 +126412,79 @@
       "note": "Preserve the selection cell’s compact checkbox spacing with the touch layout."
     },
     {
+      "from": "modules/mail/mail-app/moved.ts",
+      "to": [
+        "modules/mail/mail-app/moved.ts"
+      ],
+      "names": [
+        "MovedMail"
+      ],
+      "note": "Keep the original count so Undo can detect missing messages."
+    },
+    {
+      "from": "modules/displays/ui/share-screen.tsx",
+      "names": [
+        "refusedByServer",
+        "ShareScreen"
+      ],
+      "to": [
+        "modules/displays/ui/share-screen.tsx"
+      ],
+      "note": "Use the localized media-server failure for transport errors without an HTTP refusal."
+    },
+    {
+      "from": "modules/study/ui/card-list.tsx",
+      "names": [
+        "CardList"
+      ],
+      "to": [
+        "modules/study/ui/card-list.tsx"
+      ],
+      "note": "Respect control heights and align the action button to the first text line in the utility layout."
+    },
+    {
+      "from": "tests/browser/toolbar-arrow-keys.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/toolbar-arrow-keys.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "modules/workflows/ui/styles.ts",
+      "names": [
+        "PANEL_FIELDS"
+      ],
+      "to": [
+        "modules/workflows/ui/styles.ts"
+      ],
+      "note": "Match select padding and font to text fields on pointer-fine devices. Touch controls stay large."
+    },
+    {
+      "from": "modules/screens/ui/editor.tsx",
+      "names": [
+        "Editor"
+      ],
+      "to": [
+        "modules/screens/ui/editor.tsx"
+      ],
+      "note": "Preserve the storage-full response on failed voice uploads without displaying arbitrary server text."
+    },
+    {
+      "from": "modules/viewers/ui/sheet-viewer.css",
+      "names": [
+        ".sheet-column-edge",
+        ".sheet-column-edge:active, .sheet-column-edge:focus-visible",
+        "@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) › .sheet-column-edge:hover",
+        "@media (pointer: coarse) › .sheet-column-edge",
+        "@media (pointer: coarse) › .sheet-column-edge::after"
+      ],
+      "to": [
+        "modules/viewers/ui/sheet-viewer-dialog.tsx"
+      ],
+      "note": "The separator is 10 px on desktop and at most 24 px or 40 percent of the header on touch, with a visible grip and edge highlight."
+    },
+    {
       "from": "app/globals.css",
       "names": [
         ".modal:is(.pdf-more-sheet, .ink-sheet, .viewer3d-sheet), .modal-overlay:has(+ :is(.pdf-more-sheet, .ink-sheet, .viewer3d-sheet))"
@@ -126199,6 +126493,269 @@
         "app/globals.css"
       ],
       "note": "Identify viewer menus by their explicit sheet attribute, and ink by its existing hook. Allow Base UI focus guards between backdrop and dialog."
+    },
+    {
+      "from": "modules/calls/ui/call-button.css",
+      "names": [
+        "@media (min-width: 601px) › .call-ring.with-keys",
+        "@media (min-width: 601px) › .call-ring.with-keys > .call-ring-text",
+        "@media (min-width: 601px) › .call-ring > .button > .button-kbd",
+        "@media (min-width: 768px) › .call-ring.with-keys",
+        "@media (pointer: coarse) › .call-ring > .button",
+        "@media (pointer: coarse) › .call-ring > .button::after"
+      ],
+      "to": [
+        "modules/calls/ui/call-host.tsx"
+      ],
+      "note": "The call card uses Tailwind for its two-row keyboard layout, maximum width and touch targets."
+    },
+    {
+      "from": "app/sidebar.css",
+      "names": [
+        "*"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep compact sidebar controls. Reserve header tool space on hover, focus and active use, and keep hover paint within the page row."
+    },
+    {
+      "from": "modules/chat/ui/chat-store.ts",
+      "names": [
+        "watchUnmute"
+      ],
+      "to": [
+        "modules/chat/ui/chat-store.ts"
+      ],
+      "note": "Publish new list and row identities when a mute expires so compiled sidebar badges recalculate without a request."
+    },
+    {
+      "names": [
+        "buttonClass",
+        "ExpandViewer"
+      ],
+      "to": [
+        "modules/editor-kit/ui/expand-viewer.tsx"
+      ],
+      "note": "Keep desktop toolbar spacing, grouping and 32px buttons above 640px only so the upstream phone layout and 44px close control apply.",
+      "from": "modules/editor-kit/ui/expand-viewer.tsx"
+    },
+    {
+      "names": [
+        "LOOK_BUTTON"
+      ],
+      "to": [
+        "modules/folders/ui/folder-styles.ts"
+      ],
+      "note": "Fit the folder view switch inside a 44px track on touch devices, including its vertical padding in each hit area.",
+      "from": "modules/folders/ui/folder-styles.ts"
+    },
+    {
+      "from": "tests/chat-row-state.test.ts",
+      "to": [
+        "tests/chat-row-state.test.ts"
+      ],
+      "names": [],
+      "note": "Build a complete ChannelSummary and use channelRules for default and voice rooms."
+    },
+    {
+      "from": "tests/number-field.test.ts",
+      "names": [],
+      "to": [
+        "tests/number-field.test.ts"
+      ],
+      "note": "Read UTF-8 module paths through the typed recursive file API."
+    },
+    {
+      "from": "tests/page-steps.test.ts",
+      "names": [],
+      "to": [
+        "tests/page-steps.test.ts"
+      ],
+      "note": "Construct full Page fixtures for the sidebar movement tests."
+    },
+    {
+      "from": "tests/server-errors-api.test.ts",
+      "names": [],
+      "to": [
+        "tests/server-errors-api.test.ts"
+      ],
+      "note": "Parse exported error names, messages and nullable upstream hosts after inspecting the entire response for leaks."
+    },
+    {
+      "from": "tests/study-import.test.ts",
+      "names": [],
+      "to": [
+        "tests/study-import.test.ts"
+      ],
+      "note": "Take the batch callback type from importCards so the retry checks use the importer’s cell types."
+    },
+    {
+      "from": "tests/week-numbers-pref.test.ts",
+      "names": [],
+      "to": [
+        "tests/week-numbers-pref.test.ts"
+      ],
+      "note": "Use the account identity type and pass the locale provider’s full props to the render helper."
+    },
+    {
+      "from": "tests/whiteboard-reader.test.ts",
+      "names": [],
+      "to": [
+        "tests/whiteboard-reader.test.ts"
+      ],
+      "note": "Use numeric comment timestamps and the whiteboard’s own mind map field type."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "watchWorkspace",
+        "ensureTimer"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts",
+        "modules/app-shell/watch-workspace.ts"
+      ],
+      "note": "Seed the tree refresh interval on a workspace’s first subscription even when another workspace already started the timer. Keep the current deadline while other tabs of that workspace remain connected."
+    },
+    {
+      "from": "tests/browser/public-controls.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-controls.spec.ts"
+      ],
+      "note": "Read the submitted poll votes with the allowed response values and keep the initial slots unanswered."
+    },
+    {
+      "from": "tests/browser/public-view-tabs.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-view-tabs.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/single-keys.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/single-keys.spec.ts"
+      ],
+      "note": "Narrow the focused element to an HTML or SVG element before clearing focus. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/whiteboard-phone-sheets.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/whiteboard-phone-sheets.spec.ts"
+      ],
+      "note": "Use the board model to type the sticky note and comment fixtures. Require an action in the browser command helper."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/panel-parts.tsx",
+      "names": [
+        "SettingSwitch"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/panel-parts.tsx"
+      ],
+      "note": "Apply the phone sheet’s inline spacing to panel controls without the desktop toolbar inset."
+    },
+    {
+      "from": "app/consent-embed.css",
+      "names": [
+        ".nextcloud-embed-close",
+        ".nextcloud-embed-live .pdf-inline-head",
+        "@media (pointer: coarse) › .nextcloud-embed-live .pdf-inline-head"
+      ],
+      "to": [
+        "app/consent-embed.css"
+      ],
+      "note": "Align the Nextcloud close and inline PDF controls by their centers. Both have 44px touch targets on coarse pointers, including hybrid devices."
+    },
+    {
+      "from": "modules/api/record-button-server.ts",
+      "names": [
+        "buttonWorkflows",
+        "buttonWorkflowNames"
+      ],
+      "to": [
+        "modules/api/record-button-server.ts"
+      ],
+      "note": "Validate saved workflow trigger settings and button cells with the shared storage schemas."
+    },
+    {
+      "from": "modules/databases/row-patch.ts",
+      "names": [
+        "datesChanged"
+      ],
+      "to": [
+        "modules/databases/row-patch.ts"
+      ],
+      "note": "Use the record cell type when comparing dates before and after an edit."
+    },
+    {
+      "from": "modules/shared/record-button.ts",
+      "names": [
+        "withoutButtonCells",
+        "PressResult"
+      ],
+      "to": [
+        "modules/shared/record-button.ts"
+      ],
+      "note": "Preserve the typed cell collection in button commands and their replies."
+    },
+    {
+      "from": "modules/ui/ui/choice-keys.ts",
+      "names": [
+        "move",
+        "ownChoiceKey"
+      ],
+      "to": [
+        "modules/ui/ui/choice-keys.ts"
+      ],
+      "note": "Check event targets and the active element before passing keyboard focus to the current choice."
+    },
+    {
+      "from": "modules/ui/ui/size-dialog.tsx",
+      "names": [
+        "SizeDialog"
+      ],
+      "to": [
+        "modules/ui/ui/size-dialog.tsx"
+      ],
+      "note": "Iterate the supported size and rotation keys and skip values not present in the starting dimensions."
+    },
+    {
+      "from": "modules/workflows/panel-view.ts",
+      "names": [
+        "along",
+        "viewBesidePanel"
+      ],
+      "to": [
+        "modules/workflows/panel-view.ts"
+      ],
+      "note": "Preserve projected bounds as read-only pairs when calculating panel placement."
+    },
+    {
+      "from": "app/database-phone.css",
+      "names": [],
+      "selectors": [
+        ".phone-embed-tools .button.primary"
+      ],
+      "to": [
+        "app/database-phone.css"
+      ],
+      "note": "Keep the linked database’s split button and template menu at the phone touch size even with compact button rules."
+    },
+    {
+      "names": [
+        "BAR_BUTTON"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx"
+      ],
+      "note": "Center all four mobile header actions in 44px squares and remove the desktop annotate margin and padding, preserving space for the file name.",
+      "from": "modules/pdf/ui/pdf-viewer-dialog.tsx"
     }
   ]
 }

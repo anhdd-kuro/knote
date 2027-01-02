@@ -18,7 +18,8 @@ const lines = (text) => text.split("\n").filter(Boolean);
 const record = (name) => JSON.parse(fs.readFileSync(new URL(name, import.meta.url), "utf8"));
 const { rewrites } = record("./rewrites.json");
 const { redirects } = record("./redirects.json");
-const GENERATED = /^(sdk\/|src\/routeTree|modules\/[^/]+\/db-schema\/)|\.gen\.ts$/;
+// The bundled display stylesheet is generated from the client sources checked below.
+const GENERATED = /^(public\/display\/display\.css$|sdk\/|src\/routeTree|modules\/[^/]+\/db-schema\/)|\.gen\.ts$/;
 // Next.js reads these exports of a route; the fork's routes have none.
 const ROUTE_CONFIG = new Set(["runtime", "dynamic", "maxDuration", "revalidate"]);
 
