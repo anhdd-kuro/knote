@@ -3500,16 +3500,16 @@
       "fork": "5d829c354909804ff68fdd8ea08739b090df2805"
     },
     "tests/browser/chat-keyboard.spec.ts": {
-      "upstream": "0b966ed75a80d913e29887faf12f2da153712107",
-      "fork": "cdbe55631c0011e9d9090e86a7724d10412dc7d4"
+      "upstream": "2a9933b822dd183da4f38ad4e0683b3597bdb380",
+      "fork": "de0ed06477f6cc3ea49ddc914509b2022e40dc5d"
     },
     "tests/browser/chat-latest.spec.ts": {
       "upstream": "48d5a4b1dbc5e1e6a088960263eb4f5e54245c98",
       "fork": "608578eb369fc72fbb930081bebde7e696371703"
     },
     "tests/browser/chat-linked-message.spec.ts": {
-      "upstream": "060557cc8f94d82893a796b263b4be04247d11a8",
-      "fork": "d14cd3652f478c80c3d8184d3f7da2b33198d87e"
+      "upstream": "e6f969b88b437c7464d14e2ea48c2e997d8826fe",
+      "fork": "5ea5bc426703fea11820c5e09f92df19caf0dde7"
     },
     "tests/browser/chat-notify-menu.spec.ts": {
       "upstream": "58211ef80bd1a217d022236f2812fd5890492f68",
@@ -5388,8 +5388,8 @@
       "fork": "dcbba7ca174a5eb4ce872b9b3f1ab7173187798b"
     },
     "tests/browser/reaction-picker-dismiss.spec.ts": {
-      "upstream": "979d6a6f16ce87a2d20d985bfc57bd793758d033",
-      "fork": "8352fcc95906ad9e9784776bc546d9dc69997056"
+      "upstream": "f989c2738de4c4967f57f74e3fbaa6a2b35add02",
+      "fork": "2124c8423e4f6c93adcf850df87fad58867426c9"
     },
     "tests/browser/reactions.spec.ts": {
       "upstream": "b0043ac34cd12af25340e02a05cf54bb8a448368",
@@ -11926,6 +11926,14 @@
     "tests/number-field.test.ts": {
       "upstream": "3f9140123a0ce006d759ffcdd73e1f92174abfa1",
       "fork": "30f502036001776833ace537c254eb0f73227e03"
+    },
+    "tests/chat-row-state.test.ts": {
+      "upstream": "b6f91876960ec455f325426b306dc2bee5eb3d18",
+      "fork": "bdddad2882794db793f854c08874678b1e248967"
+    },
+    "tests/browser/chat-muted-row.spec.ts": {
+      "upstream": "75b4917ed0492949a6228cceb3dd6a360f263d63",
+      "fork": "22870ff56a249eb3235e5b922ff0ad95adb1ba1e"
     }
   }
 }

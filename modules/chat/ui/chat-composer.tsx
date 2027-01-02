@@ -35,11 +35,11 @@ const BOX = "rounded-control border border-border bg-surface focus-within:border
 // Files are dragged over it.
 const DROPPING = "data-dropping:border-primary data-dropping:bg-blue-light";
 // "Tastatur ausblenden" floats at the right above the keyboard, right on the
-// send button: the row ends before it while it shows, and the tools scroll
-// sideways where they do not fit.
-const DOCKED_BAR = "[html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:pr-[calc(var(--control-touch)+var(--space-3))]";
+// send button. Keep room even when the call topic at the top has focus.
+// The topic itself has just the mention button and needs no gap.
+const DOCKED_BAR = "[html.keyboard-docked:has(.hide-keyboard-fab)_&]:pr-[calc(var(--control-touch)+var(--space-3))]";
 const DOCKED_TOOLS =
-  "[html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:min-w-0 [html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:overflow-x-auto [html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:[scrollbar-width:none]";
+  "[html.keyboard-docked:has(.hide-keyboard-fab)_&]:min-w-0 [html.keyboard-docked:has(.hide-keyboard-fab)_&]:overflow-x-auto [html.keyboard-docked:has(.hide-keyboard-fab)_&]:[scrollbar-width:none]";
 
 const MediaPickerDialog = dynamic(() => loadView(() => import("@/modules/files/ui/media-picker")), { ssr: false });
 const ClipRecorder = dynamic(() => loadView(() => import("@/modules/files/ui/clip-recorder").then((m) => ({ default: m.ClipRecorder }))), { ssr: false });
@@ -579,8 +579,8 @@ function DraftComposer({
           </div>
         )}
       </div>
-      <div data-chat-composer-bar="" className={cn("flex flex-wrap items-center gap-1.5 px-1.5 pt-0.5 pb-1.5 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:shrink-0 pointer-coarse:[&_button]:justify-center", DOCKED_BAR, place === "call" && "gap-2 px-0 pt-3 pb-0")}>
-        <span className={cn("flex flex-1 gap-0.5 pointer-coarse:flex-[1_1_11.25rem] pointer-coarse:gap-0 pointer-coarse:min-w-0 pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:[&>.chat-format]:order-1", DOCKED_TOOLS, place === "call" && "-ms-1.5")} role="group" aria-label={t("Formatieren und einfügen", "Format and insert")}>
+      <div data-chat-composer-bar="" className={cn("flex flex-wrap items-center gap-1.5 px-1.5 pt-0.5 pb-1.5 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:shrink-0 pointer-coarse:[&_button]:justify-center", place === "call" ? "gap-2 px-0 pt-3 pb-0" : DOCKED_BAR)}>
+        <span className={cn("flex flex-1 gap-0.5 pointer-coarse:gap-0 pointer-coarse:min-w-0 pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:[&>.chat-format]:order-1", place === "call" ? "-ms-1.5 basis-auto" : cn("pointer-coarse:flex-[1_1_11.25rem]", DOCKED_TOOLS))} role="group" aria-label={t("Formatieren und einfügen", "Format and insert")}>
           {tools === "all" && (
             <>
               <button type="button" className="icon-button chat-format" disabled={disabled} aria-label={t("Fett", "Bold")} title={t("Fett", "Bold")} onClick={() => wrap("**")}>

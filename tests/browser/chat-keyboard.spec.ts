@@ -143,15 +143,17 @@ test("chat: the button that hides the keyboard covers no send button while a cal
       const box = (await locator.boundingBox())!;
       return box.x + box.width;
     };
-    await expect.poll(async () => (await edge(page.locator(".chat-composer:not(.compact) .chat-composer-send"))) <= (await hide.boundingBox())!.x).toBe(true);
+    const send = page.getByRole("button", { name: "Senden", exact: true });
+    await expect.poll(async () => (await edge(send)) <= (await hide.boundingBox())!.x).toBe(true);
     const field = card.locator(".chat-composer");
-    expect((await edge(field)) - (await edge(field.locator(".chat-composer-send")))).toBeLessThan(20);
+    const start = card.getByRole("button", { name: "Anruf starten", exact: true });
+    expect((await edge(field)) - (await edge(start))).toBeLessThan(20);
     // Its "@" stands beside the buttons, not in a row of its own.
     const middle = async (locator: Locator) => {
       const box = (await locator.boundingBox())!;
       return box.y + box.height / 2;
     };
-    expect(Math.abs((await middle(card.getByRole("button", { name: "Person erwähnen" }))) - (await middle(field.locator(".chat-composer-send"))))).toBeLessThan(4);
+    expect(Math.abs((await middle(card.getByRole("button", { name: "Person erwähnen" }))) - (await middle(start)))).toBeLessThan(4);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

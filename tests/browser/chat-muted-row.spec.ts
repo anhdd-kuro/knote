@@ -1,3 +1,6 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
+import { CHAT_TAB_ID, sidebarLayoutSchema } from "../../modules/shared/sidebar-layout";
 import { test, expect, type Locator } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -42,22 +45,29 @@ test("chat: muted for a while shows a bell instead of the number, until the time
     await page.goto(`${origin}/#home`);
     await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
     const boot = await (await page.request.get("/api/bootstrap")).json();
-    const wid = boot.workspace.id as string;
+    const wid = z.string().parse(boot.workspace.id);
     db.prepare("INSERT INTO members VALUES(?,?,?)").run(wid, ben.uid, "editor");
-    const command = async (request: typeof page.request, data: Record<string, unknown>) => {
+    const command = async <Input extends { action: string }>(request: typeof page.request, data: Input) => {
       const answer = await request.post("/api/command", { headers: { origin }, data });
       expect(answer.ok(), await answer.text()).toBe(true);
       return await answer.json();
     };
     await command(page.request, { action: "workspace.modules", workspaceId: wid, turnOn: ["chat"] });
-    const space = (boot.spaces as { id: string; deleted_at?: string | null; private?: number }[]).find((s) => !s.deleted_at && !s.private)!;
-    const direct = (await command(page.request, { action: "chat.dm.open", workspaceId: wid, userIds: [ben.uid] })).id as string;
-    const quiet = (await command(page.request, { action: "chat.channel.create", spaceId: space.id, name: "leise" })).id as string;
-    const plain = (await command(page.request, { action: "chat.channel.create", spaceId: space.id, name: "offen" })).id as string;
+    const space = z.array(z.object({ id: z.string(), deleted_at: z.union([z.string(), z.number()]).nullish(), private: z.union([z.boolean(), z.number()]).optional() })).parse(boot.spaces).find((s) => !s.deleted_at && !s.private)!;
+    const direct = createdResult(await command(page.request, { action: "chat.dm.open", workspaceId: wid, userIds: [ben.uid] })).id;
+    const quiet = createdResult(await command(page.request, { action: "chat.channel.create", spaceId: space.id, name: "leise" })).id;
+    const plain = createdResult(await command(page.request, { action: "chat.channel.create", spaceId: space.id, name: "offen" })).id;
     for (const text of ["Hallo", "Bist du da?"]) await command(other.request, { action: "chat.send", channelId: direct, messageId: randomUUID(), text });
     await command(page.request, { action: "chat.notify", channelId: quiet, level: "muted" });
     await command(page.request, { action: "chat.notify", channelId: direct, mutedUntil: Date.now() + 3_600_000 });
 
+    if (!phone) {
+      await command(page.request, { action: "profile.sidebarTabs", sidebarTabs: true });
+      const base = z.object({ sidebarLayout: sidebarLayoutSchema }).parse(await command(page.request, { action: "profile.sidebarLayoutState" })).sidebarLayout;
+      const tabs = base.tabs.filter((tab) => tab.id !== CHAT_TAB_ID).map((tab) => ({ ...tab, sections: tab.sections.filter((section) => section.kind !== "chat") }));
+      const chat = { id: CHAT_TAB_ID, kind: "chat", shortcuts: [], sections: [{ id: "sec-chat", kind: "chat" }] };
+      await command(page.request, { action: "profile.sidebarLayout", sidebarLayout: { ...base, tabs: [...tabs, chat] }, base });
+    }
     // The page's own clock: an hour goes by in it without waiting.
     await page.clock.install();
     await page.goto("about:blank");
@@ -89,7 +99,7 @@ test("chat: muted for a while shows a bell instead of the number, until the time
       expect(muted.x + muted.width - (bell.x + bell.width)).toBeLessThanOrEqual(14);
     }
     if (!phone) {
-      await page.locator("aside.sidebar").getByRole("tab", { name: /^Seiten/ }).click();
+      await page.locator("aside.sidebar").getByRole("tab", { name: /^Start/ }).click();
       await expect(nav).toBeHidden();
       await expect(tab.locator("[data-sidebar-tab-badge]")).toHaveCount(0);
     }

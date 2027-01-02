@@ -40,6 +40,17 @@ function watchUnmute() {
   if (typeof window === "undefined") return;
   if (unmuteTimer !== null) window.clearTimeout(unmuteTimer);
   const now = Date.now();
+  // The compiled sidebar memoizes its totals by list and row identity.
+  // Publish expired mutes as the next server answer would, even if a
+  // different update reached emit() just before the timer fired.
+  const expired = (c: ChannelSummary) => c.mutedUntil != null && c.mutedUntil <= now;
+  const unmute = (c: ChannelSummary) => expired(c) ? { ...c, mutedUntil: null } : c;
+  for (const entry of entries.values()) {
+    const { list } = entry;
+    if (list && (list.channels.some(expired) || list.direct.some(expired))) {
+      entry.list = { ...list, channels: list.channels.map(unmute), direct: list.direct.map(unmute) };
+    }
+  }
   const at = nextUnmute([...entries.values()].flatMap(({ list }) => (list ? [...list.channels, ...list.direct] : [])), now);
   unmuteTimer = at === null ? null : window.setTimeout(emit, Math.min(at - now + 1, LONGEST_DELAY_MS));
 }

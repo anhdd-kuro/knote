@@ -52,7 +52,7 @@ function mount<T>(t: TestContext, useValue: (room: string) => T) {
     read: () => value,
   };
 }
-type TestChannel = { id: string; kind?: string; name?: string; mayPost?: boolean; mayPostTop?: boolean; lastSeq?: number; rules?: Record<string, boolean>; notify?: string };
+type TestChannel = { id: string; kind?: string; name?: string; mayPost?: boolean; mayPostTop?: boolean; lastSeq?: number; rules?: Record<string, boolean>; mutedUntil?: number; notify?: string };
 type ChatResponse =
   | { channel: TestChannel; messages: ChatMessage[]; refs: typeof refs; hasOlder?: boolean; hasNewer?: boolean }
   | { parent: ChatMessage; replies: ChatMessage[]; refs: typeof refs }
@@ -172,6 +172,26 @@ test("disabled typing does not consume a throttle slot or emit a stop", async (t
   assert.equal(requests.length, 2);
   view.read()(true);
   assert.equal(requests.length, 2);
+});
+
+test("when a temporary mute ends, memoized sidebar badges see new rows without a refetch", async (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const timers = t.mock.method(win, "setTimeout");
+  const view = mount(t, useChatList);
+  await view.render("mute");
+  await answer(0, { channels: [{ id: "permanent", notify: "muted" }], direct: [{ id: "temporary", mutedUntil: now + 3600000 }] });
+  const before = view.read().list!;
+  const expired = timers.mock.calls.find(({ arguments: args }) => args[1] === 3600001)?.arguments[0];
+  assert.ok(expired);
+  t.mock.timers.tick(3600001);
+  await act(async () => { expired(); });
+  const after = view.read().list!;
+  assert.notEqual(after.direct, before.direct);
+  assert.notEqual(after.direct[0], before.direct[0]);
+  assert.equal(after.direct[0].mutedUntil, null);
+  assert.equal(after.channels[0].notify, "muted");
+  assert.equal(requests.length, 1);
 });
 
 test("a channel list caller waits for the queued refresh", async (t) => {

@@ -5,10 +5,19 @@ import assert from "node:assert/strict";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConversationIcon, rowState } from "../modules/chat/ui/row-state";
+import { channelRules } from "../modules/chat/chat-rules";
 import type { ChannelSummary } from "../modules/chat/chat";
 
 const en = (_de: string, text: string) => text;
-const channel = (over: Partial<ChannelSummary>) => ({ id: "c", kind: "channel", name: "General", unread: 0, mentions: 0, notify: "mentions", archived: false, private: false, icon: "", ...over }) as ChannelSummary;
+const channel = (over: Partial<ChannelSummary>): ChannelSummary => ({
+  id: "c", workspaceId: "w", spaceId: "s", kind: "channel", name: "General", general: true, topic: null,
+  archived: false, private: false, encrypted: false, lastSeq: 0, lastMessageAt: null,
+  unread: 0, mentions: 0, notify: "mentions", notifyOwn: false, mutedUntil: null, joined: true,
+  icon: "", description: null, linkedPage: null, rules: channelRules({}),
+  mayPost: true, mayManage: false, mayDelete: false, mayPostTop: true, mayReply: true,
+  mayAlsoChannel: true, mayMentionChannel: true, mayCall: true, mayAdmin: false,
+  ...over,
+});
 
 test("unread messages in words, for one and for many", () => {
   const words = (over: Partial<ChannelSummary>) => rowState(channel(over), en).stateText;
@@ -38,7 +47,7 @@ test("muted for good, or until a time that has not come", () => {
 
 test("a voice room has its own icon, before one that somebody chose", () => {
   const icon = (over: Partial<ChannelSummary>) => renderToStaticMarkup(h(ConversationIcon, { conversation: channel(over), userId: "me" }));
-  assert.notEqual(icon({ rules: { voice: true } as ChannelSummary["rules"] }), icon({}));
-  assert.equal(icon({ icon: "🎧", rules: { voice: true } as ChannelSummary["rules"] }), icon({ rules: { voice: true } as ChannelSummary["rules"] }));
+  assert.notEqual(icon({ rules: channelRules({ voice: 1 }) }), icon({}));
+  assert.equal(icon({ icon: "🎧", rules: channelRules({ voice: 1 }) }), icon({ rules: channelRules({ voice: 1 }) }));
   assert.match(icon({ icon: "🎧" }), /🎧/);
 });

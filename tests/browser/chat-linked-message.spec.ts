@@ -106,7 +106,7 @@ test("from a linked message far back one gets to the newest, and a message writt
     // unread message all the same, and the conversation opens there.
     // (The own message is read with being sent; the page says so only when it
     // had not marked the others yet.)
-    const stored = () => (db.prepare("SELECT read_seq FROM chat_reads WHERE channel_id=? AND user_id=?").get(channel, lena) as { read_seq: number }).read_seq;
+    const stored = () => z.object({ read_seq: z.number() }).parse(db.prepare("SELECT read_seq FROM chat_reads WHERE channel_id=? AND user_id=?").get(channel, lena)).read_seq;
     await expect.poll(stored, { timeout: 15_000 }).toBe(161);
     await page.goto("about:blank");
     db.prepare("UPDATE chat_reads SET read_seq=100 WHERE channel_id=? AND user_id=?").run(channel, lena);

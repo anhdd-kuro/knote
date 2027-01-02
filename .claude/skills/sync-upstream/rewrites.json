@@ -43917,7 +43917,7 @@
       "to": [
         "tests/browser/reaction-picker-dismiss.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The comments panel opens from the Discussions popover: the top bar's button, then See all. The panel opens through openCommentsPanel (the button's Discussions popover on wide windows)."
+      "note": "Use the named Comments heading as the outside click target."
     },
     {
       "from": "tests/browser/record-appearance.spec.ts",
@@ -122142,7 +122142,7 @@
       "to": [
         "tests/browser/chat-keyboard.spec.ts"
       ],
-      "note": "Share the desktop and phone channel setup with validated space and channel IDs and keep both keyboard scenarios."
+      "note": "Measure Send and Start call by accessible name in the Tailwind composer. Keep the assertions for clearance, alignment and the absence of a call-topic gap."
     },
     {
       "names": [],
@@ -122153,12 +122153,12 @@
       "note": "Use a typed command helper and locate the latest-message button by accessible name. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
-      "names": [],
       "from": "tests/browser/chat-linked-message.spec.ts",
+      "names": [],
       "to": [
         "tests/browser/chat-linked-message.spec.ts"
       ],
-      "note": "Locate the latest-message button and unread separator by role and accessible name. Use the shared Playwright timeout and keep the scenario assertions. Parse the response fields under test with Zod."
+      "note": "Parse the stored chat read sequence from SQLite before comparing it."
     },
     {
       "names": [],
@@ -124874,6 +124874,32 @@
         "modules/mail/ui/mail-card-view.ts"
       ],
       "note": "Format stored message dates with the active locale."
+    },
+    {
+      "from": "tests/browser/chat-muted-row.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/chat-muted-row.spec.ts"
+      ],
+      "note": "Validate the workspace and public space from bootstrap, and creation IDs for the direct and public chats. Require an action in the browser command helper."
+    },
+    {
+      "from": "modules/chat/ui/chat-store.ts",
+      "names": [
+        "watchUnmute"
+      ],
+      "to": [
+        "modules/chat/ui/chat-store.ts"
+      ],
+      "note": "Publish new list and row identities when a mute expires so compiled sidebar badges recalculate without a request."
+    },
+    {
+      "from": "tests/chat-row-state.test.ts",
+      "to": [
+        "tests/chat-row-state.test.ts"
+      ],
+      "names": [],
+      "note": "Build a complete ChannelSummary and use channelRules for default and voice rooms."
     }
   ]
 }

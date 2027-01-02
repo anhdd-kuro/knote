@@ -501,11 +501,11 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     remove: (m) => {
       confirmDanger(t("Diese Nachricht löschen?", "Delete this message?"), t("Löschen", "Delete")).then(async (ok) => {
         if (!ok) return;
-        const el = messageEl(m.id);
-        const from = el?.contains(document.activeElement) ? document.activeElement : document.body;
+        const el = globalThis.document && messageEl(m.id);
+        const from = el && (el.contains(document.activeElement) ? document.activeElement : document.body);
         await api("/api/command", { action: "chat.delete", messageId: m.id });
         await conv.catchUp();
-        focusSoon(() => (el?.querySelector(".chat-message-tools") ? null : el), from);
+        if (el && from) focusSoon(() => (el.querySelector('[role="toolbar"]') ? null : el), from);
         if (thread) threadState.reload().catch(chatRefreshFailed);
       }).catch(reportChatFailure);
     },
@@ -876,7 +876,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
         )}
         {scheduled.length > 0 && (
           <details className="mx-4 mt-0 mb-1.5 text-sm text-secondary-text">
-            <summary className="cursor-pointer">{scheduled.length === 1 ? t("1 Nachricht geplant", "1 message scheduled") : t(`${scheduled.length} Nachrichten geplant`, `${scheduled.length} messages scheduled`)}</summary>
+            <summary className="fold-summary cursor-pointer">{scheduled.length === 1 ? t("1 Nachricht geplant", "1 message scheduled") : t(`${scheduled.length} Nachrichten geplant`, `${scheduled.length} messages scheduled`)}</summary>
             <ul className="mx-0 mt-1 mb-0 list-none p-0">
               {scheduled.map((s) => (
                 <li key={s.id}>
