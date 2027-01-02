@@ -307,7 +307,7 @@ export default function StudyCardList({
         />
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
-            <button className="button" aria-label={t("Spalten wählen", "Choose columns")}>
+            <button className="button self-stretch pointer-coarse:min-h-(--control-touch) [&>svg+svg]:size-3.25" aria-label={t("Spalten wählen", "Choose columns")}>
               <Columns aria-hidden /> {t("Spalten", "Columns")} <CaretDown aria-hidden />
             </button>
           </Dropdown.Trigger>
@@ -456,7 +456,7 @@ export default function StudyCardList({
                       </label>
                     </td>
                     <td className={`${TD} min-w-50 study-phone:min-w-0`}>
-                      <span className="inline-flex items-center gap-1 wrap-anywhere [tr.is-suspended_&]:text-muted-foreground">
+                      <span data-study-front="" className="inline-flex items-center gap-1 wrap-anywhere [tr.is-suspended_&]:text-muted-foreground">
                         {!!c.flag && (
                           <Flag
                             weight="fill"
@@ -483,10 +483,10 @@ export default function StudyCardList({
                     {extra.has("difficulty") && <td className={LABELLED} data-label={columnNames.difficulty}>{number(c.difficulty)}</td>}
                     {extra.has("reps") && <td className={LABELLED} data-label={columnNames.reps}>{c.reps}</td>}
                     {extra.has("tags") && <td className={LABELLED} data-label={columnNames.tags}>{c.tags?.length ? c.tags.join(", ") : "–"}</td>}
-                    <td className={ACTIONS_TD}>
+                    <td data-study-actions="" className={ACTIONS_TD}>
                       <Dropdown.Root>
                         <Dropdown.Trigger asChild>
-                          <button className="icon-button" aria-label={t(`Aktionen für „${cardName(c)}“`, `Actions for “${cardName(c)}”`)}>
+                          <button className="icon-button above-sheet:flex above-sheet:my-[calc((1lh-1.875rem)/2)] above-sheet:ms-auto" aria-label={t(`Aktionen für „${cardName(c)}“`, `Actions for “${cardName(c)}”`)}>
                             <DotsThree size={18} weight="bold" />
                           </button>
                         </Dropdown.Trigger>

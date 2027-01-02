@@ -5944,8 +5944,8 @@
       "fork": "d652bf8e8b66adddac41a674a8e9aba1bf220122"
     },
     "tests/browser/study-card-actions.spec.ts": {
-      "upstream": "7efc69f71b446981f0082465fdb86654a7b7b111",
-      "fork": "a6f34c84f829a53d1cd92f7dff06f3c78a2543c7"
+      "upstream": "79b0dca3f28a4a3eb25d5d13ff561655f35dd37b",
+      "fork": "38f3f35d0366c18e9bbf1d864e992b73521f0b06"
     },
     "tests/browser/study-handwriting.spec.ts": {
       "upstream": "69571a1d05eca2b6c75573b7c4a0e874d9864a4c",
@@ -5972,8 +5972,8 @@
       "fork": "7b52fb2ab8c37539ab9df1090a16db142ea1c045"
     },
     "tests/browser/study.spec.ts": {
-      "upstream": "c64d3979ab98ae3dfef96ed0385e2c22cf279a6e",
-      "fork": "9b75b5a3019867ddf1f438193085d9164a50e058"
+      "upstream": "c4974f7a73d26252bf7d0f9dcf91a198905a829b",
+      "fork": "cfefb66359718527e2f21c652029c667290542f3"
     },
     "tests/browser/stylus.spec.ts": {
       "upstream": "b36af3297f2c174493f7b26483b5435174045c11",
@@ -11998,6 +11998,10 @@
     "tests/ink-size.test.ts": {
       "upstream": "e5190cff917609eae9d6550f0674ce1562277b8a",
       "fork": "1e5a0d1c477290e85e4b8a2ab5ad1bf402ba892f"
+    },
+    "tests/study-import.test.ts": {
+      "upstream": "24c6032c316508c6a004afd8a03386526255cbdf",
+      "fork": "e27941b43746f7a5073dd8293438ef8b7ed96f99"
     }
   }
 }

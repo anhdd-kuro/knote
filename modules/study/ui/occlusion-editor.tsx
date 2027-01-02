@@ -512,7 +512,7 @@ export function OcclusionEditor({ src, alt, value, onSave, onClose }: { src: str
                     {masks.map((m) => (
                       <g key={m.id} data-mask={m.id} className={`occlusion-edit-mask cursor-move ${selected.includes(m.id) ? "selected" : ""} ${m.group ? "grouped" : ""}`}>
                         <MaskShape mask={m} className={`occlusion-mask [fill-opacity:0.72] ${selected.includes(m.id) ? EDIT_MASK_SELECTED : EDIT_MASK}${m.group ? " [stroke-dasharray:5_3]" : ""}`} scale={{ x: W, y: H }} />
-                        <text x={(m.x + m.w / 2) * W} y={(m.y + m.h / 2) * H} className={`font-bold pointer-events-none select-none ${selected.includes(m.id) ? "fill-white" : "fill-occlusion-asked-line"}`} fontSize={14 * px} textAnchor="middle" dominantBaseline="central">
+                        <text x={(m.x + m.w / 2) * W} y={(m.y + m.h / 2) * H} className={`font-bold pointer-events-none select-none ${selected.includes(m.id) ? "fill-occlusion-ink" : "fill-occlusion-asked-line"}`} fontSize={14 * px} textAnchor="middle" dominantBaseline="central">
                           {number.get(m.id)}
                         </text>
                       </g>
@@ -585,7 +585,7 @@ export function OcclusionEditor({ src, alt, value, onSave, onClose }: { src: str
                       // screens too (to group them).
                       onClick={() => setSelected((ids) => (ids.includes(m.id) ? ids.filter((i) => i !== m.id) : [...ids, m.id]))}
                     >
-                      <span className={`no-select inline-grid place-items-center min-w-6.5 h-6.5 px-1.5 rounded-control font-bold text-md ${selected.includes(m.id) ? "[background:var(--occlusion-asked)] text-white" : "[background:var(--occlusion-other)] text-occlusion-badge-ink"}`}>{number.get(m.id)}</span>
+                      <span className={`no-select inline-grid place-items-center min-w-6.5 h-6.5 px-1.5 rounded-control font-bold text-md ${selected.includes(m.id) ? "[background:var(--occlusion-asked)] text-occlusion-ink" : "[background:var(--occlusion-other)] text-occlusion-badge-ink"}`}>{number.get(m.id)}</span>
                       <span className="sr-only">{m.group ? t(" (Gruppe)", " (group)") : ""}</span>
                     </button>
                     <input

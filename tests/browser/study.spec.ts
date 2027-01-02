@@ -154,7 +154,7 @@ test("the template “Lernkarten-Datenbank” is a deck at once", async ({ page 
   await focus.getByRole("button", { name: /^Antwort zeigen/ }).click();
   await expect(focus.locator(".study-ratings button")).toHaveCount(4);
   // "Vorlesen" stands in the middle of the first line beside it, at both sides' text sizes.
-  const beside = await focus.locator(".study-speak + .study-text").evaluateAll((texts) =>
+  const beside = await focus.locator("[data-study-speak] + .study-text").evaluateAll((texts) =>
     texts.map((text) => {
       const range = document.createRange();
       range.selectNodeContents(text);
@@ -184,7 +184,7 @@ test("custom study: its buttons stay in view, and a practice session's words fit
   await start.click();
   const focus = page.getByRole("dialog", { name: /^Lernen: / });
   await focus.getByRole("button", { name: /^Antwort zeigen/ }).click();
-  await expect(focus.locator(".study-rate-interval").first()).toHaveText("gleich wieder");
+  await expect(focus.locator(".study-rate > span[aria-hidden]").first()).toHaveText("gleich wieder");
   const over = await focus.locator(".study-rate").evaluateAll((buttons) => buttons.map((b) => b.scrollWidth - b.clientWidth));
   expect(Math.max(...over)).toBeLessThanOrEqual(0);
 });

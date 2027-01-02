@@ -120,12 +120,11 @@ export function StudyImport<Result>({
     } catch (e) {
       const done = total - cardsLeft(plan.records, now).length;
       const saved = done ? t(`${done} von ${total} Karten sind schon importiert, der nächste Versuch macht mit dem Rest weiter.`, `${done} of ${total} cards are already imported; the next try continues with the rest.`) : "";
-      setError(`${(e as Error).message} ${saved}`.trim());
+      setError(`${e instanceof Error ? e.message : String(e)} ${saved}`.trim());
       setImported(now);
     } finally {
       setBusy(false);
     }
-    setBusy(false);
   };
   const preview = plan.records.slice(0, 5);
   const left = useMemo(() => cardsLeft(plan.records, imported).length, [plan.records, imported]);

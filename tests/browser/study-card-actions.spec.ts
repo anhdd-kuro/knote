@@ -213,8 +213,8 @@ test("the card list: filter, a row action, a bulk action and undo; deck options"
   const columns = await box(list.getByRole("button", { name: "Spalten wählen" }));
   expect(Math.abs(columns.height - (await box(list.getByRole("searchbox"))).height)).toBeLessThanOrEqual(1);
   if (info.project.name === "desktop") {
-    const line = await box(list.locator(".study-list-front").first()),
-      dots = await box(list.locator(".study-list-actions button").first());
+    const line = await box(list.locator("[data-study-front]").first()),
+      dots = await box(list.locator("[data-study-actions] button").first());
     expect(Math.abs(line.y + line.height / 2 - (dots.y + dots.height / 2))).toBeLessThanOrEqual(2);
   }
   await list.getByRole("combobox", { name: "Zeigen" }).selectOption("suspended");

@@ -99,7 +99,7 @@ test("importCards: trying again after a failed batch adds only the cards that ar
   const imported = new Set<string>();
   const seen: number[] = [];
   let calls = 0;
-  const send = async (batch: Record<string, unknown>[]) => {
+  const send: Parameters<typeof importCards>[2] = async (batch) => {
     if (++calls === 2) throw new Error("offline");
     deck.push(...batch);
   };

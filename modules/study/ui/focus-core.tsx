@@ -402,7 +402,7 @@ export function FocusSession({
   });
   useLayoutSync(() => {
     if (!reviewId) return;
-    if (shown?.revealed) backRef.current?.focus();
+    if (shown?.revealed) (backRef.current ?? cardRef.current)?.focus({ preventScroll: !backRef.current });
     focusSide();
   }, [reviewId, shown?.revealed]);
   const sideTools = (which: "front" | "back", side: ShownSide, holder: React.RefObject<HTMLDivElement | null>) =>
