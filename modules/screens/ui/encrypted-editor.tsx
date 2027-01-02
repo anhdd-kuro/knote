@@ -154,6 +154,7 @@ function encryptedFileNode(spaceId: string, pageId: string) {
           button.className = "e2ee-file-download";
           button.textContent = `🔒 ${name}`;
           button.onclick = () => {
+            dom.classList.remove("failed");
             button.disabled = true;
             fetchPlain()
               .then((blob) => {
@@ -164,7 +165,11 @@ function encryptedFileNode(spaceId: string, pageId: string) {
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
               })
-              .catch((e) => reportError(e))
+              .catch((e) => {
+                if (gone) return;
+                dom.classList.add("failed");
+                reportError(e);
+              })
               .finally(() => (button.disabled = false));
           };
           dom.append(button);

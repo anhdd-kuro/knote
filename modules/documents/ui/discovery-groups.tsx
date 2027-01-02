@@ -7,7 +7,7 @@ import { useId, type ReactNode } from "react";
 import { CaretRight } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { groupDiscovery, type DiscoverySource } from "@/modules/shared/discovery-lists";
-import { groupFolded, toggleGroupFold, useDiscoveryLists, useGroupFolds } from "@/modules/documents/discovery-lists-client";
+import { toggleGroupFold, useDiscoveryLists, useGroupFolds } from "@/modules/documents/discovery-lists-client";
 
 export type DiscoveryPlace = { space?: { id: string; name: string }; rowId?: string; pageTitle?: string; pageId?: string; id?: string };
 // A record is in its database (its page), a page in none.
@@ -20,12 +20,12 @@ export function DiscoveryGroups<T extends DiscoveryPlace>({ list, items, childre
   const t = useT();
   const id = useId();
   const { group } = useDiscoveryLists();
-  useGroupFolds();
+  const groupFolded = useGroupFolds(list);
   if (group === "none") return children(items, group);
   return (
     <div className="discovery-groups">
       {groupDiscovery(items, group, sourceOf).map((g) => {
-        const folded = groupFolded(list, g.key);
+        const folded = groupFolded(g.key);
         const name = g.name || (g.key ? t("Ohne Titel", "Untitled") : t("Seiten", "Pages"));
         const body = `${id}-${g.key || "pages"}`;
         return (

@@ -87,6 +87,7 @@ test("guests and members edit a shared page live together", async ({
     });
     try {
       await editor.click();
+      await guest.keyboard.press("ControlOrMeta+End");
       await guest.keyboard.type("!");
       await expect(live).toContainText("wird gespeichert");
       expect(await gap()).toBe(below);

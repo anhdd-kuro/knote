@@ -82,7 +82,7 @@ export const mentionQuery = z.string().max(100).transform((query) => query.trim(
 async function scope(user: Identity, pageId: string, rowId?: string) {
   const page = await commentTarget(user, pageId, rowId);
   if (!rowId && page.kind !== "document")
-    throw new HttpError(400, "Bitte einen Datensatz auswählen.");
+    throw new HttpError(400, "Bitte einen Eintrag auswählen.");
   return page;
 }
 async function requireAuthorOrEditor(user: Identity, page: Page, thread: { author_id: string | null }, refusal: string) {

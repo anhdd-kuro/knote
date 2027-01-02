@@ -12750,7 +12750,7 @@
       "to": [
         "tests/comment-edit.test.ts"
       ],
-      "note": "Untangle comments: an empty edit is refused as too short and the delete of a comment on a record the author no longer sees as 'Datensatz nicht gefunden' (the expected errors are named). Use a guarded spread to include optional comment attributes. Require a string action in comment-edit create input while preserving fields for comment.create, page.create, row.create. Validate the string id returned by successful page.create, comment.create, row.create commands with createdResult before reading it."
+      "note": "Check the current German error for denied record access."
     },
     {
       "from": "tests/comment-margin.test.ts",
@@ -43539,7 +43539,7 @@
       "to": [
         "tests/browser/editor-layers-feedback.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require the dialog editor before inserting the four test paragraphs. no-test-doubles: the denied clipboard is Chromium's own refusal (clipboard-write=() added to the app page's Permissions-Policy, page reloaded) instead of a replaced navigator.clipboard.writeText. Copy lives in the text toolbar menu \"Weitere Formatierungen\" now (compact Notion-style panel); that button opens the block menu, whose \"Formatieren\" view holds \"Kopieren\"."
+      "note": "Use the existing fixedToolbarTest fixture to scope the demo account's toolbar preference. The full selection menu offers Copy directly. Keep clipboard, denial, toast dismissal and keyboard focus assertions."
     },
     {
       "from": "tests/browser/editor-links.spec.ts",
@@ -46561,7 +46561,7 @@
       "to": [
         "tests/browser/marketplace-publish-pictures.spec.ts"
       ],
-      "note": "Publish the revoked URL array and require it before checking the image previews. Use the thumbnail img selector to type the source URL callback."
+      "note": "Measure the existing modal footer and use the file download’s accessible name while retaining both sets of layout checks."
     },
     {
       "from": "tests/browser/stylus.spec.ts",
@@ -125330,6 +125330,79 @@
         "modules/workflows/panel-view.ts"
       ],
       "note": "Preserve projected bounds as read-only pairs when calculating panel placement."
+    },
+    {
+      "from": "tests/document-html-tasks.test.ts",
+      "names": [],
+      "to": [
+        "tests/document-html-tasks.test.ts"
+      ],
+      "note": "Set the document language explicitly for German task labels. Use the shared German React test page for the document."
+    },
+    {
+      "from": "modules/documents/ui/empty-page-start.tsx",
+      "names": [
+        "EmptyPageStart"
+      ],
+      "to": [
+        "modules/documents/ui/empty-page-start.tsx"
+      ],
+      "note": "Use the standard German create action for the database menu."
+    },
+    {
+      "names": [
+        "folded",
+        "foldChange",
+        "groupFolded",
+        "toggleGroupFold",
+        "useGroupFolds"
+      ],
+      "to": [
+        "modules/documents/discovery-lists-client.ts",
+        "modules/documents/ui/discovery-groups.tsx"
+      ],
+      "note": "Read the immutable set of collapsed groups from useSyncExternalStore and render from that snapshot. React Compiler otherwise reuses stale group markup on a toggle.",
+      "from": "modules/documents/discovery-lists-client.ts"
+    },
+    {
+      "from": "modules/editor-kit/ui/mention-picker.tsx",
+      "names": [
+        "useFileReferences"
+      ],
+      "to": [
+        "modules/editor-kit/ui/mention-picker.tsx"
+      ],
+      "note": "Keep the names-only file search in the shared debounced search, so mention results omit media metadata and usage scans."
+    },
+    {
+      "from": "modules/documents/ui/link-popover.tsx",
+      "names": [
+        "LinkPopover"
+      ],
+      "to": [
+        "modules/documents/ui/link-popover.tsx"
+      ],
+      "note": "Expose rejected link input through aria-invalid and aria-describedby pointing to its alert. Both attributes clear on the next edit."
+    },
+    {
+      "from": "modules/comments/ui/comment-parts.ts",
+      "names": [
+        "COMMENT"
+      ],
+      "to": [
+        "modules/comments/ui/comment-parts.ts"
+      ],
+      "note": "Match the gap in a record feed to the activity entry name column."
+    },
+    {
+      "from": "modules/screens/ui/editor.tsx",
+      "names": [
+        "Editor"
+      ],
+      "to": [
+        "modules/screens/ui/editor.tsx"
+      ],
+      "note": "Preserve the storage-full response on failed voice uploads without displaying arbitrary server text."
     }
   ]
 }

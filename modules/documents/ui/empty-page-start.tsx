@@ -63,7 +63,7 @@ export function EmptyPageStart({
             </button>
           </Dropdown.Trigger>
           <Dropdown.Portal>
-            <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown empty-start-menu" side="top" align="start" sideOffset={6} aria-label={t("Datenbank anlegen", "Create a database")}>
+            <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown empty-start-menu" side="top" align="start" sideOffset={6} aria-label={t("Datenbank erstellen", "Create a database")}>
               {VIEW_TYPES.map((type) => {
                 const Icon = viewIcons[type];
                 return (

@@ -156,7 +156,7 @@ export function mountMetric(
         .catch((error) => {
           if (id !== settingsRequest) return;
           sources = null;
-          const retry = el("button", DONE, tr("Erneut versuchen", "Retry"));
+          const retry = el("button", DONE, tr("Erneut versuchen", "Try again"));
           retry.type = "button";
           retry.addEventListener("click", renderSettings);
           settings.replaceChildren(editorFailure(error), retry);

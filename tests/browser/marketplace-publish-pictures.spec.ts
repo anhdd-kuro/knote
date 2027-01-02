@@ -29,7 +29,7 @@ test("the buttons stand in one line on a computer, below each other on a phone",
   const check = (main: string) =>
     expect(async () => {
       const [row, ...buttons] = await Promise.all(
-        [dialog.locator(".marketplace-actions"), ...["Herunterladen", "Im Marketplace öffnen", main].map((name) => dialog.getByRole("button", { name, exact: true }))].map(async (l) => (await l.boundingBox())!),
+        [dialog.locator(".modal-actions"), ...["Als Datei herunterladen", "Im Marketplace öffnen", main].map((name) => dialog.getByRole("button", { name, exact: true }))].map(async (l) => (await l.boundingBox())!),
       );
       if (info.project.name === "desktop") {
         for (const b of buttons) expect(Math.abs(b.y - buttons[0].y)).toBeLessThan(2);

@@ -540,7 +540,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
                 )
               : t("Zugangsdaten, Läufe und Webhook-Adressen kommen nie mit.", "Credentials, runs and webhook addresses are never included.");
   return (
-    <Modal open onClose={onClose} dirty={changed && !["sent", "file", "submitted"].includes(sending.step)} title={t("Im Marketplace veröffentlichen", "Publish to the marketplace")} subtitle={kindLabel(source.kind, t)} sheet>
+    <Modal open onClose={onClose} dirty={changed && !["sent", "file", "submitted"].includes(sending.step)} title={t("Im Marketplace veröffentlichen", "Publish to the marketplace")} subtitle={kindLabel(source.kind, t)} sheet wide>
       {loadError ? (
         <>
           <p className={ERROR} role="alert">
@@ -613,7 +613,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
             <input className={INPUT} value={tags} onChange={(e) => setTags(e.target.value)} maxLength={400} placeholder={t("z. B. Team, Planung", "e.g. team, planning")} />
           </label>
           <fieldset className="m-0 p-0 [border:0] min-w-0 display-grid gap-2">
-            <legend className="text-md text-secondary-text mb-1.5">{t("Vorschaubilder (bis zu 4)", "Preview pictures (up to 4)")}</legend>
+            <legend className="text-md font-medium text-secondary-text mb-1.5">{t("Vorschaubilder (bis zu 4)", "Preview pictures (up to 4)")}</legend>
             <div className="marketplace-thumbs flex flex-wrap gap-2 items-center">
               {pictures.map((p, i) => (
                 <figure key={p.url} className="relative m-0 w-24 h-16 border border-border rounded-[0.5rem] overflow-hidden bg-surface">
@@ -629,7 +629,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
                 </FileButton>
               )}
             </div>
-            <p className="muted">
+            <p className="muted m-0">
               {source.kind === "document" || source.kind === "database"
                 ? t("K-Note erstellt kein Bild der Vorlage – füge am besten selbst ein Bildschirmfoto hinzu (PNG, JPEG oder WebP, je höchstens 1 MB).", "K-Note doesn't create a picture of the template – best add a screenshot yourself (PNG, JPEG or WebP, 1 MB each at most).")
                 : t("PNG, JPEG oder WebP, je höchstens 1 MB.", "PNG, JPEG or WebP, 1 MB each at most.")}
@@ -682,7 +682,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
           )}
           {/* Short names and no icons: three buttons fit the dialog's width. */}
           <div className="modal-actions flex-wrap max-sm:[&>.button]:flex-[1_1_100%] max-sm:[&>.button]:justify-center">
-            <button type="button" className="button" disabled={!valid || busy} onClick={download}>
+            <button type="button" className="button mr-auto" disabled={!valid || busy} aria-label={t("Als Datei herunterladen", "Download as a file")} onClick={download}>
               {t("Herunterladen", "Download")}
             </button>
             <button type={direct ? "button" : "submit"} className={direct ? "button" : "button primary"} disabled={!valid || busy} onClick={direct ? () => openMarketplace() : undefined}>

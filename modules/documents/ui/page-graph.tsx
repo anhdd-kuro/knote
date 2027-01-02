@@ -263,7 +263,8 @@ function WorkspaceGraph({
   };
   const revealDot = useLiveRef(reveal);
   function onKeyDown(e: React.KeyboardEvent<SVGSVGElement>) {
-    const id = (e.target as Element).closest("[data-node]")?.getAttribute("data-node");
+    if (!(e.target instanceof Element)) return;
+    const id = e.target.closest("[data-node]")?.getAttribute("data-node");
     if (!id || e.ctrlKey || e.metaKey || e.altKey) return;
     const p = positions.get(id);
     if (e.key === "0") fit();
@@ -451,7 +452,7 @@ function WorkspaceGraph({
                 }
                 if (pinch.current) return;
               }
-              if ((e.target as Element).closest("[data-node]")) return;
+              if (e.target instanceof Element && e.target.closest("[data-node]")) return;
               startDrag(local(e));
               e.currentTarget.setPointerCapture?.(e.pointerId);
             }}

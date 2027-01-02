@@ -1,3 +1,4 @@
+import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page, type Route } from "@playwright/test";
 
 // Editor chrome (#705 #706 #707 #709): the rectangle that chooses blocks
@@ -126,7 +127,7 @@ test("the find bar sits below the top bar, also when a banner pushes it down (#7
   await expect(bar).toHaveCount(0);
 });
 
-test("copying a code block and text shows that it worked or failed (#707)", async ({ page, context, baseURL }, info) => {
+fixedToolbarTest("copying a code block and text shows that it worked or failed (#707)", async ({ page, context, baseURL }, info) => {
   test.skip(info.project.name !== "desktop", "Mouse and keyboard.");
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
   const { editor, command } = await documentWith(page, `Kopieren ${Date.now()}`, "<pre><code>const a = 1;</code></pre><p>Zum Kopieren</p>");
@@ -161,10 +162,7 @@ test("copying a code block and text shows that it worked or failed (#707)", asyn
   for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowLeft");
   const menu = page.locator(".text-menu.selection");
   await expect(menu).toBeVisible();
-  // The compact panel's "…" opens the block menu; copying sits in its "Formatieren" level.
-  await menu.getByRole("menuitem", { name: "Weitere Formatierungen", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Formatieren" }).click();
-  await page.getByRole("menuitem", { name: "Kopieren", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Kopieren", exact: true }).click();
   await expect(page.getByText("Kopiert", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Kopieren");
   // Closing the toast by key leads back to the page (#2025).

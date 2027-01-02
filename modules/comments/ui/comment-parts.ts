@@ -3,7 +3,7 @@
 // on a comment: tests find it, and the rules of app/globals.css for its
 // text (.comment p, .comment strong, .comment small …) also style the
 // comment body of modules/editor-kit, so they are not converted.
-export const COMMENT = "comment mb-5.5 flex gap-2.25";
+export const COMMENT = "comment mb-5.5 flex gap-2.25 [.record-feed-day_li>&]:gap-1.5";
 // A system line of a ticket import (#1285): closer, muted, like the record's
 // activity. Its text rules (.comment.comment-system p/strong/small) are in
 // app/comment-content.css, beside the .comment ones they override.

@@ -69,7 +69,7 @@ export function mountWorkflowButton(element: HTMLElement, options: MountOptions)
       if (!startable.length) note.textContent = tr("Kein aktiver Workflow mit dem Auslöser „Manuell starten“.", "No active workflow with the trigger “Start manually”.");
     } catch (e) {
       note.textContent = editorFailure(e);
-      save.textContent = tr("Erneut versuchen", "Retry");
+      save.textContent = tr("Erneut versuchen", "Try again");
       save.onclick = () => {
         save.disabled = true;
         configure().catch(unavailable);

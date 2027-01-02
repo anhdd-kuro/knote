@@ -187,7 +187,7 @@ test("a private record's comments: only with access to the record; the search an
   // Private to the owner: the editor wrote the comment but no longer sees the record.
   await command(owner, { action: "row.access", pageId: db, rowId: row, access: "private", grants: [] });
   await assert.rejects(() => command(editor, { action: "comment.edit", pageId: db, commentId: cid, version: 1, body: "changed" }), /nicht gefunden|Berechtigung|Zugriff/);
-  await assert.rejects(() => command(editor, { action: "comment.delete", pageId: db, commentId: cid, version: 1 }), /Datensatz nicht gefunden/);
+  await assert.rejects(() => command(editor, { action: "comment.delete", pageId: db, commentId: cid, version: 1 }), /Eintrag nicht gefunden/);
   assert.equal((await stored(cid))!.body, "okapi estimate");
   // Back for the editor: edits work, the reader still sees nothing of it.
   await command(owner, { action: "row.access", pageId: db, rowId: row, access: "private", grants: [{ userId: editor.id, role: "editor" }] });

@@ -160,7 +160,7 @@ test("metric settings recover from invalid JSON and ignore earlier requests afte
   await flush();
   const retry = host.querySelector("button:last-child:not([title])");
   assert.ok(retry instanceof HTMLButtonElement);
-  assert.equal(retry.textContent, "Retry");
+  assert.equal(retry.textContent, "Try again");
   retry.click();
   await flush();
   stale.resolve(win.Response.json([{ id: "old", title: "Old database" }]));
@@ -453,7 +453,7 @@ test("workflow settings can retry a refusal and shared buttons make no requests"
   assert.match(host.textContent, /Access refused/);
   const retry = host.querySelector("button");
   assert.ok(retry);
-  assert.equal(retry.textContent, "Retry");
+  assert.equal(retry.textContent, "Try again");
   retry.click();
   await flush();
   assert.match(host.textContent, /Manual/);

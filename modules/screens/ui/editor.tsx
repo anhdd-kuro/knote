@@ -2732,6 +2732,7 @@ function TiptapSession({
     // with the progress and a cancel button; the file lands there even if
     // the caret moved on meanwhile.
     let request: ReturnType<typeof sendWithProgress> | null = null;
+    let storageFull = false;
     let cancelled = false;
     const slot =
       !queue && editor && !editor.isDestroyed
@@ -2789,7 +2790,10 @@ function TiptapSession({
           headers: idempotencyHeaders(),
           size: file.size,
           onProgress: ({ loaded, total }) => slot?.progress(loaded, total),
-          onStatus: (status) => endedSession("/api/upload", status),
+          onStatus: (status) => {
+            storageFull = status === 507;
+            endedSession("/api/upload", status);
+          },
         });
         data = z.object({ url: z.string(), placeholder: z.object({ w: z.number(), h: z.number(), hash: z.string().optional() }).nullish() }).parse(await request.done);
       }
@@ -2824,7 +2828,7 @@ function TiptapSession({
       return data.url;
     };
     return transfer().catch((e) => {
-      if (!cancelled) actionFailed(e, t("Upload fehlgeschlagen.", "Upload failed."));
+      if (!cancelled) actionFailed(e, storageFull ? t("Der Speicher ist voll.", "Storage is full.") : t("Upload fehlgeschlagen.", "Upload failed."));
       return undefined;
     }).finally(() => slot?.remove());
   }

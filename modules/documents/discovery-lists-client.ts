@@ -71,16 +71,17 @@ export function useDiscoveryListsSaved(): number {
 }
 
 // Groups folded in this tab, per list ("backlinks", …) and group.
-const folded = new Set<string>();
-let foldChange = 0;
+const emptyFolds = new Set<string>();
+let folded = emptyFolds;
 const foldKey = (list: string, group: string) => `${list}:${group}`;
-export const groupFolded = (list: string, group: string) => folded.has(foldKey(list, group));
 export function toggleGroupFold(list: string, group: string) {
   const key = foldKey(list, group);
-  if (!folded.delete(key)) folded.add(key);
-  foldChange++;
+  const next = new Set(folded);
+  if (!next.delete(key)) next.add(key);
+  folded = next;
   listeners.forEach((listener) => listener());
 }
-export function useGroupFolds(): number {
-  return useSyncExternalStore(subscribe, () => foldChange, () => 0);
+export function useGroupFolds(list: string) {
+  const folds = useSyncExternalStore(subscribe, () => folded, () => emptyFolds);
+  return (group: string) => folds.has(foldKey(list, group));
 }

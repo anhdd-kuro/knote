@@ -58,7 +58,7 @@ export function UnlinkedMentions({
   if (!mentions.length) return null;
   return (
     <section className="unlinked-mentions">
-      <button type="button" className="related-pages-toggle inline-flex items-center gap-fixed-6 [font-weight:600]" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="unlinked-toggle related-pages-toggle inline-flex items-center gap-fixed-6 [font-weight:600]" aria-expanded={open} onClick={() => setOpen(!open)}>
         <CaretRight size={13} weight="bold" className="page-properties-caret" aria-hidden />
         <span className="related-pages-label">{t("Nicht verlinkte Erwähnungen", "Unlinked mentions")}</span> <span className="related-pages-count">· {mentions.length}</span>
       </button>

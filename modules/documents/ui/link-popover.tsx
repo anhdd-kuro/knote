@@ -110,6 +110,8 @@ export function LinkPopover({
         className="link-popover-input"
         role="combobox"
         aria-label={t("Link einfügen oder Seiten suchen", "Paste link or search pages")}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         aria-expanded={rows.length > 0}
         aria-controls={`${id}-list`}
         aria-activedescendant={activeRow >= 0 ? `${id}-row-${activeRow}` : undefined}
@@ -152,7 +154,7 @@ export function LinkPopover({
         </label>
       )}
       {error && (
-        <p className="link-popover-error" role="alert">
+        <p id={`${id}-error`} className="link-popover-error" role="alert">
           {error}
         </p>
       )}

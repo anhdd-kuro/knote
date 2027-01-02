@@ -29,7 +29,7 @@ export function CommentPill({
 }) {
   const t = useT();
   return (
-    <div className="absolute -top-2 right-0 z-10 flex items-center gap-0.5 rounded-control border border-border bg-background p-0.5 opacity-0 shadow-md group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 [&_.reactions]:m-0 [&_.reaction-add_.icon-button]:size-6">
+    <div data-comment-actions="" className="absolute -top-2 right-0 z-10 flex items-center gap-0.5 rounded-control border border-border bg-background p-0.5 opacity-0 shadow-md group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 [&_.reactions]:m-0 [&_.reaction-add_.icon-button]:size-6 pointer-coarse:[&_.icon-button]:size-(--control-touch) pointer-coarse:[&_.reaction-add_.icon-button]:size-(--control-touch)">
       {onReply && (
         <button type="button" className="icon-button size-6" aria-label={t("Antworten", "Reply")} title={t("Antworten", "Reply")} onClick={onReply}>
           <ArrowBendUpLeft aria-hidden />

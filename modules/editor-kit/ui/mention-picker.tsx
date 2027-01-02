@@ -677,7 +677,7 @@ function useRecordReferences(workspaceId: string | undefined, query: string, exc
 // images and documents (no videos or sound), only what the person may read.
 function useFileReferences(workspaceId: string | undefined, query: string) {
   const term = query.trim();
-  return useServerHits(workspaceId && term ? `/api/media?${new URLSearchParams({ workspace: workspaceId, q: term })}` : null, 250, (found: { items: FileHit[] }) =>
+  return useServerHits(workspaceId && term ? `/api/media?${new URLSearchParams({ workspace: workspaceId, q: term, names: "1" })}` : null, 250, (found: { items: FileHit[] }) =>
     found.items.filter((f) => f.kind !== "video" && f.kind !== "audio").slice(0, 8),
   );
 }

@@ -1,14 +1,9 @@
 // Stored documents outside the editor (published pages, templates, feeds,
 // exports): the box of a task is named, as in the editor.
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import "./helpers/react-page";
 
-const win = new Window({ url: "https://flowplan.test/" });
-Object.assign(globalThis, { document: win.document });
-after(async () => {
-  await win.happyDOM.close();
-});
 const { labelTasks } = await import("../modules/documents/document-html");
 
 const names = (items: string) => {
