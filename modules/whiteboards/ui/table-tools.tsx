@@ -99,7 +99,7 @@ export function TableTools({
       <button className={item.headerCol ? "active" : ""} aria-pressed={!!item.headerCol} onClick={() => set({ headerCol: !item.headerCol })}>
         {t("Kopfspalte", "Header column")}
       </button>
-      <span className={ARRANGE_ANCHOR}>
+      <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
         <button
           ref={popover.trigger}
           aria-label={t("Farbe von Zeile oder Spalte", "Colour of row or column")}

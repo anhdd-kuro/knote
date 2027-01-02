@@ -16,7 +16,7 @@ test("elements are named by kind and text, lines by their ends, comments by thei
     make("secret", "sticky", 0, 300, { text: "Geheim", covered: true }),
     make("line", "connector", 0, 0, { from: { id: "a", x: 0, y: 0 }, to: { id: "b", x: 0, y: 0 }, text: "führt" }),
     make("hidden", "connector", 0, 0, { from: { id: "secret", x: 0, y: 0 }, to: { x: 5, y: 5 } }),
-    make("pin", "comment", 0, 0, { messages: [{ id: "1", author: "u", name: "Anna", text: "Hm", at: "" }, { id: "2", author: "u", name: "Ben", text: "Ja", at: "" }] as never }),
+    make("pin", "comment", 0, 0, { messages: [{ id: "1", author: "u", name: "Anna", text: "Hm", at: 1 }, { id: "2", author: "u", name: "Ben", text: "Ja", at: 2 }] }),
     make("card", "card", 0, 0, { pageId: "p" }),
   ];
   const [, byId] = board(items);
@@ -54,7 +54,7 @@ test("the order goes down the board, each frame with what lies in it", () => {
 });
 
 test("a mind map counts once; from any topic the order goes on after it", () => {
-  const topic = (id: string, y: number) => make(id, "shape", 0, y, { mindMap: "root" } as Partial<WhiteboardItem>);
+  const topic = (id: string, y: number) => make(id, "shape", 0, y, { mindMap: "root" });
   const [items, byId] = board([topic("root", 100), topic("child", 200), make("after", "sticky", 0, 500), make("before", "sticky", 0, 0)]);
   assert.deepEqual(readerOrder(items, byId), ["before", "root", "after"]);
   assert.equal(nextItem("ArrowRight", byId.get("child"), items, byId), "after");

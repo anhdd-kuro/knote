@@ -1171,7 +1171,7 @@
       "to": [
         "tests/colour-tokens.test.ts"
       ],
-      "note": "Layout: also reads the component style sheets that moved from app/ next to their components (modules/**/*.css). Check destructive text contrast against the current surface tokens. Sync ee1381b1: Exempts modules/displays/web/client/display.css, a bundle of its own with its own tokens; upstream's file lies outside the folders the test reads."
+      "note": "Verify selected mask utility classes against both study backgrounds and the Tailwind ink token."
     },
     {
       "from": "tests/columns-block.test.ts",
@@ -44175,7 +44175,7 @@
       "to": [
         "tests/browser/whiteboard.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the selected non-swatch buttons for both offset checks. Retain each command’s inferred fields, narrow browser elements or animation effects at runtime, parse the response fields under test with Zod."
+      "note": "Return the measured left and right edges from the browser for the dock gap check. Require an action in the browser command helper."
     },
     {
       "from": "tests/browser/workspace-live.spec.ts",
@@ -125120,6 +125120,79 @@
         "modules/displays/ui/share-screen.tsx"
       ],
       "note": "Use the localized media-server failure for transport errors without an HTTP refusal."
+    },
+    {
+      "from": "tests/browser/whiteboard-keyboard.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/whiteboard-keyboard.spec.ts"
+      ],
+      "note": "Type the Yjs board fixtures from the whiteboard item model, leaving generated dimensions and order optional. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/color-names.test.ts",
+      "names": [],
+      "to": [
+        "tests/color-names.test.ts"
+      ],
+      "note": "Use the sheet menu that owns the palette in this fork."
+    },
+    {
+      "from": "modules/whiteboards/ui/whiteboard.tsx",
+      "names": [
+        "fromDialog"
+      ],
+      "to": [
+        "modules/whiteboards/ui/whiteboard.tsx"
+      ],
+      "note": "Only inspect dialog ancestors of an Element."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-model.ts",
+      "names": [
+        "connectorPoint"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-model.ts"
+      ],
+      "note": "Resolve connectors against the typed item map."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-rack.ts",
+      "names": [
+        "portLayout",
+        "portAnchor"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-rack.ts"
+      ],
+      "note": "Use read-only whiteboard item maps for rack port geometry."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-reader.ts",
+      "names": [
+        "at"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-reader.ts"
+      ],
+      "note": "Resolve linked endpoints when reading a connector position."
+    },
+    {
+      "from": "tests/whiteboard-reader.test.ts",
+      "names": [],
+      "to": [
+        "tests/whiteboard-reader.test.ts"
+      ],
+      "note": "Use numeric comment timestamps and the whiteboard’s own mind map field type."
+    },
+    {
+      "from": "tests/browser/whiteboard-phone-sheets.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/whiteboard-phone-sheets.spec.ts"
+      ],
+      "note": "Use the board model to type the sticky note and comment fixtures. Require an action in the browser command helper."
     }
   ]
 }

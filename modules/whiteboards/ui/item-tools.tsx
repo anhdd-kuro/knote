@@ -238,7 +238,7 @@ export function ItemTools(props: Props) {
           <button {...keep} aria-label={t("Nummerierte Liste", "Numbered list")} title={t("Nummerierte Liste", "Numbered list")} onClick={() => props.onList("ol")}>
             <ListNumbers size={16} />
           </button>
-          <span className={ARRANGE_ANCHOR}>
+          <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
             <button
               {...keep}
               ref={morePopover.trigger}
@@ -254,7 +254,7 @@ export function ItemTools(props: Props) {
         </>
       )}
       {single && single.type !== "comment" && (
-        <span className={ARRANGE_ANCHOR}>
+        <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
           <button
             {...keep}
             ref={linkPopover.trigger}
@@ -315,7 +315,7 @@ export function ItemTools(props: Props) {
         </span>
       )}
       {single?.type === "sticky" && (
-        <span className={ARRANGE_ANCHOR}>
+        <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
           <button ref={tagsPopover.trigger} className={tags.length ? "active" : ""} aria-label={t("Tags", "Tags")} aria-expanded={open === "tags"} title={t("Tags", "Tags")} onClick={() => setOpen(open === "tags" ? null : "tags")}>
             <Tag size={16} />
           </button>

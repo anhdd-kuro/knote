@@ -48,7 +48,7 @@ export function BarMenu({
     const menu = role === "menu" && usingKeyboard();
     if (keepFocus || menu) event.preventDefault();
     // Its first entry, as in the floating menu: the arrow keys go on from there.
-    if (menu) focusMenu(event.currentTarget as Element);
+    if (menu && event.currentTarget instanceof Element) focusMenu(event.currentTarget);
   };
   if (sheet)
     return (

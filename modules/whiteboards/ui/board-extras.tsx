@@ -192,7 +192,7 @@ export function useBoardExtras(api: BoardApi) {
 
   // ---- links and buttons inside elements: pressed, or by keyboard ----
   const pressable = (target: EventTarget) =>
-    (target as Element | null)?.closest?.("[data-wb-href], [data-wb-item], [data-wb-embed], [data-wb-pdf], [data-wb-play]");
+    target instanceof Element && target.closest("[data-wb-href], [data-wb-item], [data-wb-embed], [data-wb-pdf], [data-wb-play]");
   function onPointerDownCapture(e: React.PointerEvent): boolean {
     if (flowletPress(e)) return true;
     if (e.button !== 0) return false;

@@ -61,7 +61,7 @@ export function BoardColorPicker({
     <ColorPicker value={isHexColor(value) ? value.toLowerCase() : FALLBACK} onChange={(c) => onPick(c, false)} onCommit={commit} recent={recent} />
   );
   return (
-    <span className={inline ? "wb-own-color inline" : `${ARRANGE_ANCHOR} wb-own-color`} ref={anchor}>
+    <span data-wb-arrange={inline ? undefined : ""} className={inline ? "wb-own-color inline" : `${ARRANGE_ANCHOR} wb-own-color`} ref={anchor}>
       <button
         ref={trigger}
         type="button"

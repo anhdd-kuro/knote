@@ -554,7 +554,7 @@ export function visibleFace(device: DeviceData, rack?: RackData): Face | "ghost"
 export const labelWidth = (w: number, ports: number) => (ports ? Math.min(92, Math.round(w * 0.34)) : w);
 // Ports of the shown side as boxes on the device; ports of the other side
 // are not visible and anchor at the device's right edge.
-export function portLayout(item: WhiteboardItem, items?: Map<string, WhiteboardItem>): PortBox[] {
+export function portLayout(item: WhiteboardItem, items?: ReadonlyMap<string, WhiteboardItem>): PortBox[] {
   const device = deviceOf(item);
   if (!device) return [];
   const rackItem = item.rackId ? items?.get(item.rackId) : undefined;
@@ -602,7 +602,7 @@ export function portLayout(item: WhiteboardItem, items?: Map<string, WhiteboardI
   }
   return out;
 }
-export function portAnchor(item: WhiteboardItem, portId: string, items?: Map<string, WhiteboardItem>): Point | null {
+export function portAnchor(item: WhiteboardItem, portId: string, items?: ReadonlyMap<string, WhiteboardItem>): Point | null {
   const box = portLayout(item, items).find((b) => b.port.id === portId);
   return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : null;
 }

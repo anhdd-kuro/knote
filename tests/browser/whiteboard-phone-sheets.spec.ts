@@ -1,3 +1,4 @@
+import type { WhiteboardItem } from "../../modules/document-model/whiteboard-model-types";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import * as Y from "yjs";
 import { boardInsert } from "./whiteboard-ui";
@@ -5,12 +6,14 @@ import { boardInsert } from "./whiteboard-ui";
 // On phones what the board opens beside an element is a sheet from the bottom
 // (modules/whiteboards/ui/board-sheet.tsx, #2069): the menus of the style bar,
 // a comment's thread, the timeline's editor. Its keys are not the board's.
+type BoardItem = Omit<WhiteboardItem, "id" | "z" | "w" | "h"> & Partial<Pick<WhiteboardItem, "z" | "w" | "h">>;
+
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
-async function setup(page: Page, title: string, items: Record<string, Record<string, unknown>> = {}) {
+async function setup(page: Page, title: string, items: Record<string, BoardItem> = {}) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data });
     expect(r.ok(), await r.text()).toBe(true);
     return r.json();

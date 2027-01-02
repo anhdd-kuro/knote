@@ -365,7 +365,7 @@ export function DiagramStyleControls({ board, selected }: { board: BoardApi; sel
       {canLayout && (
         <>
           <span className="wb-sep" />
-          <span className={ARRANGE_ANCHOR}>
+          <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
             <button ref={layoutButton} aria-label={t("Automatisch anordnen", "Arrange automatically")} aria-haspopup="menu" aria-expanded={layoutOpen} title={t("Diagramm automatisch anordnen", "Arrange the diagram automatically")} onClick={() => setLayoutOpen(!layoutOpen)}>
               <TreeStructure size={16} /> {t("Automatisch anordnen", "Arrange automatically")}
             </button>

@@ -59,14 +59,15 @@ test("a switch that is off is seen on every ground, in every background a worksp
 });
 
 test("the number of the chosen mask keeps 4.5:1 on its colour, light and dark", () => {
-  const study = stylesheets().find(([file]) => file === "study.css")![1];
-  const palette = stylesheets().find(([file]) => file === "palette.css")![1];
+  const study = readFileSync("app/study.css", "utf8");
+  const palette = readFileSync("modules/ui/ui/tailwind.css", "utf8");
+  const editor = readFileSync("modules/study/ui/occlusion-editor.tsx", "utf8");
   const grounds = [...study.matchAll(/--occlusion-asked: (#\w{6});/g)].map((m) => m[1]);
   assert.equal(grounds.length, 2);
-  for (const rule of [/\.occlusion-edit-mask\.selected \.occlusion-number \{[^}]*fill: var\(--([\w-]+)\);/, /\.occlusion-list li\.selected \.occlusion-badge \{[^}]*\bcolor: var\(--([\w-]+)\);/]) {
-    const ink = token(palette, rule.exec(study)![1]);
-    for (const ground of grounds) assert.ok(contrast(ink, ground) >= 4.5, `${ink} on ${ground} ${contrast(ink, ground).toFixed(2)}`);
-  }
+  assert.match(editor, /selected\.includes\(m\.id\) \? "fill-occlusion-ink"/);
+  assert.match(editor, /selected\.includes\(m\.id\) \? "[^"]*text-occlusion-ink"/);
+  const ink = token(palette, "color-occlusion-ink");
+  for (const ground of grounds) assert.ok(contrast(ink, ground) >= 4.5, `${ink} on ${ground} ${contrast(ink, ground).toFixed(2)}`);
 });
 
 test("the border of a focused field reaches 3:1, light and dark (#2024)", () => {

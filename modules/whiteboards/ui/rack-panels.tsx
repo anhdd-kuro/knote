@@ -1383,7 +1383,7 @@ export function PortsAndCables({ board, onClose, title, tab: initial = "ports" }
   const [stop, setStop] = useState(0);
   const rowKeys = (e: React.KeyboardEvent<HTMLTableSectionElement>) => {
     const buttons = [...e.currentTarget.querySelectorAll("button")];
-    const next = nextMenuIndex(e.key, buttons.indexOf(e.target as HTMLButtonElement), buttons.length);
+    const next = nextMenuIndex(e.key, buttons.findIndex((button) => button === e.target), buttons.length);
     if (next === null) return;
     e.preventDefault();
     setStop(next);

@@ -313,7 +313,7 @@ const store = (key: string, value: boolean) => {
 // its clipboard and dropped files on to the board: they are the dialog's own.
 // Delete on a button there removed the selected element.
 const fromDialog = (e: React.SyntheticEvent) => {
-  const dialog = (e.target as Element).closest?.('[role="dialog"], [role="alertdialog"]');
+  const dialog = e.target instanceof Element && e.target.closest('[role="dialog"], [role="alertdialog"]');
   return !!dialog && !dialog.contains(e.currentTarget) && !e.currentTarget.contains(dialog);
 };
 // Which layout fits the board element: the tool dock along the bottom on
@@ -1784,14 +1784,12 @@ export default function Whiteboard({
     }
     pending.clear();
   }, [itemsMap]);
-  const change = useCallback(
-    (fn: () => void) =>
-      doc.transact(() => {
-        fn();
-        applyFits();
-      }, LOCAL),
-    [doc, applyFits],
-  );
+  const change = (fn: () => void) => {
+    doc.transact(() => {
+      fn();
+      applyFits();
+    }, LOCAL);
+  };
   const setProps = useCallback((id: string, props: Partial<WhiteboardItem>) => {
     const map = itemsMap.get(id);
     if (!map) return;
@@ -2009,7 +2007,7 @@ export default function Whiteboard({
     if (commentOpen && item && !(item.toJSON().messages || []).length)
       change(() => itemsMap.delete(commentOpen));
     // The keys go on from the pin.
-    if ((document.activeElement as HTMLElement | null)?.closest(".wb-comment-popover")) container.current?.focus({ preventScroll: true });
+    if (document.activeElement?.closest(".wb-comment-popover")) container.current?.focus({ preventScroll: true });
     setCommentOpen(null);
   }
   // The whole thread, with what others wrote: it can be brought back. A
@@ -3403,13 +3401,14 @@ export default function Whiteboard({
     if (drawn) finishDrawn(drawn);
   }
   function onKeyDown(e: React.KeyboardEvent) {
-    const target = e.target as HTMLElement;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
     const bar = container.current?.querySelector(".wb-style-bar");
     // From the bar of the selection (its lists too) back to the board, a
     // panel open in the bar first.
     if (e.key === "Escape" && !e.defaultPrevented && !clicked.current && !editing && bar?.contains(target) && !target.closest("input, textarea")) {
       e.preventDefault();
-      const opener = target.closest(".wb-arrange")?.querySelector<HTMLElement>("button[aria-expanded='true']");
+      const opener = target.closest("[data-wb-arrange]")?.querySelector<HTMLElement>("button[aria-expanded='true']");
       opener?.click();
       return (opener ?? container.current)?.focus({ preventScroll: true });
     }
@@ -3750,7 +3749,7 @@ export default function Whiteboard({
   }
   function onCopy(e: React.ClipboardEvent) {
     // Not from a dialog of the board (as for keys in onKeyDown).
-    if (!container.current?.contains(e.target as Node)) return;
+    if (!(e.target instanceof Node) || !container.current?.contains(e.target)) return;
     if (presenting !== null || editing || inTextField(e.target)) return;
     const copied = copyBoardItems(mind.forCopy(selected));
     if (!copied) return;
@@ -3759,7 +3758,7 @@ export default function Whiteboard({
     e.clipboardData.setData(BOARD_CLIPBOARD_TYPE, copied.token);
   }
   function onPaste(e: React.ClipboardEvent) {
-    if (!container.current?.contains(e.target as Node)) return;
+    if (!(e.target instanceof Node) || !container.current?.contains(e.target)) return;
     // Pasting into a field of a side panel (rack name, notes …) is the
     // field's own business – as for keys in onKeyDown (#187).
     if (!editable || editing || inTextField(e.target)) return;
@@ -4160,7 +4159,7 @@ export default function Whiteboard({
           data-moved={dockBar === null ? undefined : ""}
           style={{ left: place.left, top: dockBar ?? place.top }}
           // Not a press beside a sheet that a button here opened: it closes that.
-          onPointerDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
+          onPointerDown={(e) => e.target instanceof Node && e.currentTarget.contains(e.target) && e.stopPropagation()}
         >
           {/* Phones: one row that scrolls sideways (app/globals.css); the
               menus of its buttons hang from the bar, outside the scroller. */}
@@ -4433,7 +4432,7 @@ export default function Whiteboard({
           {movable().length >= 2 && (
             <>
               <span className="wb-sep" />
-              <span className={ARRANGE_ANCHOR}>
+              <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
                 <button
                   ref={arrangeButton}
                   aria-label={t("Anordnen", "Arrange")}

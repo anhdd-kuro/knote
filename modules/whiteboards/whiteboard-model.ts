@@ -145,7 +145,7 @@ export const emptyTable = (rows = 3, cols = 3) =>
 // anchor) keeps its point wherever the other end is.
 export function connectorPoint(
   end: ConnectorEnd | undefined,
-  items?: Map<string, WhiteboardItem>,
+  items?: ReadonlyMap<string, WhiteboardItem>,
   toward?: Point,
 ): Point {
   if (!end) return { x: 0, y: 0 };

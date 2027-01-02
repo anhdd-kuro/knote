@@ -36,7 +36,7 @@ const palettes = {
   cables: cableColors,
   devices: inSource("modules/whiteboards/ui/rack-panels.tsx", "DEVICE_SWATCHES"),
   "marks on pictures": inSource("modules/documents/ui/image-annotator.tsx", "COLORS"),
-  sheets: inSource("modules/office/ui/sheet/toolbar.tsx", "COLOURS"),
+  sheets: inSource("modules/office/ui/sheet/menu.tsx", "COLOURS"),
   "sheet bars": inSource("modules/office/ui/sheet/rule-form.ts", "BARS"),
   slides: inSource("modules/office/ui/slides/tools.tsx", "STANDARD"),
 };

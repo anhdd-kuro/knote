@@ -6524,8 +6524,8 @@
       "fork": "e99e8e532db693c651e668bacace274869d46797"
     },
     "tests/browser/whiteboard.spec.ts": {
-      "upstream": "23ec88d8978da8940a655fd19fe3cde3184b93d7",
-      "fork": "facf5a2a183af2301f7ae1cebe3a05cdf2133dc1"
+      "upstream": "6a9c86188249a6d02f686837f9788fbc81ed809d",
+      "fork": "5f5521ca8831f525f0c7fc0318e35d9d613ad1d7"
     },
     "tests/browser/workflow-ai-title.spec.ts": {
       "upstream": "bfff4449296fb9aa43b24043e5c19ebca50554e8",
@@ -7004,8 +7004,8 @@
       "fork": "e4c7e7d50180a77d026280a94a6f460bce8e2c8a"
     },
     "tests/colour-tokens.test.ts": {
-      "upstream": "125fe4645d738895098f2f7b3ee63dee5ca95e22",
-      "fork": "ac084ee3afb0c4a661e88debf9924c609e13073b"
+      "upstream": "dfeb504a98f2a1647a2f96cede9fb5a3181e7799",
+      "fork": "35c3fd459d1680808c4a6551e4a1b7f7d3c133e0"
     },
     "tests/column-reading.test.ts": {
       "upstream": "0ad65b418ac6702869610df07283e26b90ecf5c7",
@@ -11970,6 +11970,22 @@
     "tests/browser/call-ring-keys.spec.ts": {
       "upstream": "2c72bdf91a46600396bbbdd915970940c715bf96",
       "fork": "3a6318f909ce0cb6357e2f657466ff9a65d7b7bf"
+    },
+    "tests/browser/whiteboard-phone-sheets.spec.ts": {
+      "upstream": "1881e9a4f402ce84de06f32c2f8d406bcb566bed",
+      "fork": "de8baacfd6a725872dda826525b896c1ec433cc8"
+    },
+    "tests/color-names.test.ts": {
+      "upstream": "aeb3f0746ebaa82ee38517fdd248bfdd6a890784",
+      "fork": "cbc6353c83bcd5e4136275a14ee01e0e2ea5ac5b"
+    },
+    "tests/browser/whiteboard-keyboard.spec.ts": {
+      "upstream": "18a3c2c3e5c6dc125730dfd7f7441b352b57d6cf",
+      "fork": "cd2e62613c7436bfbc6a152038363af7226ef9ac"
+    },
+    "tests/whiteboard-reader.test.ts": {
+      "upstream": "76f85f3968fa38183800ea0a24a2d8991bad792a",
+      "fork": "26f6c099449e6a545ad78978c592e172ca4b6cd0"
     }
   }
 }

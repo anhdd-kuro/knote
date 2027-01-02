@@ -77,7 +77,7 @@ export function itemName(t: T, item: WhiteboardItem, byId: Items, card: (item: W
 // The point that places an element in the order and in a frame: its corner,
 // and for a line where it starts.
 const at = (item: WhiteboardItem, byId: Items) =>
-  item.type === "connector" ? { ...connectorPoint(item.from, byId as Map<string, WhiteboardItem>), w: 0, h: 0 } : item;
+  item.type === "connector" ? { ...connectorPoint(item.from, byId), w: 0, h: 0 } : item;
 // The smallest frame around the middle of an element.
 function frameOf(item: WhiteboardItem, frames: WhiteboardItem[], byId: Items): WhiteboardItem | undefined {
   const box = at(item, byId);

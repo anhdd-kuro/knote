@@ -39,7 +39,7 @@ export function ElementMenu({ item, onOpen }: { item: WhiteboardItem; onOpen: (d
     to: t("Ende …", "End …"),
   } satisfies Record<ElementEntry, string>;
   return (
-    <span className={ARRANGE_ANCHOR}>
+    <span data-wb-arrange="" className={ARRANGE_ANCHOR}>
       <button ref={button} aria-label={t("Mehr", "More")} title={t("Mehr", "More")} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <DotsThree size={16} weight="bold" />
       </button>
@@ -88,15 +88,16 @@ export function ElementDialogs({
     board.transact(fn);
     board.stopCapturing();
   };
-  if (dialog.entry !== "size")
+  const end = dialog.entry;
+  if (end !== "size")
     return (
       <EndDialog
         line={item}
-        end={dialog.entry}
+        end={end}
         board={board}
         card={card}
         comments={comments}
-        onSave={(target) => store(() => board.setProps(item.id, endPatch(item, dialog.entry as "from" | "to", target, board.byId)))}
+        onSave={(target) => store(() => board.setProps(item.id, endPatch(item, end, target, board.byId)))}
         onClose={onClose}
         returnFocus={returnFocus}
       />

@@ -1,15 +1,18 @@
+import type { WhiteboardItem } from "../../modules/document-model/whiteboard-model-types";
 // The whiteboard without a pointer (#2026): keys reach a button, menu or
 // dialog of the board before the board, elements are selected, opened and
 // placed by keyboard and read out by name.
 import { test, expect, type Page } from "@playwright/test";
 import * as Y from "yjs";
 
+type BoardItem = Omit<WhiteboardItem, "id" | "z" | "w" | "h"> & Partial<Pick<WhiteboardItem, "z" | "w" | "h">>;
+
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
-async function open(page: Page, title: string, items: Record<string, Record<string, unknown>>) {
+async function open(page: Page, title: string, items: Record<string, BoardItem>) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data });
     expect(r.ok(), await r.text()).toBe(true);
     return r.json();
@@ -27,14 +30,14 @@ async function open(page: Page, title: string, items: Record<string, Record<stri
   await expect(wb.locator("[data-item]")).toHaveCount(Object.keys(items).length);
   return wb;
 }
-const sticky = (x: number, y: number, text: string) => ({ type: "sticky", x, y, text, fill: "#fff6b6" });
+const sticky = (x: number, y: number, text: string): BoardItem => ({ type: "sticky", x, y, text, fill: "#fff6b6" });
 
 test("elements are selected, read out, opened and placed by keyboard", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "Needs a hardware keyboard.");
   const wb = await open(page, `Tastatur ${Date.now()}`, {
     a: sticky(0, 0, "Erster"),
     b: sticky(400, 0, "Zweiter"),
-    pin: { type: "comment", x: 0, y: 500, w: 32, h: 32, messages: [{ id: "m", author: "x", name: "Anna", text: "Bitte prüfen", at: "2026-01-01T10:00:00.000Z" }] },
+    pin: { type: "comment", x: 0, y: 500, w: 32, h: 32, messages: [{ id: "m", author: "x", name: "Anna", text: "Bitte prüfen", at: Date.parse("2026-01-01T10:00:00.000Z") }] },
   });
   const active = () => wb.evaluate((el) => document.getElementById(el.getAttribute("aria-activedescendant") || "")?.getAttribute("aria-label"));
   await wb.focus();
