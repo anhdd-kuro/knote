@@ -1635,7 +1635,7 @@
       "to": [
         "tests/markdown-git-export.test.ts"
       ],
-      "note": "Verify a failed Git run retains the previous commit and that failed and partial runs preserve its comparison time."
+      "note": "Test failed and partial snapshots and reselecting an old folder after a title swap with the local Git HTTP backend."
     },
     {
       "from": "tests/markdown-source.test.ts",

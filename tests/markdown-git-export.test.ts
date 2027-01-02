@@ -163,6 +163,39 @@ test("exports are pushed to Git, and changes made there come back", { skip: !has
   assert.match(log, /K-Note export/);
 });
 
+test("reselecting an old Git folder cannot turn a title swap into a removed link", { skip: !hasGitHttpBackend && "git http-backend missing" }, async () => {
+  const { pageValue } = await import("../modules/documents/page-properties-server");
+  const { splitFrontmatter, toFrontmatter } = await import("../modules/shared/frontmatter");
+  const target = createdResult(await act({ action: "page.create", spaceId: space, title: "Review", kind: "document" })).id;
+  const property = createdResult(await act({ action: "property.save", name: "Related", type: "relation", relationPage: notes })).id;
+  const other = createdResult(await act({ action: "row.create", pageId: notes, cells: { title: "Other" } })).id;
+  const first = createdResult(await act({ action: "row.create", pageId: notes, cells: { title: "First" } })).id;
+  await act({ action: "page.properties", pageId: target, values: { [property]: [first, other] } });
+  await setMarkdownExport(admin, [house, target]);
+  await runMarkdownExports();
+  await setMarkdownExport(admin, [house]);
+  await act({ action: "row.update", pageId: notes, rowId: first, version: 1, cells: { title: "Other" } });
+  await act({ action: "row.update", pageId: notes, rowId: other, version: 1, cells: { title: "First" } });
+  // The new snapshot covers only the house, after both renames.
+  await runMarkdownExports(Date.now() + 60_000);
+  const clone = mkdtempSync(join(tmpdir(), "flowplan-git-reselect-"));
+  execFileSync("git", ["clone", "-q", `http://flowplan:secret-token@127.0.0.1:${port}/notes.git`, clone]);
+  const folder = readdirSync(clone).find((f) => f.endsWith(target.slice(0, 8)))!;
+  const file = join(clone, folder, "index.md");
+  const { data, body } = splitFrontmatter(readFileSync(file, "utf8"));
+  assert.deepEqual(data.Related, ["First", "Other"]);
+  writeFileSync(file, toFrontmatter({ ...data, Related: ["First"] }) + body + "\nEdited in Git.\n");
+  execFileSync("git", ["-C", clone, "-c", "user.name=Ben", "-c", "user.email=ben@example.test", "commit", "-qam", "Keep First"]);
+  execFileSync("git", ["-C", clone, "push", "-q", "origin", "HEAD:main"]);
+  await setMarkdownExport(admin, [house, target]);
+  await runMarkdownExports();
+  assert.equal((await markdownExportStatus()).git.last?.imported, 1);
+  const links = await pageValue(target, property);
+  assert.ok(Array.isArray(links));
+  assert.deepEqual(new Set(links), new Set([first, other]));
+  await setMarkdownExport(admin, [house]);
+});
+
 test("a repository cannot read server files or reach pages it was not given", { skip: !hasGitHttpBackend && "git http-backend missing" }, async () => {
   const other = createdResult(await act({ action: "page.create", spaceId: space, title: "Nicht exportiert", kind: "document" })).id;
   await write(other, "<p>Bleibt so.</p>");

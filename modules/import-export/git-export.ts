@@ -15,6 +15,7 @@
 // Deprecated in favour of the Git export each space owner sets up for
 // their space (modules/import-export/space-git-export.ts, SPACE_GIT_EXPORT); keeps working.
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs";
 import { dirname, posix, resolve } from "node:path";
@@ -253,6 +254,9 @@ export async function syncGit(
   // Legacy runs did not record it. Treat ambiguous titles as changed
   // until the first complete export establishes a reliable time.
   const previousExport = last?.exportedAt ?? 0;
+  // A reselected folder can predate the latest commit. Only use its time
+  // for the same set of root pages, without storing page ids in the status.
+  const selection = createHash("sha256").update(exports.map((item) => item.pageId).sort().join(",")).digest("hex");
   const config = gitConfig();
   if (!config) return { at, commit: null, pushed: false, imported: 0, error: null };
   try {
@@ -260,7 +264,7 @@ export async function syncGit(
     const { options, remote } = await prepare(config);
     let imported = 0;
     if (config.importChanges && remote && last?.commit && last.commit !== remote)
-      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, previousExport);
+      imported = await importChanges(user, new Map(exports.map((e) => [e.pageId.slice(0, 8), e.pageId])), last.commit, remote, last.selection === selection ? previousExport : 0);
     for (const item of exports) {
       const target = resolve(dir(), item.folder);
       // The previous copy of this page, also under an older title.
@@ -276,8 +280,8 @@ export async function syncGit(
     const pushed = await commitAndPush({ ...config, dir: dir() }, options, at, !remote);
     const commit = pushed.commit ?? remote;
     const changes = pushed.changes;
-    return { at, exportedAt, commit, pushed: !!changes || !remote, imported, error: null };
+    return { at, exportedAt, selection, commit, pushed: !!changes || !remote, imported, error: null };
   } catch (error) {
-    return { at, exportedAt: previousExport, commit: last?.commit ?? null, pushed: false, imported: 0, error: String(gitErrorMessage(error) || error).slice(0, 300) };
+    return { at, exportedAt: previousExport, selection: last?.selection, commit: last?.commit ?? null, pushed: false, imported: 0, error: String(gitErrorMessage(error) || error).slice(0, 300) };
   }
 }
