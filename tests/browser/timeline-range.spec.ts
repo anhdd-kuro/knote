@@ -1,18 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 import type { JsonValue } from "../../modules/shared/json-value";
-
-// The timeline's settings card (#390): opened when it is closed.
-async function settings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true });
-}
-// The settings are a panel over the grid: closed before the bars are used.
-async function closeSettings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) === "true") await button.click();
-  await expect(scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true })).toHaveCount(0);
-}
 
 // #390: the timeline shows a range (or all records) as one continuous grid,
 // zooms continuously and scrolls across month and year ends; the
@@ -80,13 +68,14 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     await expect(timeline.locator(".timeline-entry")).toHaveCount(6);
     // Existing views open as before: today's period at the month's zoom.
     expect(await dayWidth(grid)).toBe(32);
-    await expect((await settings(timeline)).getByLabel("Timeline: Zeitraum")).toHaveValue("auto");
+    await expect((await settings(page)).getByLabel("Timeline: Zeitraum")).toHaveValue("auto");
 
     // Nov 2026 – Mar 2027 as one grid, fitted to the width.
-    await (await settings(timeline)).getByLabel("Timeline: Zeitraum").selectOption("custom");
-    await (await settings(timeline)).getByLabel("Timeline: von", { exact: true }).fill("2026-11-01");
-    await (await settings(timeline)).getByLabel("Timeline: bis", { exact: true }).fill("2027-03-31");
+    await (await settings(page)).getByLabel("Timeline: Zeitraum").selectOption("custom");
+    await (await settings(page)).getByLabel("Timeline: von", { exact: true }).fill("2026-11-01");
+    await (await settings(page)).getByLabel("Timeline: bis", { exact: true }).fill("2027-03-31");
     await expect.poll(async () => (await view(f)).range).toEqual({ from: "2026-11-01", to: "2027-03-31" });
+    await closeSettings(page);
     await expect(grid).toHaveCSS("--timeline-width", /px/);
     const lanes = await scroller.evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el.firstElementChild!).getPropertyValue("--timeline-label")));
     const fitted = await dayWidth(grid);
@@ -109,8 +98,9 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     await expect(timeline.locator(".timeline-dependencies > path")).toHaveCount(3);
 
     // All records: from Vorlauf (20 Oct) to Später (12 Jun) with a margin.
-    await (await settings(timeline)).getByLabel("Timeline: Zeitraum").selectOption("fit");
+    await (await settings(page)).getByLabel("Timeline: Zeitraum").selectOption("fit");
     await expect.poll(async () => (await view(f)).range).toBe("fit");
+    await closeSettings(page);
     expect((await view(f)).dayWidth).toBeUndefined();
     const all = 236 + 2 * Math.ceil(236 * 0.04);
     await expect.poll(async () => grid.evaluate((el) => parseFloat(el.style.getPropertyValue("--timeline-width")))).toBeCloseTo(all * Math.max(0.5, lanes / all), 0);
@@ -119,12 +109,12 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
 
     // Zoom with the buttons: saved (debounced) as px per day.
     const before = await dayWidth(grid);
-    await (await settings(timeline)).getByRole("button", { name: "Timeline: vergrößern", exact: true }).click();
-    await (await settings(timeline)).getByRole("button", { name: "Timeline: vergrößern", exact: true }).click();
+    await (await settings(page)).getByRole("button", { name: "Timeline: vergrößern", exact: true }).click();
+    await (await settings(page)).getByRole("button", { name: "Timeline: vergrößern", exact: true }).click();
+    await closeSettings(page);
     const zoomed = await dayWidth(grid);
     expect(zoomed).toBeGreaterThan(before * 1.5);
     await expect.poll(async () => (await view(f)).dayWidth).toBeCloseTo(zoomed, 1);
-    await closeSettings(timeline);
     await expect(timeline.getByLabel("Timeline: Maßstab")).toHaveValue("");
 
     if (!mobile) {
@@ -167,12 +157,14 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     await timeline.getByLabel("Timeline: Maßstab").selectOption("week");
     await expect.poll(() => dayWidth(grid)).toBe(80);
     await expect.poll(async () => (await view(f)).dayWidth).toBe(80);
-    await (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-12-28");
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-12-28");
+    await closeSettings(page);
     await expect(axis).toHaveAttribute("data-units", "month-day");
     const left = await scroller.evaluate((el) => el.scrollLeft);
     await scroller.evaluate((el) => (el.scrollLeft += 480));
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(left + 480);
-    await expect((await settings(timeline)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue("2027-01-03");
+    await expect((await settings(page)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue("2027-01-03");
+    await closeSettings(page);
     await expect(axis.locator(".timeline-axis-top")).toContainText(["Januar 2027"]);
     // ‹ goes back by 80 % of the lanes.
     await timeline.getByRole("button", { name: "Timeline: vorheriger Zeitraum", exact: true }).click();
@@ -183,15 +175,17 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     // Calculate the expected day independently at the week preset's 80px/day.
     const firstDay = Date.parse("2027-01-03") / 86400000 - step / 80;
     const kept = new Date(Math.floor(firstDay) * 86400000).toISOString().slice(0, 10);
-    await expect((await settings(timeline)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue(kept);
+    await expect((await settings(page)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue(kept);
 
     // Reopening: range, zoom and scroll position as left.
     await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.day, `flowplan:timeline-scroll:${f.page.id}:timeline`)).toBe(Math.round(firstDay * 100) / 100);
     await page.reload();
     await expect(timeline.locator(".timeline-entry")).toHaveCount(6);
-    await expect((await settings(timeline)).getByLabel("Timeline: Zeitraum")).toHaveValue("fit");
+    await expect((await settings(page)).getByLabel("Timeline: Zeitraum")).toHaveValue("fit");
+    await closeSettings(page);
     await expect(timeline.getByLabel("Timeline: Maßstab")).toHaveValue("week");
-    await expect((await settings(timeline)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue(kept);
+    await expect((await settings(page)).getByLabel("Timeline: Datum", { exact: true })).toHaveValue(kept);
+    await closeSettings(page);
     await expect.poll(() => scroller.evaluate((el) => {
       const label = parseFloat(getComputedStyle(el.firstElementChild!).getPropertyValue("--timeline-label"));
       return el.scrollLeft + (el.clientWidth - label) / 2;
@@ -209,7 +203,9 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     // visible day stayed 10 Oct 2026, which was "near today" only until
     // 18 Dec.)
     const fittedAll = await dayWidth(grid);
-    for (let i = 0; i < 3; i++) await timeline.getByRole("button", { name: "Timeline: vergrößern", exact: true }).click();
+    const zoomIn = (await settings(page)).getByRole("button", { name: "Timeline: vergrößern", exact: true });
+    for (let i = 0; i < 3; i++) await zoomIn.click();
+    await closeSettings(page);
     await expect.poll(() => dayWidth(grid)).toBeGreaterThan(fittedAll * 1.5);
     await scroller.evaluate((el, end) => (el.scrollLeft = end ? el.scrollWidth : 0), todayKey < "2027-02-15");
     await scroller.focus();
@@ -217,7 +213,8 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     // Today is in sight (T puts it at 15 % of the lanes), whatever the date.
     await expect
       .poll(async () => {
-        const v = await (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }).inputValue();
+        const v = await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).inputValue();
+        await closeSettings(page);
         const shown = await scroller.evaluate(
           (el) =>
             (el.clientWidth - parseFloat(getComputedStyle(el.firstElementChild!).getPropertyValue("--timeline-label"))) /
@@ -231,10 +228,11 @@ test("a range is one grid, All records fits, zoom with buttons and Ctrl+wheel, s
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await (await settings(timeline)).getByLabel("Timeline: Zeitraum").selectOption("custom");
-      await (await settings(timeline)).getByLabel("Timeline: von", { exact: true }).fill("2026-11-01");
-      await (await settings(timeline)).getByLabel("Timeline: bis", { exact: true }).fill("2027-03-31");
+      await (await settings(page)).getByLabel("Timeline: Zeitraum").selectOption("custom");
+      await (await settings(page)).getByLabel("Timeline: von", { exact: true }).fill("2026-11-01");
+      await (await settings(page)).getByLabel("Timeline: bis", { exact: true }).fill("2027-03-31");
       await expect.poll(async () => (await view(f)).range).toEqual({ from: "2026-11-01", to: "2027-03-31" });
+      await closeSettings(page);
       await page.screenshot({ path: `test-results/timeline-range/${info.project.name}-${scheme}.png`, fullPage: true, animations: "disabled" });
     }
     expect(errors).toEqual([]);
@@ -320,35 +318,36 @@ test("milestones as diamonds, titles that stay in sight with their properties, a
     // (A phone: the range and two rows of buttons, 44 px each.)
     expect(header.height).toBeLessThan(mobile ? 150 : 60);
     await expect(timeline.locator(".timeline-help")).toHaveCount(0);
-    const help = (await settings(timeline)).getByRole("button", { name: "Hilfe zur Timeline", exact: true });
+    const help = (await settings(page)).getByRole("button", { name: "Hilfe zur Timeline", exact: true });
     await expect(help).toHaveAttribute("title", /Alt \+ Pfeiltaste/);
     await help.click();
-    await expect(timeline.locator(".timeline-help")).toContainText("Vorhandene Uhrzeiten bleiben erhalten.");
+    await expect((await settings(page)).locator(".timeline-help")).toContainText("Vorhandene Uhrzeiten bleiben erhalten.");
     await help.click();
     // Scale presets from a day to five years.
+    await closeSettings(page);
     await expect(timeline.getByLabel("Timeline: Maßstab").locator("option")).toHaveText(["Tag", "Woche", "2 Wochen", "Monat", "Quartal", "Jahr", "5 Jahre"]);
     // A one-day record is a diamond, its arrow ends at it.
     const topping = timeline.locator(`[data-row-id="${f.rows.topping.id}"] .timeline-range`);
-    await (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }).fill("2027-01-10");
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2027-01-10");
+    await closeSettings(page);
     await expect(topping).toHaveClass(/milestone/);
     const diamond = (await topping.boundingBox())!;
     expect(Math.round(diamond.width)).toBe(18);
     await expect(timeline.locator(`[data-row-id="${f.rows.topping.id}"] .timeline-range-label`)).toHaveText("Richtfest");
     // The checkbox property makes Abnahme a milestone; Nr. beside titles.
-    const panel = await settings(timeline);
+    const panel = await settings(page);
     await panel.getByLabel("Timeline: Meilensteine").selectOption({ label: "Ziel" });
     await expect.poll(async () => (await view(f)).milestoneField).toBe("goal");
     await panel.getByRole("checkbox", { name: "Nr.", exact: true }).check();
     await expect.poll(async () => [(await view(f)).milestoneField, (await view(f)).labelFields]).toEqual(["goal", ["no"]]);
+    await closeSettings(page);
     await expect(timeline.locator(`[data-row-id="${f.rows.finish.id}"] .timeline-range`)).toHaveClass(/milestone/);
-    await timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
-    await expect(timeline.getByRole("group", { name: "Timeline-Einstellungen" })).toHaveCount(0);
     // Rohbau (7 Dec – 22 Jan) with its start scrolled away: the title sits
     // at the left edge of the lanes, followed by its number.
     await timeline.getByLabel("Timeline: Maßstab").selectOption("week");
     await expect.poll(() => dayWidth(timeline.locator(".timeline-grid"))).toBe(80);
-    await (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-12-20");
-    await timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-12-20");
+    await closeSettings(page);
     const text = timeline.locator(`[data-row-id="${f.rows.build.id}"] .timeline-range-text`);
     await expect(text).toHaveText("Rohbau · A-2");
     const label = await scroller.evaluate((el) => parseFloat(getComputedStyle(el.firstElementChild!).getPropertyValue("--timeline-label")));
@@ -370,7 +369,7 @@ test("milestones as diamonds, titles that stay in sight with their properties, a
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({ path: `test-results/timeline-range/${info.project.name}-milestones-${scheme}.png`, fullPage: true, animations: "disabled" });
     }
-    await settings(timeline);
+    await settings(page);
     await page.screenshot({ path: `test-results/timeline-range/${info.project.name}-settings.png`, fullPage: true, animations: "disabled" });
     await page.keyboard.press("Escape");
     expect(errors).toEqual([]);

@@ -442,8 +442,7 @@ test("on a phone a linked database has one row: tabs, Suchen, Ansicht, Neu and â
   await expect(page.getByRole("menuitem")).toHaveText(["Sortieren", "Filtern", "Gruppieren", "Eigenschaften", "Ansicht und Eigenschaften"]);
   await page.getByRole("menuitem", { name: "Eigenschaften", exact: true }).click();
   const properties = page.getByRole("dialog", { name: "Sichtbare Eigenschaften", exact: true });
-  // Shown once the document has taken it: click(), not uncheck()/check().
-  await properties.getByRole("checkbox", { name: "Status", exact: true }).click();
+  await properties.getByRole("button", { name: "Status ausblenden", exact: true }).click();
   await expect(block.locator("thead")).not.toContainText("Status");
   await properties.getByRole("button", { name: "Fertig", exact: true }).click();
   await expect(properties).toHaveCount(0);

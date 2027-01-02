@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 
 // #934: "Gehe zu" in the timeline's settings reaches any day, today
 // included – also when the view has no valid date fields (then only the
@@ -62,29 +63,31 @@ for (const dates of [false, true]) {
     await page.goto(`/#page=${p.id}`);
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
     await expect(timeline.locator(".timeline-notice")).toHaveCount(dates ? 0 : 1);
-    const toggle = timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    const field = timeline.getByRole("group", { name: "Timeline-Einstellungen", exact: true }).getByLabel("Timeline: Datum", { exact: true });
+    const visible = timeline.locator(".timeline-visible");
+    const atToday = await visible.textContent();
+    const field = (await settings(page)).getByLabel("Timeline: Datum", { exact: true });
     const today = todayDay();
     // Opens on today's period (the day scale: today itself).
     await expect(field).toHaveValue(key(today));
-    const visible = timeline.locator(".timeline-visible");
-    const atToday = await visible.textContent();
     // A past day, then today (inside the window by now), then later days.
     await field.fill(key(today - 67));
     await expect(field).toHaveValue(key(today - 67));
+    await closeSettings(page);
     await expect(visible).not.toHaveText(atToday!);
+    await settings(page);
     await field.fill(key(today));
     await expect(field).toHaveValue(key(today));
+    await closeSettings(page);
     await expect(visible).toHaveText(atToday!);
+    await settings(page);
     await field.fill(key(today + 3));
     await expect(field).toHaveValue(key(today + 3));
     await field.fill(key(today + 90));
     await expect(field).toHaveValue(key(today + 90));
     // "Heute" comes back too (today a little right of the left edge).
+    await closeSettings(page);
     await timeline.getByRole("button", { name: "Heute", exact: true }).click();
-    // The settings panel closed with the click outside it.
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await settings(page);
     await expect
       .poll(async () => today - Date.parse(await field.inputValue()) / DAY)
       .toBeGreaterThanOrEqual(0);

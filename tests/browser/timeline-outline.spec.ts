@@ -1,16 +1,11 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 import type { JsonValue } from "../../modules/shared/json-value";
 
 // #394 and #395: calmer arrows (transparent over bars, orthogonal, focus on
 // hover, removing a link with undo, hiding them), shift modes with one undo
 // for everything moved along, and the hierarchy with summary bars that
 // collapse and expand – in the app and, read-only, in the publication.
-
-async function settings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true });
-}
 
 async function fixture(page: Page, name: string, timeline: Record<string, JsonValue | undefined>) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
@@ -94,7 +89,7 @@ test("arrows: transparent and orthogonal, focus on hover, × removes a link with
     // The old checkbox shows as a shift mode.
     const card = await settings(page);
     await expect(card.getByLabel("Timeline: Nachfolger verschieben", { exact: true })).toHaveValue("keep");
-    await page.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+    await closeSettings(page);
 
     // Hovering a bar: its arrows in front, the others faint, its days in the axis.
     await page.locator(`[data-row-id="${a.id}"] .timeline-range`).hover();
@@ -135,7 +130,7 @@ test("arrows: transparent and orthogonal, focus on hover, × removes a link with
     await (await settings(page)).getByLabel("Timeline: Nachfolger verschieben", { exact: true }).selectOption({ label: "Nur bei Überschneidung" });
     await expect.poll(async () => (await f.read()).database.views[0].timeline).toMatchObject({ shiftMode: "overlap" });
     expect((await f.read()).database.views[0].timeline.moveSuccessors).toBeUndefined();
-    await page.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+    await closeSettings(page);
     const again = page.getByRole("button", { name: "Konzept: 2026-11-02 bis 2026-11-04", exact: true });
     // The setting is saved (the bars take keys again).
     await expect(again).toHaveAttribute("aria-disabled", "false");
@@ -155,7 +150,7 @@ test("arrows: transparent and orthogonal, focus on hover, × removes a link with
     await expect(page.locator(".timeline-dependencies")).toHaveCount(0);
     await expect(page.locator(`[data-row-id="${b.id}"] .timeline-range`)).toHaveClass(/critical/);
     await (await settings(page)).getByLabel("Timeline: Pfeile zeigen", { exact: true }).selectOption({ label: "Nur für den gewählten Eintrag" });
-    await page.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+    await closeSettings(page);
     await expect(page.locator(".timeline-dependencies")).toHaveCount(0);
     await page.locator(`[data-row-id="${b.id}"] .timeline-range`).hover();
     await expect(paths).toHaveCount(2);
@@ -228,6 +223,7 @@ test("hierarchy: summary bars from the children, collapsing with arrows on the p
     await expect.poll(async () => (await f.read()).database.views[0].groupBy).toBe("level");
     await expect(timeline.locator(".timeline-group")).toHaveCount(2);
     await (await settings(page)).getByLabel("Timeline: Gruppieren nach", { exact: true }).selectOption({ label: "Keine Gruppierung" });
+    await closeSettings(page);
     await expect(timeline.locator(".timeline-group")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 

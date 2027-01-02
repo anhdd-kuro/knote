@@ -1,8 +1,9 @@
 import { test, expect, type Browser, type TestInfo } from "@playwright/test";
 import { z } from "zod";
+import { freshSession } from "./fresh-session";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
-async function open(browser: Browser, info: TestInfo) {
+async function open(browser: Browser, info: TestInfo, { isolated = false } = {}) {
   const { viewport, isMobile, hasTouch } = info.project.use;
   const context = await browser.newContext({
     baseURL: origin,
@@ -14,13 +15,15 @@ async function open(browser: Browser, info: TestInfo) {
     storageState: { cookies: [], origins: [{ origin: new URL(origin).origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }] }] },
   });
   const page = await context.newPage();
-  await page.request.post("/api/auth/demo", { headers: { origin } });
+  if (isolated) await freshSession(page, origin);
+  else await page.request.post("/api/auth/demo", { headers: { origin } });
   const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return await response.json();
   };
-  await command({ action: "profile.onboarded" });
+  if (isolated) await command({ action: "workspace.create", name: "Marken" });
+  else await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const place = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
   const database = await command({ action: "page.create", ...place, kind: "database", title: `Belege ${info.project.name} ${Date.now()}` });
@@ -208,7 +211,9 @@ test("the page browser follows an edit elsewhere in each of its tabs", async ({ 
 });
 
 test("the tag overview counts a record that gets a tag elsewhere", async ({ browser }, info) => {
-  const { context, page, command, place, database, seen, settle } = await open(browser, info);
+  // In a workspace with guests, tag usage changes which tags they may see.
+  // That case intentionally refreshes the workspace. Test the member-only case here.
+  const { context, page, command, place, database, seen, settle } = await open(browser, info, { isolated: true });
   const name = `Marke${info.project.name}${Date.now()}`;
   await command({ action: "tag.save", workspaceId: place.workspaceId, name });
   const { fields, views, version } = (await (await page.request.get(`/api/pages/${database.id}`)).json()).database;

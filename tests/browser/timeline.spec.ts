@@ -1,18 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 import { searchView } from "./database-controls";
-
-// The timeline's settings card (#390): opened when it is closed.
-async function settings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true });
-}
-// The settings are a panel over the grid: closed before the bars are used.
-async function closeSettings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) === "true") await button.click();
-  await expect(scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true })).toHaveCount(0);
-}
 
 async function dateFields(dialog: Locator) {
   // DatePart puts a visual date inside the label. getByLabel reads that
@@ -175,10 +163,10 @@ test("timeline scales persist, mouse and touch shift and resize ranges, keyboard
       exact: true,
     });
     // "Gehe zu" puts the day at the left edge of the lanes (#390).
-    await (await settings(timeline))
+    await (await settings(page))
       .getByLabel("Timeline: Datum", { exact: true })
       .fill("2026-09-21");
-    await closeSettings(timeline);
+    await closeSettings(page);
     const row = timeline.locator(`[data-row-id="${f.a.id}"]`),
       body = row.locator(".timeline-range-body");
     await expect(body).toHaveAttribute(
@@ -277,7 +265,7 @@ test("timeline scales persist, mouse and touch shift and resize ranges, keyboard
         .poll(async () => (await f.read()).database.views[0].timeline.scale)
         .toBe(scale);
     }
-    await (await settings(timeline))
+    await (await settings(page))
       .getByRole("checkbox", { name: "Wochenenden markieren", exact: true })
       .uncheck();
     await expect
@@ -288,14 +276,15 @@ test("timeline scales persist, mouse and touch shift and resize ranges, keyboard
     await page.reload();
     await expect(timeline.getByLabel("Timeline: Maßstab")).toHaveValue("month");
     await expect(
-      (await settings(timeline)).getByRole("checkbox", {
+      (await settings(page)).getByRole("checkbox", {
         name: "Wochenenden markieren",
         exact: true,
       }),
     ).not.toBeChecked();
-    await (await settings(timeline))
+    await (await settings(page))
       .getByLabel("Timeline: Datum", { exact: true })
       .fill("2026-09-21");
+    await closeSettings(page);
     // › moves on by 80 % of the visible lanes, ‹ back again.
     const lanes = await timeline.locator(".timeline-scroll").evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el.firstElementChild!).getPropertyValue("--timeline-label")));
     await timeline
@@ -303,14 +292,16 @@ test("timeline scales persist, mouse and touch shift and resize ranges, keyboard
       .click();
     const ahead = new Date(Date.parse("2026-09-21") + Math.floor((Math.round(lanes * 0.8) / 32) + 0.01) * 86400000).toISOString().slice(0, 10);
     await expect(
-      (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }),
+      (await settings(page)).getByLabel("Timeline: Datum", { exact: true }),
     ).toHaveValue(ahead);
+    await closeSettings(page);
     await timeline
       .getByRole("button", { name: "Timeline: vorheriger Zeitraum", exact: true })
       .click();
     await expect(
-      (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }),
+      (await settings(page)).getByLabel("Timeline: Datum", { exact: true }),
     ).toHaveValue("2026-09-21");
+    await closeSettings(page);
     await searchView(page, "Ohne Termin");
     await expect(timeline.locator(".timeline-entry")).toHaveCount(1);
     await searchView(page, "");
@@ -341,8 +332,8 @@ test("dragging either edge of a three-day bar onto the other makes it a one-day 
       byStart = await f.command({ action: "row.create", pageId: f.source.id, cells: { title: "Beginn", start: "2026-09-22", end: "2026-09-24" } });
     await page.goto(`/#page=${f.source.id}`);
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
-    await (await settings(timeline)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
-    await closeSettings(timeline);
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await closeSettings(page);
     const cells = async (id: string) => (await f.read()).rows.find((r: any) => r.id === id).cells;
     // The right handle two days (64 px in the month scale) to the left: the
     // bar turns into a one-day bar on its way and the drop saves one day.
@@ -385,17 +376,18 @@ test("one-day records as bars (#823): the setting turns the diamond into a one-d
     const task = await f.command({ action: "row.create", pageId: f.source.id, cells: { title: "Ganztags", start: "2026-09-25", end: "", after: [f.a.id] } });
     await page.goto(`/#page=${f.source.id}`);
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
-    const card = await settings(timeline);
+    const card = await settings(page);
     await card.getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await closeSettings(page);
     const row = timeline.locator(`[data-row-id="${task.id}"]`);
     // Off (default): a diamond without handles.
     await expect(row.locator(".timeline-range.milestone")).toHaveCount(1);
     await expect(row.getByRole("button", { name: "Ende von Ganztags ziehen", exact: true })).toHaveCount(0);
     const shot = (name: string) => page.screenshot({ path: `test-results/timeline-one-day-bars/${info.project.name}-${name}.png`, animations: "disabled" });
     await shot("off");
-    await card.getByLabel("Eintägige Einträge als Balken", { exact: true }).check();
+    await (await settings(page)).getByLabel("Eintägige Einträge als Balken", { exact: true }).check();
     await expect.poll(async () => (await f.read()).database.views.find((v: any) => v.id === "timeline").timeline.milestoneOnlyField).toBe(true);
-    await page.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+    await closeSettings(page);
     // On: a bar one day wide (32 px in the month scale) with both handles,
     // the arrow from "Plan" ends at its start.
     const bar = row.locator(".timeline-range");
@@ -469,6 +461,12 @@ for (const kind of ["timeline", "calendar"] as const)
         await expect(date.or(options).first()).toBeVisible();
         if (!(await date.isVisible())) await options.click();
         await date.fill("2026-09-22");
+        const sheet = page.getByRole("dialog", { name: "Kalenderoptionen", exact: true });
+        const close = sheet.getByRole("button", { name: "Schließen", exact: true });
+        if (await close.isVisible()) {
+          await close.click();
+          await expect(sheet).toBeHidden();
+        }
       }
       await (kind === "timeline"
         ? timeline.getByRole("button", { name: "Zeitraum für Plan bearbeiten", exact: true })
@@ -543,10 +541,10 @@ test("timeline conflicts retain date drafts, remote changes cancel active gestur
       .getByRole("button", { name: "Abbrechen", exact: true })
       .click();
     await page.reload();
-    await (await settings(timeline))
+    await (await settings(page))
       .getByLabel("Timeline: Datum", { exact: true })
       .fill("2026-09-21");
-    await closeSettings(timeline);
+    await closeSettings(page);
     const bar = timeline.locator(
         `[data-row-id="${f.a.id}"] .timeline-range-body`,
       ),

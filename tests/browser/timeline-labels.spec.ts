@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 import { namedBootstrapEntry } from "../helpers/bootstrap-result";
 
 // The properties beside a timeline bar's title ("Neben dem Titel zeigen"):
@@ -61,16 +62,16 @@ test("timeline labels and titles show people by name, not their ids", async ({ p
 
     await page.goto(`/#page=${plan.id}`);
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
-    await timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first().click();
-    await timeline.getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await closeSettings(page);
     const detail = timeline.locator(`[data-row-id="${row.id}"] .timeline-range-detail`).first();
     await expect(detail).toHaveText(` · POST · ${me.name} · ${me.name} · ✓ Fertig`);
     await expect(timeline).not.toContainText(me.id);
 
     await page.goto(`/#page=${people.id}`);
     const peopleTimeline = page.getByRole("region", { name: "Timeline", exact: true });
-    await peopleTimeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first().click();
-    await peopleTimeline.getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await closeSettings(page);
     await expect(peopleTimeline.locator(`[data-row-id="${person.id}"] .timeline-range-body`).first()).toHaveAttribute("aria-label", `${me.name}: 2026-09-22 bis 2026-09-23`);
     await expect(peopleTimeline).not.toContainText(me.id);
   } finally {

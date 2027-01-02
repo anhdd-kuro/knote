@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 
 // A timeline scrolled sideways (#995): a bar under the sticky title column
 // goes below it with everything on it – the resize grips at its ends, the
@@ -45,10 +46,8 @@ test("bar handles go below the timeline's title column when scrolled under it", 
     await page.goto(`/#page=${f.source.id}`);
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
     // "Gehe zu": the bar's days at the left of the lanes (#390).
-    const button = timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-    if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-    await timeline.getByRole("group", { name: "Timeline-Einstellungen", exact: true }).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
-    await button.click();
+    await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-21");
+    await closeSettings(page);
     const row = timeline.locator(`[data-row-id="${f.row.id}"]`);
     const bar = row.locator(".timeline-range");
     await expect(bar).toBeVisible();

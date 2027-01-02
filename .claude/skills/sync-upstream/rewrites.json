@@ -21881,7 +21881,7 @@
       "to": [
         "tests/browser/linked-database-options.spec.ts"
       ],
-      "note": "The fork updates linked-database-options.spec to validate values before consuming them. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Use both the reading-mode helper and the table record opener after integrating the record header. Use the fork’s View settings button and opt into the fixed formatting toolbar to verify that it rests while the linked view has focus. Use K-Note's shared Playwright timeout while retaining the upstream assertions."
+      "note": "Check the split add and template controls in the linked phone toolbar, and change column visibility with the named hide action."
     },
     {
       "from": "tests/browser/sidebar-nav-fold.spec.ts",
@@ -22322,9 +22322,10 @@
       "from": "tests/browser/timeline-range.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-range.spec.ts"
+        "tests/browser/timeline-range.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Check the expected day after a timeline arrow step, wait for the debounced scroll position and verify the visible center on reload. HTML and SVG elements both expose style. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require a grid with inline CSS before reading the timeline day width. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: period, range, zoom and help moved into the timeline settings popover. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars. The published timeline has no settings panel, so its zoom button is used from the header. Use typed browser fixtures and guard DOM reads. Keep the upstream zoom before T and wait for the milestone field to persist."
+      "note": "Check the expected day after a timeline arrow step, wait for the debounced scroll position and verify the visible center on reload. HTML and SVG elements both expose style. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require a grid with inline CSS before reading the timeline day width. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: period, range, zoom and help moved into the timeline settings popover. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars. The published timeline has no settings panel, so its zoom button is used from the header. Use typed browser fixtures and guard DOM reads. Keep the upstream zoom before T and wait for the milestone field to persist. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid. Find help and zoom in the settings group."
     },
     {
       "from": "tests/stale-copy.test.ts",
@@ -43061,13 +43062,12 @@
     },
     {
       "from": "tests/browser/table-mobile-scroll.spec.ts",
-      "names": [
-        "settled"
-      ],
+      "names": [],
       "to": [
-        "tests/browser/table-mobile-scroll.spec.ts"
+        "tests/browser/table-mobile-scroll.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Wait for all phone toolbar animations to finish or cancel before measuring the table. no-fixed-sleep: Waits for the page's next frames, the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Infer the views from their literal. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: the date field is reached through the view settings group. Wait for the measured pane’s finite animations before the horizontal overflow checks, excluding the rest of the app when switching views."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Wait for all phone toolbar animations to finish or cancel before measuring the table. no-fixed-sleep: Waits for the page's next frames, the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Infer the views from their literal. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: the date field is reached through the view settings group. Wait for the measured pane’s finite animations before the horizontal overflow checks, excluding the rest of the app when switching views. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/tag-mention.spec.ts",
@@ -43353,9 +43353,10 @@
       "from": "tests/browser/timeline-go-to.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-go-to.spec.ts"
+        "tests/browser/timeline-go-to.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Use guarded object spreads for the timeline start and end date fields in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Notion parity: the timeline settings popover is reopened after Heute."
+      "note": "Use guarded object spreads for the timeline start and end date fields in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Notion parity: the timeline settings popover is reopened after Heute. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/block-columns.spec.ts",
@@ -44021,33 +44022,37 @@
       "from": "tests/browser/timeline-dependencies.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-dependencies.spec.ts"
+        "tests/browser/timeline-dependencies.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/timeline-handles-clipped.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-handles-clipped.spec.ts"
+        "tests/browser/timeline-handles-clipped.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/timeline-labels.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-labels.spec.ts"
+        "tests/browser/timeline-labels.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Check the bootstrap user ID and name without copying the user."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Check the bootstrap user ID and name without copying the user. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/timeline-outline.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline-outline.spec.ts"
+        "tests/browser/timeline-outline.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the SVG hit paths from the timeline path selector before indexing. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the SVG hit paths from the timeline path selector before indexing. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. eslint/no-unused-expressions: the two expects of the dependency path loop are separate statements. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid."
     },
     {
       "from": "tests/browser/timeline-setup.spec.ts",
@@ -77275,9 +77280,10 @@
       "from": "tests/browser/timeline.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/timeline.spec.ts"
+        "tests/browser/timeline.spec.ts",
+        "tests/browser/timeline-settings.ts"
       ],
-      "note": "Keep the two-field draft conflict test and add both single-field timeline and calendar conflicts. Use accessible date fields and ISO day selectors."
+      "note": "Keep the two-field draft conflict test and add both single-field timeline and calendar conflicts. Use accessible date fields and ISO day selectors. Use the shared timeline settings helper for the desktop popover and the phone’s modal sheet. Close the panel before interacting with the grid. Close the phone calendar sheet before editing the record."
     },
     {
       "from": "tests/browser/notebook.spec.ts",

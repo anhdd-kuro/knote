@@ -1,17 +1,5 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
-
-// The timeline's settings card (#390): opened when it is closed.
-async function settings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true });
-}
-// The settings are a panel over the grid: closed before the bars are used.
-async function closeSettings(scope: Page | Locator) {
-  const button = scope.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).first();
-  if ((await button.getAttribute("aria-expanded")) === "true") await button.click();
-  await expect(scope.getByRole("group", { name: "Timeline-Einstellungen", exact: true })).toHaveCount(0);
-}
+import { test, expect } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 
 test("timeline dependencies draw arrows, flag conflicts and move successors", async ({
   page,

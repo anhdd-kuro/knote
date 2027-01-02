@@ -1,4 +1,5 @@
 import { test, expect, type CDPSession, type Page } from "@playwright/test";
+import { settings, closeSettings } from "./timeline-settings";
 import { createdResult } from "../helpers/created-result";
 import { nextFrame, animationsDone } from "./frame-signals";
 import type { JsonValue } from "../../modules/shared/json-value";
@@ -202,9 +203,8 @@ test("a swipe on a timeline bar scrolls the timeline instead of moving the bar",
   });
   await page.goto(`/#page=${id}`);
   const timeline = page.getByRole("region", { name: "Timeline", exact: true });
-  await timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
-  await timeline.getByRole("group", { name: "Timeline-Einstellungen", exact: true }).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-23");
-  await timeline.getByRole("button", { name: "Timeline-Einstellungen", exact: true }).click();
+  await (await settings(page)).getByLabel("Timeline: Datum", { exact: true }).fill("2026-09-23");
+  await closeSettings(page);
   const bar = timeline.locator(`[data-row-id="${row.id}"] .timeline-range-body`);
   await bar.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
