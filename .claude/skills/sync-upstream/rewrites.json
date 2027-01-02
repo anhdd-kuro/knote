@@ -124777,6 +124777,16 @@
         "modules/mail/mail-relay.ts"
       ],
       "note": "Expose the full daily allowance, shared remaining bytes and bytes used by this connection so a temporary quota pause is distinct from an oversized transfer."
+    },
+    {
+      "from": "public/sw.js",
+      "names": [
+        "offlineJson"
+      ],
+      "to": [
+        "public/sw.js"
+      ],
+      "note": "Include the current document format during periodic refresh so the server can serve pages with newer blocks."
     }
   ]
 }

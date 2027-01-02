@@ -613,7 +613,12 @@ const cacheKey = (request) => {
 };
 // JSON from a valid session only: a 401 or a sign-in page ends the run.
 async function offlineJson(url) {
-  const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "x-flowplan-offline": "1" } });
+  // Same reader as modules/shared/document-format.ts, even with no window open.
+  const response = await fetch(url, {
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: { "x-flowplan-offline": "1", "X-Flowplan-Document-Format": "3" },
+  });
   if (response.status === 401) throw new Error("signed-out");
   if (!response.ok) return { response, text: null };
   if (!(response.headers.get("content-type") || "").includes("application/json")) throw new Error("signed-out");
