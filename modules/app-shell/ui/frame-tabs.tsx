@@ -692,23 +692,26 @@ export function useFrameTabs({
       if (ref.current) persist(ref.current, true);
     },
     setLayout: () => (ref.current ? tabSetLayout(ref.current) : null),
-    openSet: (set: TabSet, sets: readonly TabSet[]) => {
+    openSet: async (set: TabSet, sets: readonly TabSet[]) => {
       const before = ref.current,
         workspace = owner.current,
         marked = tabSetRef.current;
       const next = before && openTabSet(set.layout, valid, before);
       if (!before || !next) return null;
-      const saved = inSomeSet(before, sets, valid);
-      markSet(set.id);
-      commit(next);
-      return {
-        saved,
-        undo: () => {
-          if (!ref.current || owner.current !== workspace) return;
-          markSet(marked);
-          commit(before);
-        },
+      const change = async (layout: Layout, id: string | null) => {
+        const current = ref.current;
+        const used = tabSetRef.current;
+        if (!current || owner.current !== workspace) return false;
+        const place = activePlace(layout, 0);
+        if (place && hashPlace() !== place && leavesUnsaved(place) && !(await mayLeave(place))) return false;
+        if (owner.current !== workspace || ref.current !== current || tabSetRef.current !== used) return false;
+        markSet(id);
+        commit(layout);
+        return true;
       };
+      const saved = inSomeSet(before, sets, valid);
+      if (!(await change(next, set.id))) return;
+      return { saved, undo: () => change(before, marked) };
     },
     activate: (frame: number, id: string) => run((l) => activate(l, frame, id)),
     close: (frame: number, id: string) => run((l) => close(l, frame, id)),

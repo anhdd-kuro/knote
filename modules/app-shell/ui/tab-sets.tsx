@@ -43,8 +43,9 @@ export async function saveTabSet({ tabs, sets, workspaceId, act }: TabSetsContex
   showToast({ text: tr(`Tab-Set „${name}“ gespeichert.`, `Tab set “${name}” saved.`) });
 }
 
-export function openTabSet({ tabs, sets }: TabSetsContext, set: TabSet) {
-  const opened = tabs.openSet(set, sets);
+export async function openTabSet({ tabs, sets }: TabSetsContext, set: TabSet) {
+  const opened = await tabs.openSet(set, sets);
+  if (opened === undefined) return;
   if (!opened) { showToast({ text: tr("Keine Seite dieses Tab-Sets lässt sich noch öffnen.", "None of this tab set’s pages can be opened any more."), tone: "note" }); return; }
   // Tabs that are in no set would be gone.
   if (!opened.saved) showUndo(tr(`Tab-Set „${set.name}“ geöffnet.`, `Tab set “${set.name}” opened.`), opened.undo);
@@ -117,7 +118,7 @@ export function TabSetsMenu(context: TabSetsContext) {
               <Dropdown.Label className="menu-label">{t("Tab-Sets", "Tab sets")}</Dropdown.Label>
               <Dropdown.RadioGroup className="tab-sets-list" value={context.tabs.tabSet ?? ""}>
                 {sets.map((set) => (
-                  <Dropdown.RadioItem key={set.id} value={set.id} className="dropdown-item" onSelect={() => openTabSet(context, set)}>
+                  <Dropdown.RadioItem key={set.id} value={set.id} className="dropdown-item" onSelect={() => runWorkspaceAction(openTabSet(context, set))}>
                     <Tabs />
                     <span className="tab-set-name">{set.name}</span>
                   </Dropdown.RadioItem>

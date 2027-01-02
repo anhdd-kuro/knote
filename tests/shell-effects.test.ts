@@ -92,3 +92,43 @@ test("soft keyboard shares one resize listener until the last consumer leaves", 
   await render(null);
   assert.equal(resize(), 0);
 });
+
+test("declining a tab set switch or undo keeps its marker, layout and notification in sync", async (t) => {
+  const { holdPlace } = await import("../modules/ui/leave-guard");
+  const { singleLayout } = await import("../modules/settings-kit/frame-tabs");
+  const { tabSetLayout } = await import("../modules/settings-kit/tab-sets");
+  const { openTabSet } = await import("../modules/app-shell/ui/tab-sets");
+  const { currentToast, dismissToast } = await import("../modules/ui/ui/toast");
+  const render = shell(t);
+  const workspaceId = "guarded-tabs";
+  const set = { id: "design", name: "Design", layout: tabSetLayout(singleLayout("home")) };
+  let tabs!: ReturnType<typeof useFrameTabs>;
+  function Tabs() {
+    tabs = useFrameTabs({ enabled: true, wide: true, userId: "user", workspaceId, valid: () => true });
+    return null;
+  }
+  history.replaceState(null, "", "#settings/account");
+  t.after(() => { dismissToast(); history.replaceState(null, "", "/"); });
+  await render(h(Tabs));
+  const before = tabs.setLayout();
+  const answer = Promise.withResolvers<boolean>();
+  const release = holdPlace({ ask: () => answer.promise });
+  t.after(release);
+  const opening = openTabSet({ tabs, workspaceId, sets: [set], act: async () => null }, set);
+  assert.equal(tabs.usedSet(), null);
+  await act(async () => { answer.resolve(false); await opening; });
+  assert.deepEqual(tabs.setLayout(), before);
+  assert.equal(tabs.usedSet(), null);
+  assert.equal(currentToast(), null);
+  release();
+  let opened: Awaited<ReturnType<typeof tabs.openSet>>;
+  await act(async () => { opened = await tabs.openSet(set, [set]); });
+  assert.ok(opened!);
+  assert.equal(tabs.usedSet(), set.id);
+  const afterOpen = tabs.setLayout();
+  const releaseUndo = holdPlace({ ask: async () => false });
+  t.after(releaseUndo);
+  await act(async () => { await opened?.undo(); });
+  assert.deepEqual(tabs.setLayout(), afterOpen);
+  assert.equal(tabs.usedSet(), set.id);
+});
