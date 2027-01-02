@@ -11,6 +11,7 @@ import { CollectError, collectVisit, isOffline, sendFile } from "@/modules/colle
 import { serverMessage } from "@/modules/i18n/server-message";
 import { sizeText } from "@/modules/shared/size-text";
 import { FormHoneypot, useFormProof } from "@/modules/forms/ui/form-proof";
+import { localeTag } from "@/modules/i18n/i18n";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { errorMessage } from "@/modules/platform/error-message";
 import { cn } from "@/modules/ui/cn";
@@ -68,7 +69,7 @@ export function CollectClient({ token, page }: { token: string; page: CollectPag
     (cause: unknown) => (isOffline(cause) ? t("Keine Verbindung. Prüfe dein Netz und versuche es noch einmal.", "No connection. Check your network and try again.") : serverMessage(errorMessage(cause)) || serverMessage(COLLECT_TEXTS.again)),
     [t],
   );
-  const lastDay = () => (page.expiresAt ? new Date(page.expiresAt).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) : "");
+  const lastDay = () => (page.expiresAt ? new Date(page.expiresAt).toLocaleDateString(localeTag(locale), { day: "numeric", month: "long", year: "numeric" }) : "");
   const until = useSyncExternalStore(never, lastDay, unknownDay);
 
   // Back after a reload: what this visit has sent.

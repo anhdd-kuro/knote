@@ -5320,8 +5320,8 @@
       "fork": "bc682aca7582b4db1a5e0f17b3683bd3e1206373"
     },
     "tests/browser/public-guest-edits.spec.ts": {
-      "upstream": "846eebf38ab9a82ebb092c2b6fa1d054d125f37f",
-      "fork": "d52034e2ff81ab75ebf95d46bc579c9a32733c6f"
+      "upstream": "b9f6ec8bcd3f3f9a1dc8114325efedecc5270a3e",
+      "fork": "8c1a6041676504749733bce4437d1b6494bbc9ad"
     },
     "tests/browser/public-layouts.spec.ts": {
       "upstream": "3ba22ccc20cf1597d30dc948b72a7ebf995cbb2d",
@@ -9952,8 +9952,8 @@
       "fork": "1037ed50520b0f8fdc99d690fcde3035fbea854f"
     },
     "tests/publication-preview.test.ts": {
-      "upstream": "e6ce38b15bfc944f2e23c2f0c37b40fcb1d01fa2",
-      "fork": "5c37bf37e457d3ad114dac31caa484170784d3e2"
+      "upstream": "7d6da95cbb5213b6c4504e383224f3a2e643be85",
+      "fork": "054075136727f86653cadd7272ca4be092c5770d"
     },
     "tests/publication-share-image.test.ts": {
       "upstream": "0fb4cd5e3677b17e7c366a50c473873abcc9808a",
@@ -11950,6 +11950,22 @@
     "tests/browser/calendar-colors.spec.ts": {
       "upstream": "3664bdb03725ac33369ce4f27612149d911b4cf4",
       "fork": "c6ab50207fc350498a01352605ec33494d384bae"
+    },
+    "tests/browser/public-view-tabs.spec.ts": {
+      "upstream": "df3262ba9e63e90497c6f6b14ccaa0d2517698e6",
+      "fork": "015e7eb3cac7f88cd9e5934537b27221f696e6db"
+    },
+    "tests/browser/public-width.spec.ts": {
+      "upstream": "32ef8c5b2e422f1164ebd9a26aad11321d064c72",
+      "fork": "d0f515984cfcf0d92ce377c423f920fb0513554d"
+    },
+    "tests/browser/shared-controls.spec.ts": {
+      "upstream": "2b05db5c8b70883e56dd0089aaa770ec747679cf",
+      "fork": "dc915380b0fdcabd1fe6854e53578e84ed8fcf0e"
+    },
+    "tests/browser/public-controls.spec.ts": {
+      "upstream": "efe9b2183601ad7318c3ed257028ee3eabf3f74b",
+      "fork": "97adcdb90511d5c1cf4fc67ff74927e7e0be07e0"
     }
   }
 }

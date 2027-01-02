@@ -162,10 +162,7 @@ test("guests with edit links change relations and files and move calendar entrie
         await guest.request.get(z.string().parse(await file.getAttribute("href")))
       ).text(),
     ).toBe("Protokoll");
-    await guest.screenshot({
-      path: `test-results/public-guest-edits/${testInfo.project.name}.png`,
-      fullPage: true,
-    });
+    await guest.locator(".public-properties").filter({ has: file }).screenshot({ path: testInfo.outputPath("edited-record.png") });
   } finally {
     await visitor.close();
   }

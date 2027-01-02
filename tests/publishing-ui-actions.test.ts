@@ -56,6 +56,8 @@ const styles = registerHooks({
 });
 const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
+const { PublicWidthToggle } = await import("../modules/publishing/ui/public-width-toggle");
 const { QueryBoundary } = await import("../modules/ui/ui/query-boundary");
 const { ApiError } = await import("../modules/ui/ui/ui");
 const { Toaster } = await import("../modules/ui/ui/toast");
@@ -318,6 +320,40 @@ const initial = {
   role: "editor" as const, pageId: "page", title: "Guest", locked: false, html: "", comments: [],
   version: "version", canEditContent: false, cells: {}, fields: [],
 };
+
+test("only an interactive public width control accepts a click", async (t) => {
+  const render = mount(t);
+  const toggle = h(PublicWidthToggle, { id: "page", own: false });
+  const shell = document.createElement("div");
+  shell.innerHTML = renderToString(toggle);
+  assert.equal(shell.querySelector("button")?.disabled, true);
+  await render(h("main", { className: "public-page" }, toggle));
+  assert.equal(button("Full width").disabled, false);
+  await click("Full width");
+  assert.ok(document.querySelector("main.public-wide"));
+  await click("Normal width");
+  assert.equal(document.querySelector("main.public-wide"), null);
+});
+
+test("a guest save reload focuses its edit button without taking focus from another field", async (t) => {
+  const render = mount(t);
+  const restored = (scope: string) => {
+    history.replaceState({ shareSaved: { scope, id: "save" } }, "");
+    return h(SharedInteractions, { draftScope: scope, token, initial });
+  };
+  const frame = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  t.mock.method(HTMLElement.prototype, "getClientRects", () => [new DOMRect(0, 0, 100, 32)]);
+  await render(restored("first"));
+  await frame();
+  assert.ok(document.activeElement === button("Edit title"));
+  assert.equal(history.state.shareSaved, undefined);
+  const other = document.body.appendChild(document.createElement("input"));
+  t.after(() => other.remove());
+  other.focus();
+  await render(restored("second"));
+  await frame();
+  assert.ok(document.activeElement === other);
+});
 
 test("guest comments survive failed posts and a newer draft survives a successful post", async (t) => {
   const render = mount(t);

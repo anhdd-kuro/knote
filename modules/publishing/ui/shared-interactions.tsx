@@ -15,7 +15,7 @@ import { CellInput, FieldLabel, type CellFile } from "@/modules/databases/ui/cel
 import type { SharedComment } from "@/modules/publishing/shared-content";
 import type { Field, Row } from "@/modules/shared/types";
 import { compressImage } from "@/modules/files/image-compress";
-import { useInlineForm } from "@/modules/ui/ui/focus-after";
+import { focusSoon, useInlineForm } from "@/modules/ui/ui/focus-after";
 const SharedEditor = dynamic(() => loadView(() => import("./shared-editor")), { ssr: false });
 type Content = {
   pageId: string;
@@ -114,6 +114,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
     [uploaded, setUploaded] = useState<CellFile[]>([]);
   // The surrounding document and record fields are rendered on the server.
   // Keep the save acknowledgement for just the reload of this history entry.
+  const inline = useInlineForm(editing);
   const restored = useRef(false);
   const restoreSave = (root: HTMLElement | null) => {
     section.current = root;
@@ -128,7 +129,12 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
     } catch {
       return;
     }
-    if (shareSaved.scope === draftScope) setStatus(t("Änderungen gespeichert", "Changes saved"));
+    if (shareSaved.scope === draftScope) {
+      setStatus(t("Änderungen gespeichert", "Changes saved"));
+      // The server refresh remounted the form. Only restore focus if the
+      // guest has not already moved to another field during hydration.
+      focusSoon(() => inline.opener.current, document.body);
+    }
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -144,7 +150,6 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       // Unavailable or invalid session data must not block the saved page.
     }
   };
-  const inline = useInlineForm(editing);
   // Content is edited live together with members and other guests.
   const versionRef = useRef(data.version);
   const related = Object.fromEntries(

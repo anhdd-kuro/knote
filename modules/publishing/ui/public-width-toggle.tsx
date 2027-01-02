@@ -3,6 +3,7 @@
 // modules/shared/public-width.ts), beside the light/dark button. Without space for the
 // full width to change anything (phones, narrow windows) the button is not
 // shown (app/globals.css); the page looks the same in both there.
+import { useHydrated } from "@tanstack/react-router";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useState } from "react";
 import { ArrowsInLineHorizontal, ArrowsOutLineHorizontal } from "@phosphor-icons/react";
@@ -13,6 +14,7 @@ const show = (wide: boolean) => document.querySelector("main.public-page")?.clas
 
 export function PublicWidthToggle({ id, own }: { id: string; own: boolean }) {
   const t = useT();
+  const hydrated = useHydrated();
   // The owner's width until hydrated: the server does not know the choice.
   const [wide, setWide] = useState(own);
   useLayoutSync(() => {
@@ -40,6 +42,7 @@ export function PublicWidthToggle({ id, own }: { id: string; own: boolean }) {
     <button
       type="button"
       className="icon-button public-width-toggle"
+      disabled={!hydrated}
       aria-label={label}
       title={label}
       onClick={() => {

@@ -1,7 +1,7 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
-import { DatabaseSync } from "node:sqlite";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { toggleReadingMode } from "./page-top-bar";
+import { freshSession } from "./fresh-session";
 
 // The controls the whole app uses, with the keyboard and a screen reader
 // (#2024): choice fields say the marked entry and take typed words, groups of
@@ -10,23 +10,16 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 test.beforeEach(() => test.skip(test.info().project.name === "mobile", "Keyboard and top bar of the desktop"));
 
 async function setup(page: Page) {
-  const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR || join(process.cwd(), "data"), "flowplan.sqlite"));
-  db.exec("PRAGMA busy_timeout=5000;");
-  const uid = randomUUID(),
-    token = randomBytes(32).toString("hex");
-  db.prepare("INSERT INTO users(id,subject,name,email,onboarded_at) VALUES(?,?,?,?,?)").run(uid, `controls:${uid}`, "Tara Taste", `${uid}@example.test`, Date.now());
-  db.prepare("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)").run(createHash("sha256").update(token).digest("hex"), uid, "[]", Date.now() + 3_600_000);
-  db.close();
-  await page.context().addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const command = async (data: Record<string, unknown>) => {
+  await freshSession(page, origin);
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "workspace.create", name: "Tasten" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const create = async (title: string) => (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title })).id as string;
-  return { left: await create("Links"), right: await create("Rechts") };
+  const create = async (title: string) => createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title })).id;
+  return { left: await create("Links"), right: await create("Rechts"), command };
 }
 
 test("icon dialog: tabs, colours, icons and the size with the keyboard", async ({ page }) => {
@@ -72,14 +65,16 @@ test("icon dialog: tabs, colours, icons and the size with the keyboard", async (
 
   // Uploading: a button the keyboard reaches.
   await dialog.getByRole("tab", { name: "Bild", exact: true }).click();
-  await dialog.getByRole("button", { name: "Bild hochladen", exact: true }).focus();
-  const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Enter");
-  await chooser;
+  const upload = dialog.getByRole("button", { name: "Bild hochladen", exact: true });
+  await upload.focus();
+  await expect(upload).toBeFocused();
+  await Promise.all([page.waitForEvent("filechooser"), upload.press("Enter")]);
 });
 
-test("states and names: navigation, top bar, split view, search filters", async ({ page }) => {
-  const { left, right } = await setup(page);
+test("states and names: navigation, top bar and split view", async ({ page }) => {
+  const { left, right, command } = await setup(page);
+  // The comments button appears when the page has an open discussion.
+  await command({ action: "comment.create", pageId: left, body: "Frage" });
   await page.goto(`/?split=${right}#page=${left}`);
   await expect(page.locator(".split-pane [role=tabpanel]")).toHaveAccessibleName(/Rechts/);
 
@@ -92,21 +87,31 @@ test("states and names: navigation, top bar, split view, search filters", async 
   await expect(page.locator(".sidebar .favorite-nav", { hasText: "Links" })).toHaveAttribute("aria-current", "page");
   await expect(bar.locator(".comments-button")).toHaveAttribute("aria-expanded", "false");
   // The name changes, so there is no pressed state besides.
-  await bar.getByRole("button", { name: "Lesemodus" }).click();
+  await toggleReadingMode(page);
   await expect(bar.locator(".read-mode-toggle")).toHaveAccessibleName("Bearbeiten");
   await expect(bar.locator(".read-mode-toggle")).not.toHaveAttribute("aria-pressed");
   await bar.locator(".read-mode-toggle").click();
 
-  // The search's kinds: an arrow key chooses the next one.
-  await page.keyboard.press("ControlOrMeta+k");
-  const kinds = page.getByRole("radiogroup", { name: "Suchergebnisse filtern" });
-  await kinds.getByRole("radio").first().focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(kinds.getByRole("radio").nth(1)).toBeFocused();
-  await expect(kinds.getByRole("radio").nth(1)).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
-
   await page.goto("/#inbox");
   await expect(page.locator('.sidebar [aria-current="page"]')).toHaveCount(1);
   await expect(page.locator('.sidebar [aria-current="page"]')).toHaveAccessibleName(/Posteingang/);
+});
+
+test("the type filter menu moves with the arrow keys and announces the chosen type", async ({ page }) => {
+  const { left } = await setup(page);
+  await page.goto(`/#page=${left}`);
+  await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const filters = page.getByRole("group", { name: "Suchergebnisse filtern" });
+  await filters.getByRole("button", { name: "Filter hinzufügen" }).click();
+  await page.getByRole("menuitem", { name: "Typ", exact: true }).press("ArrowRight");
+  const all = page.getByRole("menuitemradio", { name: "Alles", exact: true });
+  const documents = page.getByRole("menuitemradio", { name: "Dokumente", exact: true });
+  await expect(all).toHaveAttribute("aria-checked", "true");
+  await all.press("ArrowDown");
+  await expect(documents).toBeFocused();
+  await page.keyboard.press("Enter");
+  await filters.getByRole("button", { name: "Typ", exact: true }).click();
+  await expect(documents).toHaveAttribute("aria-checked", "true");
+  await expect(all).toHaveAttribute("aria-checked", "false");
 });

@@ -41040,7 +41040,7 @@
       "to": [
         "tests/publication-preview.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object."
+      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Validate created page and record identifiers before inspecting the published preview."
     },
     {
       "from": "tests/purge-used-files.test.ts",
@@ -49576,7 +49576,7 @@
       "to": [
         "tests/browser/public-guest-edits.spec.ts"
       ],
-      "note": "Require a string action on forwarded command inputs and keep the payload intact."
+      "note": "Capture the edited record properties in the Playwright output directory after confirming the saved changes and focus."
     },
     {
       "from": "tests/browser/search-palette.spec.ts",
@@ -125059,6 +125059,38 @@
         "modules/tasks/ui/my-records.tsx"
       ],
       "note": "Use wrapping tab controls for the saved record views."
+    },
+    {
+      "from": "tests/browser/public-width.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-width.spec.ts"
+      ],
+      "note": "Validate created page IDs and publication tokens for the public width checks. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/shared-controls.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/shared-controls.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/public-controls.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-controls.spec.ts"
+      ],
+      "note": "Read the submitted poll votes with the allowed response values and keep the initial slots unanswered."
+    },
+    {
+      "from": "tests/browser/public-view-tabs.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/public-view-tabs.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
     }
   ]
 }

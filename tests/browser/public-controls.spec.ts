@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -7,14 +8,14 @@ import { join } from "node:path";
 // the times of a poll and the password fields have names of their own.
 test("an invitation's poll: every vote says its time, a new answer clears the old message", async ({ page }) => {
   const poll = [
-    { id: "a", startsAt: Date.UTC(2027, 2, 1, 9), vote: null as string | null },
-    { id: "b", startsAt: Date.UTC(2027, 2, 2, 13), vote: null as string | null },
+    { id: "a", startsAt: Date.UTC(2027, 2, 1, 9), vote: null },
+    { id: "b", startsAt: Date.UTC(2027, 2, 2, 13), vote: null },
   ];
   await page.route("**/api/meet/invite?*", (route) => route.fulfill({ json: { title: "Planung", agenda: "", organizer: "Ida", startsAt: poll[0].startsAt, timeZone: "Europe/Berlin", duration: 30, status: "poll", response: null, poll, join: null } }));
   let works = false;
   await page.route("**/api/meet/vote", (route) => {
     if (!works) return route.fulfill({ status: 500, json: { error: "Das ging nicht." } });
-    const { votes } = route.request().postDataJSON() as { votes: Record<string, string> };
+    const { votes } = z.object({ votes: z.record(z.string(), z.enum(["yes", "maybe", "no"])) }).parse(route.request().postDataJSON());
     return route.fulfill({ json: { poll: poll.map((slot) => ({ ...slot, vote: votes[slot.id] ?? slot.vote })) } });
   });
   await page.goto("/meet/r/controls");

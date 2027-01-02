@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 
 declare global {
@@ -15,15 +17,15 @@ test("published pages: readers switch between normal and full width", async ({ p
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const publish = async (title: string, kind: string) => {
-    const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${info.project.name} ${Date.now()}`, kind });
+    const { id } = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${info.project.name} ${Date.now()}`, kind }));
     await command({ action: "page.publish", pageId: id, enabled: true });
-    return { id: id as string, token: (await (await page.request.get(`/api/pages/${id}`)).json()).page.public_token as string };
+    return { id, token: z.string().parse((await (await page.request.get(`/api/pages/${id}`)).json()).page.public_token) };
   };
   const text = await publish("Breite", "document");
 

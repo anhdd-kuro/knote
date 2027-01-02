@@ -320,7 +320,7 @@ function CollectForm({ link, busy, onSave, onCancel }: { link: CollectLink | nul
         <p className={cn(COLLECT_NOTE, "mt-2")}>{t("Die Dateien zählen zu deinem Speicher und dem des Arbeitsbereichs.", "The files count towards your storage and the workspace's.")}</p>
       </details>
       {toggle("followers", t("Auch wer dem Ordner folgt, erfährt davon", "The folder's followers hear of it too"), t("Sonst nur du: eine Nachricht pro Besuch, wenn alles da ist.", "Otherwise only you: one message per visit, once everything is there."))}
-      <div className="sh-form-actions flex flex-wrap justify-end gap-2">
+      <div className="sh-form-actions position-sticky bottom-0 z-2 mt-4 -mb-3.5 flex flex-wrap justify-end gap-2 bg-surface py-3.5">
         <button type="button" className="button compact" onClick={onCancel}>
           {t("Abbrechen", "Cancel")}
         </button>

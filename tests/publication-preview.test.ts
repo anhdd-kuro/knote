@@ -85,8 +85,8 @@ test("behind a password the preview names nothing of the page", async () => {
 // "public-page-titles" (#2025): a record of a published database has its own
 // title, unless visitors may not read it or it is private.
 test("a record's address is titled after the record", async () => {
-  const db = ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: space, title: "Katalog", kind: "database" })) as { id: string }).id;
-  const row = async (title: string) => ((await command(owner, { action: "row.create", pageId: db, cells: { title } })) as { id: string }).id;
+  const db = createdResult(await command(owner, { action: "page.create", workspaceId: wid, spaceId: space, title: "Katalog", kind: "database" })).id;
+  const row = async (title: string) => createdResult(await command(owner, { action: "row.create", pageId: db, cells: { title } })).id;
   const lamp = await row("Lampe");
   const hidden = await row("Geheim");
   await run("UPDATE rows SET access='private' WHERE id=?", hidden);
